@@ -8,6 +8,7 @@ import { defaultLimits } from "../../src/limits.ts";
 import { canonicalDocumentSchema } from "../../src/schema.ts";
 import { toCanonical } from "../../src/serialize.ts";
 import { validate } from "../support/json-schema.ts";
+import { buildOds, buildXlsb } from "../support/office-fixtures.ts";
 
 const types = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -222,6 +223,29 @@ test("single.xlsb: a lone sheet still anchors by its name", async () => {
     slices(doc).map((s) => s.anchors),
     [[{ sheet: "Budget", range: "A1:B3" }]],
   );
+});
+
+test("xlsb and ods sheets anchor their real used range, as xlsx does", async () => {
+  const anchors = async (bytes: Uint8Array, mediaType: string) =>
+    (
+      await anydocConverter.convert({
+        bytes,
+        mediaType,
+        hints: {},
+        limits: defaultLimits,
+        depth: 0,
+      })
+    ).anchors;
+  assert.deepEqual((await anchors(buildXlsb(true, 1), types.xlsb))[0], {
+    id: "a1",
+    sheet: "Budget",
+    range: "B2:C4",
+  });
+  assert.deepEqual((await anchors(buildOds(true), types.ods))[0], {
+    id: "a1",
+    sheet: "Sales",
+    range: "B2:C3",
+  });
 });
 
 test("book.epub: chapters are sections, metadata from the package file", async () => {

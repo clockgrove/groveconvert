@@ -154,10 +154,11 @@ export const buildOdt = (): Uint8Array =>
     odfMeta("Field notes", '<meta:document-statistic meta:page-count="4"/>'),
   );
 
-export const buildOds = (): Uint8Array =>
+/** `offset` puts the Sales sheet's data at B2: an empty row above it and an empty cell before each row. */
+export const buildOds = (offset = false): Uint8Array =>
   odf(
     "application/vnd.oasis.opendocument.spreadsheet",
-    `${XML}<office:document-content ${odfNs} office:version="1.3"><office:body><office:spreadsheet><table:table table:name="Sales"><table:table-row><table:table-cell office:value-type="string"><text:p>Region</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Revenue</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell office:value-type="string"><text:p>North</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="12"><text:p>12</text:p></table:table-cell></table:table-row></table:table><table:table table:name="Costs"><table:table-row><table:table-cell office:value-type="string"><text:p>Item</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Cost</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell office:value-type="string"><text:p>Rent</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`,
+    `${XML}<office:document-content ${odfNs} office:version="1.3"><office:body><office:spreadsheet><table:table table:name="Sales">${offset ? "<table:table-row><table:table-cell/></table:table-row>" : ""}<table:table-row>${offset ? "<table:table-cell/>" : ""}<table:table-cell office:value-type="string"><text:p>Region</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Revenue</text:p></table:table-cell></table:table-row><table:table-row>${offset ? "<table:table-cell/>" : ""}<table:table-cell office:value-type="string"><text:p>North</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="12"><text:p>12</text:p></table:table-cell></table:table-row></table:table><table:table table:name="Costs"><table:table-row><table:table-cell office:value-type="string"><text:p>Item</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Cost</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell office:value-type="string"><text:p>Rent</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`,
     odfMeta("Sales book"),
   );
 
@@ -215,12 +216,14 @@ const wide = (s: string): number[] => [
 ];
 const f64 = (n: number): number[] => [...new Uint8Array(new Float64Array([n]).buffer)];
 
-/** A minimal binary workbook: two sheets, Budget and Notes. */
-export const buildXlsb = (single = false): Uint8Array => {
-  const cellSt = (col: number, s: string) => record(6, [...u32(col), ...u32(0), ...wide(s)]);
-  const cellReal = (col: number, n: number) => record(5, [...u32(col), ...u32(0), ...f64(n)]);
+/** A minimal binary workbook: two sheets, Budget and Notes; `offset` moves every cell down and right by that many. */
+export const buildXlsb = (single = false, offset = 0): Uint8Array => {
+  const cellSt = (col: number, s: string) =>
+    record(6, [...u32(col + offset), ...u32(0), ...wide(s)]);
+  const cellReal = (col: number, n: number) =>
+    record(5, [...u32(col + offset), ...u32(0), ...f64(n)]);
   const row = (r: number, ...cells: number[][]) => [
-    ...record(0, [...u32(r), ...u32(0), 0, 0, 0, 0, 0, 0, ...u32(0)]),
+    ...record(0, [...u32(r + offset), ...u32(0), 0, 0, 0, 0, 0, 0, ...u32(0)]),
     ...cells.flat(),
   ];
   const workbook = [
@@ -273,7 +276,7 @@ export const fixtures: Record<string, () => Uint8Array> = {
   "update.pptx": buildPptx,
   "update.pptm": buildPptm,
   "notes.odt": buildOdt,
-  "sales.ods": buildOds,
+  "sales.ods": () => buildOds(),
   "update.odp": buildOdp,
   "book.epub": buildEpub,
   "plain.rtf": buildRtf,

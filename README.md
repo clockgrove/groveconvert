@@ -96,14 +96,14 @@ Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other 
 
 `convert` and `estimate` throw `ConvertError`, with a `code` and a `details` object:
 
-| Code                | When                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| `unsupported_media` | No converter handles the detected type                                             |
-| `input_refused`     | The input is encrypted, unsafe, or passes a limit; `details.limit` names the limit |
-| `convert_failed`    | The parser failed on malformed input                                               |
-| `converter_missing` | The converter named in `converter` is not registered or does not accept the type   |
-| `unavailable`       | The converter cannot run here                                                      |
-| `hosted_not_named`  | Only a converter that leaves the machine handles the type, and you did not name it |
+| Code                | When                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `unsupported_media` | No converter handles the detected type                                                                             |
+| `input_refused`     | The input is encrypted, unsafe, or passes a limit, or a `limits` value is invalid; `details.limit` names the limit |
+| `convert_failed`    | The parser failed on malformed input                                                                               |
+| `converter_missing` | The converter named in `converter` is not registered or does not accept the type                                   |
+| `unavailable`       | The converter cannot run here                                                                                      |
+| `hosted_not_named`  | Only a converter that leaves the machine handles the type, and you did not name it                                 |
 
 A sheet, slide or attachment that fails does not fail the call. It becomes an entry in `warnings`.
 

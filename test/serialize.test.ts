@@ -169,10 +169,14 @@ test("resolveLimits merges over the defaults and rejects bad values", () => {
   });
   assert.equal(resolveLimits({ maxBytes: 5, maxAttachmentDepth: 0 }).maxBytes, 5);
   for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.throws(() => resolveLimits({ maxBytes: bad }), TypeError);
+    assert.throws(() => resolveLimits({ maxBytes: bad }), ConvertError);
   }
-  assert.throws(() => resolveLimits({ timeoutMs: 0 }), TypeError);
-  assert.throws(() => resolveLimits({ maxMemoryMb: 0 }), TypeError);
+  assert.throws(() => resolveLimits({ timeoutMs: 0 }), {
+    name: "ConvertError",
+    code: "input_refused",
+    details: { limit: "timeoutMs", reason: "invalid_limit" },
+  });
+  assert.throws(() => resolveLimits({ maxMemoryMb: 0 }), ConvertError);
 });
 
 test("toCanonical yields a document that satisfies the schema", () => {

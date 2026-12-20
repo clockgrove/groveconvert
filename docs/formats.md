@@ -51,7 +51,7 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 - **Metadata:** `title`; `properties.sheets` lists the sheet names.
 - **Warnings:** `sheet_failed` for a sheet that cannot be read; the others still are. `macros_ignored`.
 
-**XLSB, ODS** (`anydoc` converter): each sheet becomes a heading and a table. `range` starts at `A1` and spans the table as written.
+**XLSB, ODS** (`anydoc` converter): each sheet becomes a heading and a table. `range` is the sheet's used range, such as `B2:E4`, as for XLSX.
 
 **CSV, TSV** (`csv` converter):
 

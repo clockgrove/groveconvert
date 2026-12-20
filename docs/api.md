@@ -87,7 +87,7 @@ Input is untrusted, so every conversion is bounded. Pass `limits` to change a bo
 
 `defaultLimits` exports these values, frozen.
 
-Each value must be a non-negative integer; `timeoutMs` and `maxMemoryMb` must be positive. Any other value throws a `TypeError` before the input is read.
+Each value must be a non-negative integer; `timeoutMs` and `maxMemoryMb` must be positive. Any other value fails the call with `input_refused`, `details.limit` naming the limit and `details.reason: "invalid_limit"`, before the input is read.
 
 How each limit applies:
 
@@ -132,16 +132,16 @@ class ConvertError extends Error {
 }
 ```
 
-| Code                | When                                                                                             | `details`                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `unsupported_media` | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                            | `mediaType`                                             |
-| `input_refused`     | The input is encrypted, holds a zip entry with a `..` path, or passes a limit                    | `reason` (`"encrypted"`, `"path_traversal"`) or `limit` |
-| `convert_failed`    | The parser failed on malformed input, or every slide of a presentation failed                    | `converter`, `mediaType`                                |
-| `converter_missing` | No converter has the id in `converter`, or that converter does not accept the type               | `converter`, `mediaType`                                |
-| `unavailable`       | The chosen converter reports it cannot run here, such as a WebAssembly module that fails to load | `converter` or `mediaType`                              |
-| `hosted_not_named`  | Only converters that leave the machine accept the type, and `converter` names none of them       | `mediaType`                                             |
+| Code                | When                                                                                                       | `details`                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `unsupported_media` | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                      | `mediaType`                                                                                                                       |
+| `input_refused`     | The input is encrypted, holds a zip entry with a `..` path, passes a limit, or a `limits` value is invalid | `reason` (`"encrypted"`, `"path_traversal"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"` |
+| `convert_failed`    | The parser failed on malformed input, or every slide of a presentation failed                              | `converter`, `mediaType`                                                                                                          |
+| `converter_missing` | No converter has the id in `converter`, or that converter does not accept the type                         | `converter`, `mediaType`                                                                                                          |
+| `unavailable`       | The chosen converter reports it cannot run here, such as a WebAssembly module that fails to load           | `converter` or `mediaType`                                                                                                        |
+| `hosted_not_named`  | Only converters that leave the machine accept the type, and `converter` names none of them                 | `mediaType`                                                                                                                       |
 
-`errorCodes` exports the codes as an array. An invalid `limits` value throws `TypeError` instead; it is a bug in the caller, not a problem with the file.
+`errorCodes` exports the codes as an array.
 
 A failure inside one part of a file is a warning, not an error: a sheet that cannot be read, a slide that cannot be converted, an attachment that cannot be converted. [formats.md](formats.md) lists the warning codes.
 
