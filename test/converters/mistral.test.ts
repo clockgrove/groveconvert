@@ -208,6 +208,29 @@ test("estimate counts pages and calls without a key or a request", async () => {
   assert.equal(await c.available(), true);
 });
 
+test("a custom id keeps the model's price", async () => {
+  const c = mistralOcrConverter({ keyEnv: "MISTRAL_TEST_KEY_EST", id: "ocr-eu" });
+  const e = await c.estimate(input());
+  assert.equal(typeof e.price === "object" && e.price.usd, 0.008);
+});
+
+test("AVIF is detected and, with Mistral OCR passed but not named, fails hosted_not_named", async () => {
+  const avif = new Uint8Array([
+    ...[0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0, 0, 0, 0],
+    ...[0x6d, 0x69, 0x66, 0x31, 0x6d, 0x69, 0x61, 0x66],
+    ...new Array(40).fill(0),
+  ]);
+  const c = mistralOcrConverter({ keyEnv: "MISTRAL_TEST_KEY_AVIF" });
+  await assert.rejects(convert(avif, { converters: [c], cache: memoryCache() }), (e: unknown) => {
+    const err = e as { code: string; details: { mediaType: string; converters: string[] } };
+    return (
+      err.code === "hosted_not_named" &&
+      err.details.mediaType === "image/avif" &&
+      err.details.converters.includes("mistral-ocr")
+    );
+  });
+});
+
 test("a second convert is served from the cache unless forced", async () => {
   const env = "MISTRAL_TEST_KEY_CACHE";
   process.env[env] = "sk-cache";

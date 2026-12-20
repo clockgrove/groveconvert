@@ -256,7 +256,8 @@ const plan = await estimate(bytes, { converters: [mistral], converter: "mistral-
 console.log(plan.calls, plan.price); // 1, and { usd, source, read } or "unknown"
 const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
 
-// A vision model through OpenRouter; the model is your choice.
+// A vision model through OpenRouter; the model is your choice. Requests ask for zero data
+// retention, so the model needs a host that offers it; openai/gpt-5-mini has one.
 const vision = visionConverter({
   route: "openrouter",
   model: "openai/gpt-5-mini",

@@ -39,6 +39,7 @@ const rasterImages = new Set([
   "image/webp",
   "image/bmp",
   "image/gif",
+  "image/avif",
 ]);
 
 const extensions: Record<string, string> = {
@@ -183,7 +184,7 @@ function sniff(text: string): string | undefined {
   return undefined;
 }
 
-/** Media type from the bytes (PDF, RTF, Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF); the extension and hint only decide among text formats, which include SVG. Throws `unsupported_media` naming the type. */
+/** Media type from the bytes (PDF, RTF, Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF); the extension and hint only decide among text formats, which include SVG. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
   name?: string,

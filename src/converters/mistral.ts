@@ -188,7 +188,8 @@ export function mistralOcrConverter(options: MistralOcrOptions): Converter {
         pages,
         pagesExact,
         calls: 1,
-        price: quote(id, model, pages),
+        // Priced by the model, so a custom `id` keeps its price.
+        price: quote("mistral-ocr", model, pages),
       };
     },
     async convert(input: ConverterInput): Promise<ConverterResult> {
@@ -221,12 +222,12 @@ export function mistralOcrConverter(options: MistralOcrOptions): Converter {
         });
         pages = response.pages;
       } catch (e) {
-        throw hostedFailure(id, key, e);
+        throw hostedFailure(id, key, keyEnv, e);
       }
       try {
         return mapPages(pages.slice(0, input.limits.maxPages), input);
       } catch (e) {
-        throw hostedFailure(id, key, e);
+        throw hostedFailure(id, key, keyEnv, e);
       }
     },
   };

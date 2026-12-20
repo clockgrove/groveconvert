@@ -173,6 +173,8 @@ test("raster images are detected from magic bytes", async () => {
     [bytesOf("BM", [58, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0], zeros(40)), "image/bmp"],
     [bytesOf("II*", [0, 8, 0, 0, 0], zeros(30)), "image/tiff"],
     [bytesOf("RIFF", [26, 0, 0, 0], "WEBPVP8 ", zeros(20)), "image/webp"],
+    [bytesOf([0, 0, 0, 0x18], "ftypavif", [0, 0, 0, 0], "mif1miaf", zeros(40)), "image/avif"],
+    [bytesOf([0, 0, 0, 0x18], "ftypavis", [0, 0, 0, 0], "mif1miaf", zeros(40)), "image/avif"],
   ];
   for (const [bytes, expected] of cases) {
     assert.equal(await detectMediaType(bytes), expected);

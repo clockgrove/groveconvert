@@ -47,6 +47,9 @@ const envName = () => {
 
 interface Body {
   model: string;
+  provider?: unknown;
+  providerOptions?: unknown;
+  plugins?: unknown;
   messages: {
     content: {
       type: string;
@@ -61,9 +64,19 @@ interface Call {
   headers: Headers;
   body: Body;
 }
-function replay(route: VisionRoute, contents: string[] | ((i: number) => Response)) {
+function replay(
+  route: VisionRoute,
+  contents: string[] | ((i: number) => Response),
+  inputModalities: string[] = ["text", "image", "file"],
+) {
   const calls: Call[] = [];
+  const metadata: string[] = [];
   const fetchFn = (async (url: unknown, init?: RequestInit) => {
+    if (init?.body === undefined) {
+      metadata.push(String(url));
+      const data = { data: { architecture: { input_modalities: inputModalities } } };
+      return new Response(JSON.stringify(data), { status: 200 });
+    }
     const i = calls.length;
     calls.push({
       url: String(url),
@@ -78,7 +91,7 @@ function replay(route: VisionRoute, contents: string[] | ((i: number) => Respons
       headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;
-  return { calls, fetch: fetchFn };
+  return { calls, metadata, fetch: fetchFn };
 }
 
 type Shot = {
@@ -174,7 +187,7 @@ for (const route of ["vercel-ai-gateway", "openrouter"] as const) {
     assert.match(part(r.calls[1]!, 1).image_url.url, /^data:image\/png;base64,BAUG$/);
     assert.equal(lp.state.configs[0]!.dpi, 100);
     assert.equal(lp.state.configs[0]!.extractScreenshots, true);
-    assert.equal(document.producer.converter, "vision@1");
+    assert.equal(document.producer.converter, "vision@2");
     assert.equal(document.metadata.pageCount, 2);
     assert.deepEqual(validate(canonicalDocumentSchema, document), []);
     assert.match(pageOf(document.markdown, document, 1), /first page/);
@@ -397,7 +410,7 @@ test("a 401 that echoes the key fails without the key in the error or the logs",
   assert.ok(
     !JSON.stringify({ m: error.message, d: error.details, s: String(error.stack) }).includes(KEY),
   );
-  assert.ok(error.message.includes("[redacted]"));
+  assert.equal(error.details.reason, "credential_rejected");
   assert.ok(!logs.join("\n").includes(KEY));
 });
 
@@ -474,4 +487,127 @@ test("through convert() the second call is cached and force runs again", async (
   assert.equal(r.calls.length, 2);
   await convert(pdfBytes, { ...opts, force: true });
   assert.equal(r.calls.length, 4);
+});
+
+test("each route asks for zero data retention with no vendor pin; OpenRouter reads PDFs natively", async () => {
+  const keyEnv = envName();
+  const gw = replay("vercel-ai-gateway", ["<!-- page 1 -->\nx"]);
+  await visionConverter({
+    route: "vercel-ai-gateway",
+    model: "m/a",
+    keyEnv,
+    pdf: true,
+    fetch: gw.fetch,
+  }).convert(input());
+  assert.deepEqual(gw.calls[0]!.body.providerOptions, { gateway: { zeroDataRetention: true } });
+  const or = replay("openrouter", ["<!-- page 1 -->\nx"]);
+  await visionConverter({
+    route: "openrouter",
+    model: "m/a",
+    keyEnv,
+    pdf: true,
+    fetch: or.fetch,
+  }).convert(input());
+  assert.deepEqual(or.calls[0]!.body.provider, { zdr: true });
+  assert.deepEqual(or.calls[0]!.body.plugins, [{ id: "file-parser", pdf: { engine: "native" } }]);
+  assert.deepEqual(or.metadata, ["https://openrouter.ai/api/v1/models/m/a/endpoints"]);
+});
+
+for (const [route, status, body] of [
+  [
+    "vercel-ai-gateway",
+    400,
+    { error: { message: "No ZDR providers", type: "no_zdr_providers_available" } },
+  ],
+  [
+    "openrouter",
+    404,
+    {
+      error: {
+        message: "No endpoints found matching your data policy (Zero data retention).",
+        code: 404,
+      },
+    },
+  ],
+] as const) {
+  test(`${route}: a model with no zero-data-retention host fails unavailable`, async () => {
+    const r = replay(
+      route,
+      () =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const c = visionConverter({ route, model: "m", keyEnv: envName(), fetch: r.fetch });
+    await assert.rejects(
+      c.convert(input({ bytes: new Uint8Array([1]), mediaType: "image/png" })),
+      (e) =>
+        e instanceof ConvertError && e.code === "unavailable" && e.details.reason === "no_zdr_host",
+    );
+  });
+}
+
+test("pdf mode refuses a model whose metadata takes no file input, before any request", async () => {
+  const r = replay("vercel-ai-gateway", ["x"], ["text", "image"]);
+  const c = visionConverter({
+    route: "vercel-ai-gateway",
+    model: "m/a",
+    keyEnv: envName(),
+    pdf: true,
+    fetch: r.fetch,
+  });
+  await assert.rejects(
+    c.convert(input()),
+    (e) =>
+      e instanceof ConvertError &&
+      e.code === "unavailable" &&
+      e.details.reason === "pdf_unsupported",
+  );
+  assert.equal(r.calls.length, 0);
+});
+
+test("the replies' reported cost is recorded in metadata.properties.costUsd", async () => {
+  const r = replay("openrouter", ["one", "two"]);
+  const c = visionConverter({
+    route: "openrouter",
+    model: "m",
+    keyEnv: envName(),
+    fetch: r.fetch,
+    liteparse: fakeLiteParse().load,
+  });
+  const doc = await convert(pdfBytes, {
+    converters: [c],
+    converter: "vision",
+    cache: memoryCache(),
+  });
+  assert.equal(doc.metadata.properties?.costUsd, 0.0004);
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});
+
+test("images go as file parts, so the SDK prints no image-part deprecation", async () => {
+  const logs: string[] = [];
+  const orig = { warn: console.warn, info: console.info, log: console.log };
+  for (const k of Object.keys(orig) as (keyof typeof orig)[]) {
+    console[k] = (...a: unknown[]) => void logs.push(a.map(String).join(" "));
+  }
+  try {
+    const r = replay("openrouter", ["x"]);
+    await visionConverter({
+      route: "openrouter",
+      model: "m",
+      keyEnv: envName(),
+      fetch: r.fetch,
+    }).convert(input({ bytes: new Uint8Array([1]), mediaType: "image/png" }));
+  } finally {
+    Object.assign(console, orig);
+  }
+  assert.ok(!logs.join("\n").includes("AISDK_DEP_IMAGE_CONTENT_PART"));
+});
+
+test("the prompt asks for a figure line only for a figure on the page", () => {
+  for (const p of [visionPrompt, visionPdfPrompt]) {
+    assert.match(p, /Only when the page shows a figure/);
+    assert.match(p, /never note that there is no figure, that the page is blank/);
+  }
 });

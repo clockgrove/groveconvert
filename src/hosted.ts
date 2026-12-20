@@ -10,14 +10,32 @@ export interface HostedOptions {
   fetch?: typeof fetch;
 }
 
+/** A conventional environment variable name: upper case, digits and `_`. */
+const conventionalName = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * How errors refer to `keyEnv`: its name when it is a conventional variable name, else a phrase.
+ * A value of another shape may be a key passed by mistake, so it is never echoed.
+ */
+export function keyEnvLabel(keyEnv: string): string {
+  return conventionalName.test(keyEnv) ? keyEnv : "the given keyEnv";
+}
+
+/** `{ keyEnv }` for `details` when the name is conventional, else nothing. */
+function keyEnvDetail(keyEnv: string): { keyEnv?: string } {
+  return conventionalName.test(keyEnv) ? { keyEnv } : {};
+}
+
 /** Reads the key from the environment; the value goes nowhere but the return. */
 export function readKey(converter: string, keyEnv: string): string {
   const key = process.env[keyEnv];
   if (key === undefined || key === "") {
     throw new ConvertError(
       "credential_missing",
-      `${converter} needs a key in the environment variable ${keyEnv}, which is not set`,
-      { converter, keyEnv },
+      conventionalName.test(keyEnv)
+        ? `${converter} needs a key in the environment variable ${keyEnv}, which is not set`
+        : `${converter} needs a key in an environment variable, and the given keyEnv is not a set environment variable`,
+      { converter, ...keyEnvDetail(keyEnv) },
     );
   }
   return key;
@@ -39,14 +57,52 @@ export function redact(text: string, key: string): string {
   return key === "" ? text : text.split(key).join("[redacted]");
 }
 
-/** Turns anything an SDK threw into `convert_failed`, with the key removed and no cause kept. */
-export function hostedFailure(converter: string, key: string, e: unknown): ConvertError {
+/** What an SDK error says about the HTTP reply: its status and body, when it has them. */
+export interface HostedReply {
+  status?: number;
+  body?: string;
+}
+
+/** Maps a failed reply to a specific error, or returns undefined to keep the default. */
+export type ReplyClassifier = (reply: HostedReply) => ConvertError | undefined;
+
+/**
+ * Turns anything an SDK threw into a `ConvertError` with the key removed and no cause kept.
+ * A 401 or 403 says the service refused the key named by `keyEnv`; `classify` maps other
+ * replies it recognises; the rest become `convert_failed`.
+ */
+export function hostedFailure(
+  converter: string,
+  key: string,
+  keyEnv: string,
+  e: unknown,
+  classify?: ReplyClassifier,
+): ConvertError {
   if (e instanceof ConvertError) {
     return new ConvertError(e.code, redact(e.message, key), e.details);
   }
+  const raw = e as {
+    statusCode?: unknown;
+    status?: unknown;
+    responseBody?: unknown;
+    body?: unknown;
+  } | null;
+  const status = [raw?.statusCode, raw?.status].find((s): s is number => typeof s === "number");
+  const body = [raw?.responseBody, raw?.body].find((b): b is string => typeof b === "string");
+  if (status === 401 || status === 403) {
+    return new ConvertError(
+      "convert_failed",
+      `${converter}: the service refused the key in ${keyEnvLabel(keyEnv)} (HTTP ${status}); check that it is a valid key for this service`,
+      { converter, status, reason: "credential_rejected", ...keyEnvDetail(keyEnv) },
+    );
+  }
+  const specific = classify?.({
+    ...(status === undefined ? {} : { status }),
+    ...(body === undefined ? {} : { body: redact(body, key) }),
+  });
+  if (specific)
+    return new ConvertError(specific.code, redact(specific.message, key), specific.details);
   const msg = e instanceof Error ? e.message : String(e);
-  const raw = e as { statusCode?: unknown; status?: unknown } | null;
-  const status = [raw?.statusCode, raw?.status].find((s) => typeof s === "number");
   return new ConvertError(
     "convert_failed",
     redact(`${converter} request failed: ${msg}`, key),

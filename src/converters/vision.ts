@@ -37,13 +37,37 @@ const baseUrls: Record<VisionRoute, string> = {
 const common =
   "Transcribe this page to GitHub-flavoured markdown. Keep headings, lists and tables (GFM tables), " +
   "and write mathematics as $...$ or $$...$$. Answer with the markdown only: no commentary and no code " +
-  "fences around the answer. Describe each figure in one short italic line.";
+  "fences around the answer. Text is transcribed, never described; a scan or photograph of text is " +
+  "text, not a figure. Only when the page shows a figure (a chart, diagram, photograph or drawing) " +
+  "add one short italic line describing that figure. " +
+  "Otherwise write no such line: never note that there is no figure, that the page is blank, or how " +
+  "the page looks.";
 
 // Changing either prompt changes the output: bump `revision` below.
 export const visionPrompt: string = `${common} The image is one page of a document.`;
 export const visionPdfPrompt: string =
   `${common} The file is a whole PDF. Begin each page with a line "<!-- page N -->", ` +
   "where N is the page number counted from 1.";
+
+/** The request body each route needs on top of the chat completion. */
+function routeBody(route: VisionRoute, pdf: boolean): Record<string, unknown> {
+  if (route === "vercel-ai-gateway") {
+    return { providerOptions: { gateway: { zeroDataRetention: true } } };
+  }
+  return {
+    provider: { zdr: true },
+    // The PDF goes to the model as a file; no paid parser turns it into text first.
+    ...(pdf ? { plugins: [{ id: "file-parser", pdf: { engine: "native" } }] } : {}),
+  };
+}
+
+/** Whether a failed reply says the route has no zero-data-retention host for the model. */
+function noZdrHost(route: VisionRoute, body: string | undefined): boolean {
+  if (body === undefined) return false;
+  return route === "vercel-ai-gateway"
+    ? body.includes("no_zdr_providers_available")
+    : /data policy/i.test(body);
+}
 
 export interface VisionOptions extends HostedOptions {
   route: VisionRoute;
@@ -129,34 +153,78 @@ export function visionConverter(options: VisionOptions): Converter {
   const dpi = options.dpi ?? 150;
   const loadLiteParse = options.liteparse ?? loadNativePeer;
 
+  const classify = ({ body }: { body?: string }): ConvertError | undefined =>
+    noZdrHost(route, body)
+      ? new ConvertError(
+          "unavailable",
+          `${id}: ${route} has no zero-data-retention host for ${model}; choose a model that has one`,
+          { converter: id, reason: "no_zdr_host", route, model },
+        )
+      : undefined;
+
+  /** The markdown of one reply and its cost in US dollars, when the route reports it. */
   async function generate(
     key: string,
     input: ConverterInput,
     prompt: string,
-    part:
-      | { type: "image"; image: Uint8Array; mediaType: string }
-      | { type: "file"; data: Uint8Array; mediaType: string },
-  ): Promise<string> {
+    part: { type: "file"; data: Uint8Array; mediaType: string },
+  ): Promise<{ markdown: string; cost: number | undefined }> {
     try {
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
       if (!ai || !provider)
         throw new ConvertError("unavailable", unavailable() ?? "peer missing", { converter: id });
+      const extra = routeBody(route, part.mediaType === "application/pdf");
       const openai = provider.createOpenAICompatible({
         name: route,
         baseURL: baseUrls[route],
         apiKey: key,
+        transformRequestBody: (args) => ({ ...args, ...extra }),
         ...(options.fetch ? { fetch: options.fetch } : {}),
       });
-      const { text } = await ai.generateText({
+      const { text, response } = await ai.generateText({
         model: openai.chatModel(model),
         messages: [{ role: "user", content: [{ type: "text", text: prompt }, part] }],
         maxRetries: 0,
         temperature: 0,
         abortSignal: AbortSignal.timeout(input.limits.timeoutMs),
+        // The reply's body carries `usage.cost`, which the SDK's usage drops.
+        include: { responseBody: true },
       });
-      return stripFence(text);
+      const cost = (response.body as { usage?: { cost?: unknown } } | undefined)?.usage?.cost;
+      return {
+        markdown: stripFence(text),
+        cost: typeof cost === "number" && Number.isFinite(cost) ? cost : undefined,
+      };
     } catch (e) {
-      throw hostedFailure(id, key, e);
+      throw hostedFailure(id, key, keyEnv, e, classify);
+    }
+  }
+
+  /**
+   * Fails when the route's model metadata says the model takes no file input. When the metadata
+   * cannot be read, the request goes ahead and the provider's own error decides.
+   */
+  async function checkReadsPdf(input: ConverterInput): Promise<void> {
+    const url = `${baseUrls[route]}/models/${model.split("/").map(encodeURIComponent).join("/")}/endpoints`;
+    let modalities: unknown;
+    try {
+      const res = await (options.fetch ?? globalThis.fetch)(url, {
+        signal: AbortSignal.timeout(input.limits.timeoutMs),
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        data?: { architecture?: { input_modalities?: unknown } };
+      };
+      modalities = json.data?.architecture?.input_modalities;
+    } catch {
+      return;
+    }
+    if (Array.isArray(modalities) && !modalities.includes("file")) {
+      throw new ConvertError(
+        "unavailable",
+        `${id}: ${model} on ${route} cannot read PDFs, so pdf mode cannot use it; choose a model that reads PDFs or leave pdf off to send each page as an image`,
+        { converter: id, reason: "pdf_unsupported", route, model },
+      );
     }
   }
 
@@ -209,7 +277,7 @@ export function visionConverter(options: VisionOptions): Converter {
   return {
     id,
     // Bump when visionPrompt or visionPdfPrompt changes.
-    revision: "1",
+    revision: "2",
     accepts,
     leavesMachine: true,
     paid: true,
@@ -242,24 +310,20 @@ export function visionConverter(options: VisionOptions): Converter {
       const pages = new Map<number, string>();
       const isPdf = input.mediaType === "application/pdf";
       let pageCount = 1;
+      const costs: (number | undefined)[] = [];
+      const ask = async (prompt: string, data: Uint8Array, mediaType: string) => {
+        const reply = await generate(key, input, prompt, { type: "file", data, mediaType });
+        costs.push(reply.cost);
+        return reply.markdown;
+      };
       if (!isPdf) {
-        pages.set(
-          1,
-          await generate(key, input, visionPrompt, {
-            type: "image",
-            image: input.bytes,
-            mediaType: input.mediaType,
-          }),
-        );
+        pages.set(1, await ask(visionPrompt, input.bytes, input.mediaType));
       } else if (pdfMode) {
         if (hasEncrypt(input.bytes)) {
           throw new ConvertError("input_refused", "the PDF is encrypted", { reason: "encrypted" });
         }
-        const text = await generate(key, input, visionPdfPrompt, {
-          type: "file",
-          data: input.bytes,
-          mediaType: "application/pdf",
-        });
+        await checkReadsPdf(input);
+        const text = await ask(visionPdfPrompt, input.bytes, "application/pdf");
         // The page count is measured from the PDF; the model's reply is untrusted and never sets it.
         const { pages: counted } = await countPages(input);
         pageCount = Math.max(1, counted);
@@ -300,14 +364,7 @@ export function visionConverter(options: VisionOptions): Converter {
           });
         }
         for (const { page, bytes } of shots) {
-          pages.set(
-            page,
-            await generate(key, input, visionPrompt, {
-              type: "image",
-              image: bytes,
-              mediaType: "image/png",
-            }),
-          );
+          pages.set(page, await ask(visionPrompt, bytes, "image/png"));
         }
       }
       const tree: Root = { type: "root", children: [] };
@@ -320,9 +377,15 @@ export function visionConverter(options: VisionOptions): Converter {
         }).children;
         for (const block of blocks) tree.children.push(anchorBlock(block, anchor));
       }
+      // The cost is recorded only when every reply reported one, so it is never a partial sum.
+      const known = costs.filter((c): c is number => c !== undefined);
+      const costUsd =
+        known.length > 0 && known.length === costs.length
+          ? Math.round(known.reduce((a, b) => a + b, 0) * 1e9) / 1e9
+          : undefined;
       return {
         tree,
-        metadata: { pageCount },
+        metadata: { pageCount, ...(costUsd === undefined ? {} : { properties: { costUsd } }) },
         anchors: book.list(),
         warnings,
         assets: [],
