@@ -100,6 +100,11 @@ test("producer records the converter and whether it leaves the machine", async (
 test("producer records the retention of a hosted converter and none for a local one", async () => {
   const hosted = await run(fake({ retention: "provider-terms" }), { cache: memoryCache() });
   assert.equal(hosted.producer.retention, "provider-terms");
+  const zero = await run(fake({ retention: "zero" }), { cache: memoryCache() });
+  assert.equal(zero.producer.retention, "zero");
+  const undeclared = await run(fake(), { cache: memoryCache() });
+  assert.equal(undeclared.producer.leavesMachine, true);
+  assert.equal(undeclared.producer.retention, "provider-terms");
   const local = await convert(csv, { name: "x.csv" });
   assert.equal("retention" in local.producer, false);
 });

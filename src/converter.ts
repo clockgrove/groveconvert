@@ -93,7 +93,7 @@ export interface Converter {
   readonly accepts: readonly string[];
   /** True when content leaves this machine (hosted services). */
   readonly leavesMachine: boolean;
-  /** For a converter that leaves the machine, the retention terms its requests run under; recorded in producer.retention. */
+  /** For a converter that leaves the machine, the retention terms its requests run under; recorded in producer.retention, as `"provider-terms"` when omitted. */
   readonly retention?: Retention;
   /** True when using it costs money. */
   readonly paid: boolean;

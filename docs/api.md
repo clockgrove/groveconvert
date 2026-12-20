@@ -193,20 +193,20 @@ A failure inside one part of a file is a warning, not an error: a sheet that can
 
 A `Converter` turns bytes of the media types it accepts into a Markdown tree with anchors:
 
-| Member                | Meaning                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                  | Stable name. Recorded in `producer.converter` as `id@revision`.                                                                              |
-| `revision`            | Changes whenever the output for the same input may change.                                                                                   |
-| `accepts`             | Media types it handles.                                                                                                                      |
-| `leavesMachine`       | True when content is sent off this machine.                                                                                                  |
-| `retention`           | Optional. For a converter that leaves the machine, its retention terms (`"zero"` or `"provider-terms"`); recorded in `producer.retention`.   |
-| `paid`                | True when using it costs money.                                                                                                              |
-| `options`             | Optional. The settings that change the output (a model, say); they are part of the cache key of a non-deterministic converter.               |
-| `deterministic`       | True when the same input and revision always give the same output.                                                                           |
-| `available()`         | Whether it can run here.                                                                                                                     |
-| `unavailableReason()` | Optional. Why `available()` is false, such as a missing peer with its install command or a load error; it goes into the `unavailable` error. |
-| `estimate(input)`     | Returns an `Estimate` without converting.                                                                                                    |
-| `convert(input)`      | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children.                                    |
+| Member                | Meaning                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                  | Stable name. Recorded in `producer.converter` as `id@revision`.                                                                                                                |
+| `revision`            | Changes whenever the output for the same input may change.                                                                                                                     |
+| `accepts`             | Media types it handles.                                                                                                                                                        |
+| `leavesMachine`       | True when content is sent off this machine.                                                                                                                                    |
+| `retention`           | Optional. For a converter that leaves the machine, its retention terms (`"zero"` or `"provider-terms"`); recorded in `producer.retention`, as `"provider-terms"` when omitted. |
+| `paid`                | True when using it costs money.                                                                                                                                                |
+| `options`             | Optional. The settings that change the output (a model, say); they are part of the cache key of a non-deterministic converter.                                                 |
+| `deterministic`       | True when the same input and revision always give the same output.                                                                                                             |
+| `available()`         | Whether it can run here.                                                                                                                                                       |
+| `unavailableReason()` | Optional. Why `available()` is false, such as a missing peer with its install command or a load error; it goes into the `unavailable` error.                                   |
+| `estimate(input)`     | Returns an `Estimate` without converting.                                                                                                                                      |
+| `convert(input)`      | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children.                                                                      |
 
 When `ConverterInput.keepAssets` is true, return the bytes of each listed asset in `ConverterResult.assetBytes`, a `Map<string, Uint8Array>` keyed by `sha256`. A converter that ignores `keepAssets` is allowed: its assets have no entry. The built-in `anydoc` (office and EPUB images) and `email` (attachments) converters return their bytes.
 
