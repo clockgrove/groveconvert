@@ -12,10 +12,16 @@ It is for two kinds of code:
 - **Consumers** such as search indexes, retrieval pipelines and agent tools. They get one input contract they can validate, and a way to cite the exact page or timestamp behind a hit.
 
 ```ts
-import { canonicalDocumentSchema, type CanonicalDocument } from "@clockgrove/groveconvert";
+import { type CanonicalDocument, canonicalDocumentSchema } from "@clockgrove/groveconvert";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
 
-const doc: CanonicalDocument = JSON.parse(json); // compile-time shape
-ajv.validate(canonicalDocumentSchema, doc); // run-time check, JSON Schema draft 2020-12
+const ajv = new Ajv2020();
+addFormats.default(ajv); // the schema uses the date-time format
+const validate = ajv.compile<CanonicalDocument>(canonicalDocumentSchema);
+
+const doc: unknown = JSON.parse(json);
+if (validate(doc)) console.log(doc.segments); // doc is a CanonicalDocument here
 ```
 
 **Status:** version 0.1.0, pre-1.0. The format may change in any 0.x release. This release ships the format: TypeScript types and a JSON Schema. It has no conversion functions.

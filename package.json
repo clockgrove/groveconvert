@@ -1,7 +1,7 @@
 {
   "name": "@clockgrove/groveconvert",
   "version": "0.1.0",
-  "description": "Turn any file into canonical markdown and metadata for search and agents: local converters first, tools on your PATH and hosted OCR only when you name them.",
+  "description": "The canonical document format for converted files: Markdown, metadata and source anchors, as TypeScript types and a JSON Schema.",
   "license": "MIT",
   "repository": {
     "type": "git",
