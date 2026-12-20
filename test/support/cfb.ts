@@ -8,7 +8,37 @@ const FAT_ENTRIES = SECTOR / 4;
 export interface CfbStream {
   name: string;
   data: Uint8Array;
+  /** Present for a storage: its streams and storages. */
+  children?: CfbStream[];
 }
+
+const byName = (a: CfbStream, b: CfbStream) =>
+  a.name.length - b.name.length || (a.name.toUpperCase() < b.name.toUpperCase() ? -1 : 1);
+
+/** Directory order: siblings are contiguous, each storage's children follow its sibling group. */
+function layout(
+  roots: readonly CfbStream[],
+): Array<{ s: CfbStream; right: number; child: number }> {
+  const out: Array<{ s: CfbStream; right: number; child: number }> = [];
+  const place = (group: readonly CfbStream[]): number => {
+    if (group.length === 0) return FREE;
+    const sorted = [...group].sort(byName);
+    const first = out.length + 1;
+    for (const [i, s] of sorted.entries()) {
+      out.push({ s, right: i + 1 < sorted.length ? first + i + 1 : FREE, child: FREE });
+    }
+    sorted.forEach((s, i) => {
+      const node = out[first - 1 + i];
+      if (node && s.children) node.child = place(s.children);
+    });
+    return first;
+  };
+  place(roots);
+  return out;
+}
+
+const dataStreams = (nodes: Array<{ s: CfbStream }>) =>
+  nodes.filter((n) => !n.s.children).map((n) => n.s);
 
 const ceilDiv = (a: number, b: number) => Math.ceil(a / b);
 
@@ -18,10 +48,8 @@ const ceilDiv = (a: number, b: number) => Math.ceil(a / b);
  * ordered by name length then upper-cased name, which is a valid (all black) search tree.
  */
 export function buildCfb(streams: readonly CfbStream[]): Uint8Array {
-  const sorted = [...streams].sort(
-    (a, b) =>
-      a.name.length - b.name.length || (a.name.toUpperCase() < b.name.toUpperCase() ? -1 : 1),
-  );
+  const nodes = layout(streams);
+  const sorted = dataStreams(nodes);
   const small = sorted.filter((s) => s.data.length > 0 && s.data.length < CUTOFF);
   const large = sorted.filter((s) => s.data.length >= CUTOFF);
 
@@ -34,7 +62,7 @@ export function buildCfb(streams: readonly CfbStream[]): Uint8Array {
   const miniBytes = new Uint8Array(miniCount * MINI);
   for (const s of small) miniBytes.set(s.data, (miniStart.get(s) ?? 0) * MINI);
 
-  const dirSectors = ceilDiv(sorted.length + 1, 4);
+  const dirSectors = ceilDiv(nodes.length + 1, 4);
   const miniFatSectors = ceilDiv(miniCount, FAT_ENTRIES);
   const miniStreamSectors = ceilDiv(miniBytes.length, SECTOR);
 
@@ -105,15 +133,19 @@ export function buildCfb(streams: readonly CfbStream[]): Uint8Array {
     "Root Entry",
     5,
     FREE,
-    sorted.length > 0 ? 1 : FREE,
+    nodes.length > 0 ? 1 : FREE,
     miniStreamSectors > 0 ? miniStreamFirst : END,
     miniBytes.length,
   );
-  sorted.forEach((s, i) => {
+  nodes.forEach(({ s, right, child }, i) => {
+    if (s.children) {
+      entry(i + 1, s.name, 1, right, child, 0, 0);
+      return;
+    }
     const start = s.data.length === 0 ? END : (largeStart.get(s) ?? miniStart.get(s) ?? END);
-    entry(i + 1, s.name, 2, i + 1 < sorted.length ? i + 2 : FREE, FREE, start, s.data.length);
+    entry(i + 1, s.name, 2, right, child, start, s.data.length);
   });
-  for (let i = sorted.length + 1; i < dirSectors * 4; i++) entry(i, "", 0, FREE, FREE, 0, 0);
+  for (let i = nodes.length + 1; i < dirSectors * 4; i++) entry(i, "", 0, FREE, FREE, 0, 0);
 
   for (let i = 0; i < miniCount; i++) {
     const next = i + 1;

@@ -37,7 +37,7 @@ writeFileSync(
   ]),
 );
 
-const lines = (parts: string[]) => `${parts.join("\r\n")}\r\n`;
+const lines = (parts: string[]) => `${parts.join("\n")}\n`;
 
 /** A chain of messages, each carrying the next as an attachment. */
 function nested(level: number, last: number): string {
@@ -68,3 +68,47 @@ function nested(level: number, last: number): string {
 }
 
 writeFileSync(here("nested.eml"), nested(1, 6));
+
+const rtfHtml =
+  '<html><body><h1>Release notes</h1><p>Read <a href="https://example.com/notes">the notes</a>.</p></body></html>';
+const rtfBody = rtfHtml
+  .split(/(<[^>]+>)/)
+  .map((part) => (part.startsWith("<") ? `{\\*\\htmltag64 ${part}}` : part))
+  .join("");
+const rtf = `{\\rtf1\\ansi\\ansicpg1252\\fromhtml1 \\deff0{\\fonttbl{\\f0\\fnil\\fcharset0 Calibri;}}\n${rtfBody}}`;
+
+/** PR_RTF_COMPRESSED in its stored (MELA) form. */
+function storedRtf(text: string): Uint8Array {
+  const raw = new TextEncoder().encode(text);
+  const out = new Uint8Array(16 + raw.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, raw.length + 12, true);
+  view.setUint32(4, raw.length, true);
+  view.setUint32(8, 0x414c454d, true);
+  out.set(raw, 16);
+  return out;
+}
+
+const csv = new TextEncoder().encode("Region,Revenue\nNorth,12\nSouth,9");
+const attachmentProperties = new Uint8Array(8);
+
+writeFileSync(
+  here("rtf.msg"),
+  buildCfb([
+    { name: "__substg1.0_0037001F", data: utf16("Release notes") },
+    { name: "__substg1.0_0C1A001F", data: utf16("Grace Hopper") },
+    { name: "__substg1.0_0C1F001F", data: utf16("grace@example.com") },
+    { name: "__substg1.0_10090102", data: storedRtf(rtf) },
+    { name: "__properties_version1.0", data: properties(new Date("2024-04-01T12:00:00Z")) },
+    {
+      name: "__attach_version1.0_#00000000",
+      data: new Uint8Array(0),
+      children: [
+        { name: "__substg1.0_3707001F", data: utf16("regions.csv") },
+        { name: "__substg1.0_370E001F", data: utf16("text/csv") },
+        { name: "__substg1.0_37010102", data: csv },
+        { name: "__properties_version1.0", data: attachmentProperties },
+      ],
+    },
+  ]),
+);

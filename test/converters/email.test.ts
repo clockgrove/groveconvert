@@ -209,3 +209,49 @@ test("garbage MSG is a convert_failed error; estimate is cheap", async () => {
   assert.deepEqual(estimate, { mediaType: MSG, bytes: 3072, pages: 2, pagesExact: false });
   assert.equal(await emailConverter.available(), true);
 });
+
+test("rtf.msg: HTML-encapsulated RTF body and a converted attachment", async () => {
+  const result = await emailConverter.convert(input(fixture("rtf.msg"), MSG));
+  const doc = toCanonical(result, MSG, producer);
+  assert.equal(
+    doc.markdown,
+    "# Release notes\n\nRead [the notes](https://example.com/notes).\n\n## Attachments\n\n- regions.csv\n",
+  );
+  assert.deepEqual(doc.metadata, {
+    mediaType: MSG,
+    title: "Release notes",
+    authors: ["Grace Hopper <grace@example.com>"],
+    created: "2024-04-01T12:00:00.000Z",
+    properties: { from: "Grace Hopper <grace@example.com>", subject: "Release notes" },
+  });
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", section: "Release notes" },
+    { id: "a2", section: "attachments" },
+  ]);
+  assert.deepEqual(slices(doc), [
+    ["# Release notes\n\nRead [the notes](https://example.com/notes).", ["a1"]],
+    ["## Attachments\n\n- regions.csv", ["a2"]],
+  ]);
+  assert.deepEqual(doc.assets, [
+    {
+      id: "att1",
+      name: "regions.csv",
+      mediaType: "text/csv",
+      byteLength: 31,
+      sha256: "01dde74c492a4158818b7ff8e79713e2a91790a086cfd1a09fae1ee6ddb24b22",
+    },
+  ]);
+  assert.deepEqual(doc.warnings, []);
+  assert.equal(doc.children?.length, 1);
+  assert.equal(
+    doc.children?.[0]?.markdown,
+    [
+      "| Region | Revenue |",
+      "| ------ | ------- |",
+      "| North  | 12      |",
+      "| South  | 9       |",
+      "",
+    ].join("\n"),
+  );
+  for (const d of allDocs(doc)) assert.deepEqual(validate(canonicalDocumentSchema, d), []);
+});

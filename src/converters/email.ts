@@ -93,7 +93,16 @@ function rtfBody(compressed: Uint8Array): { html?: string; text?: string } {
     decompressRTF(input: number[]): number[];
   };
   const rtf = Buffer.from(decompressRTF(Array.from(compressed)));
-  const out = deEncapsulateSync(rtf, { mode: "either" });
+  const out = deEncapsulateSync(rtf, {
+    mode: "either",
+    decode: (buffer: Buffer, encoding: string) => {
+      try {
+        return new TextDecoder(encoding).decode(buffer);
+      } catch {
+        return new TextDecoder("windows-1252").decode(buffer);
+      }
+    },
+  });
   const text = typeof out.text === "string" ? out.text : out.text.toString("utf8");
   return out.mode === "html" ? { html: text } : { text };
 }
