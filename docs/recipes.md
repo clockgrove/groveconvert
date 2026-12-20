@@ -8,6 +8,7 @@ Each recipe runs on Node 24 or later with `@clockgrove/groveconvert` installed, 
 - [Validate a document in TypeScript](#validate-a-document-in-typescript)
 - [Check what the schema cannot](#check-what-the-schema-cannot)
 - [Cite the source of a search hit](#cite-the-source-of-a-search-hit)
+- [Save a document's assets](#save-a-documents-assets)
 - [Add your own converter](#add-your-own-converter)
 - [Export the schema as a JSON file](#export-the-schema-as-a-json-file)
 
@@ -205,6 +206,39 @@ Output:
 For a PDF the same lookup gives a page; for captions, `startS` and `endS`, which a player can seek to.
 
 To index by chunk, split `markdown` along segment boundaries. Each chunk then carries its anchors with it.
+
+## Save a document's assets
+
+Pass `assets: true` and `convert` resolves to the document and a map from each asset's `sha256` to its bytes. The map also holds the assets of converted email attachments, which are listed on `children`.
+
+```ts
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { convert, type CanonicalDocument } from "@clockgrove/groveconvert";
+
+const bytes = await readFile("report.docx");
+const { document, assets } = await convert(bytes, { name: "report.docx", assets: true });
+
+await mkdir("assets", { recursive: true });
+
+async function save(doc: CanonicalDocument): Promise<void> {
+  for (const asset of doc.assets) {
+    const data = asset.sha256 ? assets.get(asset.sha256) : undefined;
+    if (!data) continue; // no hash, no bytes, or over a limit
+    // The name comes from the file. Keep only its last part and lead with the hash.
+    const file = `${asset.sha256}-${path.basename(asset.name)}`;
+    await writeFile(path.join("assets", file), data);
+  }
+  for (const child of doc.children ?? []) await save(child);
+}
+
+await save(document);
+
+const skipped = document.warnings.filter((w) => w.code === "asset_over_limit");
+for (const w of skipped) console.warn(w.message);
+```
+
+Assets with the same hash share one entry, so the file is written once per listing but holds the same bytes. An asset past `maxBytes`, or past `maxInflatedBytes` in total, is left out of the map and stays listed in `document.assets`. The document that lists it gets an `asset_over_limit` warning, and the conversion does not fail. Check `children` for the same warning on attachments.
 
 ## Add your own converter
 
