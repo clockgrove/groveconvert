@@ -10,6 +10,7 @@ Every export comes from `@clockgrove/groveconvert`. The package is ESM and needs
 - [Detection](#detection)
 - [Errors](#errors)
 - [Converters and the registry](#converters-and-the-registry)
+- [available and describe](#available-and-describe)
 - [Other exports](#other-exports)
 
 ## convert
@@ -44,10 +45,11 @@ interface Estimate {
   bytes: number; // input size
   pages: number; // pages, slides or sheets
   pagesExact: boolean;
+  pagesNeedingOcr?: number; // pages with no usable text layer, when the converter can tell
 }
 ```
 
-`pagesExact` is true when the converter counted the pages: PDF, XLSX, XLSM, and the Office and OpenDocument formats whose package declares a count. Otherwise `pages` is a guess from the size, and `pagesExact` is false.
+`pagesExact` is true when the converter counted the pages: PDF, images, XLSX, XLSM, and the Office and OpenDocument formats whose package declares a count. Otherwise `pages` is a guess from the size, and `pagesExact` is false. `pagesNeedingOcr` is set by the LiteParse converters, from LiteParse's own page check; the `pdf` converter leaves it out.
 
 ## Options
 
@@ -60,6 +62,7 @@ interface Estimate {
 | `limits`     | `Partial<Limits>` | Overrides of the [limits](#limits). Keys you leave out keep their defaults.                          |
 | `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                |
 | `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry). |
+| `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                       |
 
 `Hints`:
 
@@ -70,6 +73,21 @@ interface Estimate {
 | `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.                   |
 
 Without an `encoding` hint, text is read as UTF-8 if it decodes cleanly, and as windows-1252 otherwise.
+
+### OCR
+
+`OcrOptions` applies only to the native LiteParse converter (`liteparse`), which runs Tesseract. Without `ocr`, no OCR data is loaded or downloaded, and a page with no text layer gets the warning `needs_ocr`.
+
+| Field            | Type       | Meaning                                                                                                                                             |
+| ---------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tessdataPath`   | `string`   | Directory with Tesseract `<language>.traineddata` files. Each language's file must exist there, else the call fails with `unavailable`.             |
+| `language`       | `string`   | Tesseract language codes joined by `+`, such as `eng+deu`. Default `eng`.                                                                           |
+| `allowDownloads` | `string[]` | Downloads you allow by name. `"tessdata"` lets LiteParse fetch the data for `language` when no `tessdataPath` is given. Nothing else is downloaded. |
+
+```ts
+await convert(scan, { ocr: { tessdataPath: "/opt/tessdata", language: "eng" } });
+await convert(scan, { ocr: { allowDownloads: ["tessdata"] } }); // the one network access, named by you
+```
 
 ## Limits
 
@@ -106,18 +124,18 @@ Each `convert` and `estimate` call runs in its own worker thread.
 
 One case runs in the calling thread: when the selected converter is one you passed in `converters`. A function cannot cross a thread boundary. The timeout still applies, but the work is abandoned, not killed, and the memory cap does not apply.
 
-No built-in converter opens a network connection, runs a macro or script, or fetches an external reference.
+No built-in converter opens a network connection, runs a macro or script, or fetches an external reference. The one exception is a Tesseract data download you allow with `ocr.allowDownloads`.
 
 ## Detection
 
 The media type comes from the bytes. The file name and `hints.mediaType` matter only for text formats.
 
-1. PDF and RTF by their signatures.
+1. PDF, RTF, PNG, JPEG, TIFF, WebP, BMP and GIF by their signatures.
 2. Compound binary files (the legacy Office container): Outlook `.msg` is accepted. Legacy Word, Excel and PowerPoint fail with `unsupported_media` and `details.mediaType` set to `application/msword`, `application/vnd.ms-excel` or `application/vnd.ms-powerpoint`.
 3. Zip files by their entries: DOCX, DOCM, PPTX, PPTM, XLSX, XLSM, XLSB, ODT, ODS, ODP, EPUB. A macro-enabled file is told apart by its macro part. Any other zip fails with `unsupported_media`.
-4. Text, by file extension first, then `hints.mediaType`, then the content (`WEBVTT`, an HTML doctype, an SRT cue, email headers).
+4. Text, by file extension first, then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, email headers).
 
-Anything else, including plain text and images, fails with `unsupported_media`. `details.mediaType` names the type that was found.
+Anything else, including plain text and other image types, fails with `unsupported_media`. An image is detected even without a LiteParse peer; converting it then fails with `unavailable`, whose message and `details.reasons` name each peer and its install command. `details.mediaType` names the type that was found.
 
 `detectMediaType(bytes, name?, hints?)` exports this step on its own.
 
@@ -132,14 +150,14 @@ class ConvertError extends Error {
 }
 ```
 
-| Code                | When                                                                                                       | `details`                                                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `unsupported_media` | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                      | `mediaType`                                                                                                                       |
-| `input_refused`     | The input is encrypted, holds a zip entry with a `..` path, passes a limit, or a `limits` value is invalid | `reason` (`"encrypted"`, `"path_traversal"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"` |
-| `convert_failed`    | The parser failed on malformed input, or every slide of a presentation failed                              | `converter`, `mediaType`                                                                                                          |
-| `converter_missing` | No converter has the id in `converter`, or that converter does not accept the type                         | `converter`, `mediaType`                                                                                                          |
-| `unavailable`       | The chosen converter reports it cannot run here, such as a WebAssembly module that fails to load           | `converter` or `mediaType`                                                                                                        |
-| `hosted_not_named`  | Only converters that leave the machine accept the type, and `converter` names none of them                 | `mediaType`                                                                                                                       |
+| Code                | When                                                                                                                                                      | `details`                                                                                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unsupported_media` | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                                                                     | `mediaType`                                                                                                                                               |
+| `input_refused`     | The input is encrypted, holds a zip entry with a `..` path, is an SVG with an external reference, passes a limit, or a `limits` value is invalid          | `reason` (`"encrypted"`, `"path_traversal"`, `"external_reference"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"` |
+| `convert_failed`    | The parser failed on malformed input, or every slide of a presentation failed                                                                             | `converter`, `mediaType`                                                                                                                                  |
+| `converter_missing` | No converter has the id in `converter`, or that converter does not accept the type                                                                        | `converter`, `mediaType`                                                                                                                                  |
+| `unavailable`       | The chosen converter reports it cannot run here, such as a missing LiteParse peer, a peer that fails to load, or OCR data missing from `ocr.tessdataPath` | `converter` or `mediaType`; `reasons`, each converter's own explanation (a missing peer with its install command, or its load error)                      |
+| `hosted_not_named`  | Only converters that leave the machine accept the type, and `converter` names none of them                                                                | `mediaType`                                                                                                                                               |
 
 `errorCodes` exports the codes as an array.
 
@@ -149,17 +167,18 @@ A failure inside one part of a file is a warning, not an error: a sheet that can
 
 A `Converter` turns bytes of the media types it accepts into a Markdown tree with anchors:
 
-| Member            | Meaning                                                                                                   |
-| ----------------- | --------------------------------------------------------------------------------------------------------- |
-| `id`              | Stable name. Recorded in `producer.converter` as `id@revision`.                                           |
-| `revision`        | Changes whenever the output for the same input may change.                                                |
-| `accepts`         | Media types it handles.                                                                                   |
-| `leavesMachine`   | True when content is sent off this machine.                                                               |
-| `paid`            | True when using it costs money.                                                                           |
-| `deterministic`   | True when the same input and revision always give the same output.                                        |
-| `available()`     | Whether it can run here.                                                                                  |
-| `estimate(input)` | Returns an `Estimate` without converting.                                                                 |
-| `convert(input)`  | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children. |
+| Member                | Meaning                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | Stable name. Recorded in `producer.converter` as `id@revision`.                                                                              |
+| `revision`            | Changes whenever the output for the same input may change.                                                                                   |
+| `accepts`             | Media types it handles.                                                                                                                      |
+| `leavesMachine`       | True when content is sent off this machine.                                                                                                  |
+| `paid`                | True when using it costs money.                                                                                                              |
+| `deterministic`       | True when the same input and revision always give the same output.                                                                           |
+| `available()`         | Whether it can run here.                                                                                                                     |
+| `unavailableReason()` | Optional. Why `available()` is false, such as a missing peer with its install command or a load error; it goes into the `unavailable` error. |
+| `estimate(input)`     | Returns an `Estimate` without converting.                                                                                                    |
+| `convert(input)`      | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children.                                    |
 
 A converter returns a tree, not a string. Each top-level block carries its anchor ids in `data.anchors`. The package writes the Markdown with one serializer and fixed options (`-` bullets, `*` emphasis, fenced code, ATX headings) and computes the segments, so every converter's output has the same style and exact offsets. Adjacent blocks with the same anchors share one segment.
 
@@ -171,28 +190,59 @@ Selection, for the detected type:
 
 The built-in converters are all local, free and deterministic:
 
-| Id         | Accepts                                                |
-| ---------- | ------------------------------------------------------ |
-| `markdown` | Markdown                                               |
-| `html`     | HTML                                                   |
-| `csv`      | CSV, TSV                                               |
-| `xlsx`     | XLSX, XLSM                                             |
-| `captions` | WebVTT, SRT                                            |
-| `pdf`      | PDF                                                    |
-| `anydoc`   | DOCX, DOCM, PPTX, PPTM, XLSB, ODT, ODS, ODP, RTF, EPUB |
-| `email`    | EML, MSG                                               |
+| Id               | Accepts                                                                                |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| `markdown`       | Markdown                                                                               |
+| `html`           | HTML                                                                                   |
+| `csv`            | CSV, TSV                                                                               |
+| `xlsx`           | XLSX, XLSM                                                                             |
+| `captions`       | WebVTT, SRT                                                                            |
+| `liteparse`      | PDF, PNG, JPEG, TIFF, WebP, BMP, GIF, SVG, with `@llamaindex/liteparse` installed      |
+| `liteparse-wasm` | PDF, PNG, JPEG, TIFF, WebP, BMP, GIF, SVG, with `@llamaindex/liteparse-wasm` installed |
+| `pdf`            | PDF                                                                                    |
+| `anydoc`         | DOCX, DOCM, PPTX, PPTM, XLSB, ODT, ODS, ODP, RTF, EPUB                                 |
+| `email`          | EML, MSG                                                                               |
+
+The LiteParse converters are available only when their optional peer is installed at exactly `2.26.0`; see [formats.md](formats.md#pdf-and-images-with-liteparse). For PDF the order is `liteparse`, `liteparse-wasm`, `pdf`, so an installed peer is picked first; name `pdf` to keep the text-layer engine.
 
 Your converters in `converters` come after the built-ins. So for a type a built-in accepts, yours runs only when you name it in `converter`. A converter can accept only types that [detection](#detection) returns. [recipes.md](recipes.md#add-your-own-converter) has a working example.
 
 `defaultRegistry()` returns a `Registry` of the built-ins. `Registry` has `register(converter)`, `list()`, `get(id)` and `select(mediaType, named?)`, which applies the rules above.
 
+## available and describe
+
+```ts
+available(): Promise<Availability>
+describe(): Promise<MediaTypeRoute[]>
+```
+
+`available()` returns `{ converters, missing }`: the ids of the built-in converters that can run here, in registry order, and one `MissingPeer` per optional peer that cannot be used:
+
+| Field       | Meaning                                                                                               |
+| ----------- | ----------------------------------------------------------------------------------------------------- |
+| `name`      | The package, such as `@llamaindex/liteparse`.                                                         |
+| `version`   | The pinned version, `2.26.0`.                                                                         |
+| `install`   | The command that installs it, such as `npm install --save-exact @llamaindex/liteparse@2.26.0`.        |
+| `converter` | The converter it enables.                                                                             |
+| `found`     | The installed version, when it is not the pinned one.                                                 |
+| `error`     | Why the pinned version, though installed, failed to load (no prebuilt binary for this platform, say). |
+
+`describe()` returns, for each media type a built-in converter accepts, `{ mediaType, converter, candidates }`: `converter` is what `convert()` picks without a named converter (absent when none can run), and `candidates` lists every converter that accepts the type, in order.
+
+```ts
+const { missing } = await available();
+// [{ name: "@llamaindex/liteparse-wasm", version: "2.26.0", install: "npm install --save-exact @llamaindex/liteparse-wasm@2.26.0", converter: "liteparse-wasm" }]
+const routes = await describe();
+// [{ mediaType: "application/pdf", converter: "liteparse", candidates: ["liteparse", "liteparse-wasm", "pdf"] }, ...]
+```
+
 ## Other exports
 
-| Export                                                                                                                                          | What it is                                                                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canonicalDocumentSchema`                                                                                                                       | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                         |
-| `serialize(tree)`                                                                                                                               | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                             |
-| `toMarkdownOptions`                                                                                                                             | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                       |
-| `AnchorBook`                                                                                                                                    | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                       |
-| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter` | The built-in converters.                                                                                                                                                           |
-| Types                                                                                                                                           | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `ConvertInput`, `ConvertOptions`, `Limits`, `ErrorCode`, `ErrorDetails`. |
+| Export                                                                                                                                                                                          | What it is                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canonicalDocumentSchema`                                                                                                                                                                       | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                                                                                        |
+| `serialize(tree)`                                                                                                                                                                               | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                            |
+| `toMarkdownOptions`                                                                                                                                                                             | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                      |
+| `AnchorBook`                                                                                                                                                                                    | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                      |
+| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `liteparseWasmConverter` | The built-in converters.                                                                                                                                                                                                                          |
+| Types                                                                                                                                                                                           | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`. |

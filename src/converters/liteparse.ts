@@ -3,7 +3,8 @@ import { join } from "node:path";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { ConvertError } from "../errors.ts";
 import type { LiteParseConfig, LiteParseModule, PageComplexity } from "../liteparse-types.ts";
-import { loadNativePeer, loadWasmPeer } from "../peers.ts";
+import { loadNativePeer, loadWasmPeer, native as nativePeer, peerProblem, wasm } from "../peers.ts";
+import { svgExternalReference } from "../svg.ts";
 import { mapLiteParse } from "./liteparse-map.ts";
 import { activeNames, hasEncrypt } from "./pdf.ts";
 
@@ -79,20 +80,23 @@ function configFor(id: string, native: boolean, input: ConverterInput): LitePars
   };
 }
 
-/** A converter backed by a LiteParse peer; `load` supplies the module, `native` whether it can OCR and extract images. */
+/** A converter backed by a LiteParse peer; `load` supplies the module, `native` whether it can OCR and extract images, `problem` why the peer cannot be used. */
 export function liteparseConverterWith(
   id: string,
   load: () => Promise<LiteParseModule | undefined>,
-  options: { native: boolean },
+  options: { native: boolean; problem?: () => string | undefined },
 ): Converter {
-  const { native } = options;
+  const { native, problem } = options;
 
   async function module(): Promise<LiteParseModule> {
     const mod = await load();
     if (!mod) {
-      throw new ConvertError("convert_failed", "the LiteParse peer could not be loaded", {
-        converter: id,
-      });
+      const reason = problem?.();
+      throw new ConvertError(
+        "unavailable",
+        `the LiteParse peer could not be loaded${reason === undefined ? "" : `: ${reason}`}`,
+        { converter: id },
+      );
     }
     return mod;
   }
@@ -100,6 +104,16 @@ export function liteparseConverterWith(
   function guard(input: ConverterInput): void {
     if (input.mediaType === "application/pdf" && hasEncrypt(input.bytes)) {
       throw encrypted("the PDF is encrypted");
+    }
+    if (input.mediaType === "image/svg+xml") {
+      const reference = svgExternalReference(input.bytes);
+      if (reference !== undefined) {
+        throw new ConvertError(
+          "input_refused",
+          `the SVG has an external reference (${reference}), which is not followed`,
+          { reason: "external_reference", converter: id },
+        );
+      }
     }
   }
 
@@ -138,6 +152,9 @@ export function liteparseConverterWith(
     paid: false,
     deterministic: true,
     available: async () => (await load()) !== undefined,
+    async unavailableReason() {
+      return (await load()) === undefined ? problem?.() : undefined;
+    },
     async estimate(input): Promise<Estimate> {
       const mod = await module();
       guard(input);
@@ -183,10 +200,11 @@ export function liteparseConverterWith(
 
 export const liteparseConverter: Converter = liteparseConverterWith("liteparse", loadNativePeer, {
   native: true,
+  problem: () => peerProblem(nativePeer),
 });
 
 export const liteparseWasmConverter: Converter = liteparseConverterWith(
   "liteparse-wasm",
   loadWasmPeer,
-  { native: false },
+  { native: false, problem: () => peerProblem(wasm) },
 );

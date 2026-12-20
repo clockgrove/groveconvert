@@ -170,7 +170,7 @@ function isText(bytes: Uint8Array, encoding?: string): string | undefined {
 function sniff(text: string): string | undefined {
   const head = text.replace(/^\uFEFF/, "").trimStart();
   if (head.startsWith("WEBVTT")) return "text/vtt";
-  const prolog = /^(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!doctype[^>[]*(?:\[[\s\S]*?\])?\s*>)\s*/i;
+  const prolog = /^(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!doctype[^>[]*(?:\[[^\]]*\][^>]*)?>)\s*/i;
   let rest = head;
   for (let m = prolog.exec(rest); m; m = prolog.exec(rest)) rest = rest.slice(m[0].length);
   if (/^<svg[\s>/]/.test(rest)) return "image/svg+xml";

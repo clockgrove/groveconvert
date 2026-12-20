@@ -104,7 +104,7 @@ Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other 
 
 ## Optional peers
 
-`available()` returns `{ converters, missing }`: the ids of the default converters that can run here, and each peer that is absent or not at the pinned version, with `name`, `version`, `install`, `converter` and `found` (the installed version, when it differs). `describe()` returns each media type with `converter` (what `convert()` picks) and `candidates` (every converter that accepts it).
+`available()` returns `{ converters, missing }`: the ids of the default converters that can run here, and each peer that is absent, not at the pinned version or failing to load, with `name`, `version`, `install`, `converter`, `found` (the installed version, when it differs) and `error` (why an installed peer failed to load). `describe()` returns each media type with `converter` (what `convert()` picks) and `candidates` (every converter that accepts it).
 
 ```ts
 import { available, describe } from "@clockgrove/groveconvert";
@@ -115,7 +115,7 @@ const routes = await describe();
 // [{ mediaType: "application/pdf", converter: "pdf", candidates: ["liteparse", "liteparse-wasm", "pdf"] }, ...]
 ```
 
-**LiteParse.** For PDF the preference order is `liteparse`, `liteparse-wasm`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by the LiteParse peers only; they are detected from their bytes, SVG from its text or a `.svg` name. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. The native peer adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets, listed by byte length and sha256 like every asset, each with its `anchor` id. The wasm peer has no OCR and no assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converters).
+**LiteParse.** For PDF the preference order is `liteparse`, `liteparse-wasm`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by the LiteParse peers only; they are detected from their bytes, SVG from its text or a `.svg` name. An SVG with a reference that leaves the file (a path or URL in `href` or `url()`, `@import`, an entity) is refused with `input_refused`, `reason: "external_reference"`, before LiteParse sees it. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. The native peer adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets, listed by byte length and sha256 like every asset, each with its `anchor` id. The wasm peer has no OCR and no assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converters).
 
 **OCR.** The `ocr` option, `{ tessdataPath, language, allowDownloads }`, applies only to the native LiteParse peer, with Tesseract. OCR data loads only from `tessdataPath`: each `<lang>.traineddata` must exist there, else the call fails with `unavailable`. With `allowDownloads: ["tessdata"]`, LiteParse downloads the data instead; this is the only network access, and only when named. Without `ocr`, no OCR data is loaded or fetched, and pages without text get the warning `needs_ocr`.
 

@@ -75,38 +75,67 @@ function wrap(raw: RawModule, convert: (data: Uint8Array) => Buffer | Uint8Array
   return { LiteParse: Wrapped };
 }
 
-let loadingNative: Promise<LiteParseModule | undefined> | undefined;
-let loadingWasm: Promise<LiteParseModule | undefined> | undefined;
+const loading = new Map<Peer, Promise<LiteParseModule | undefined>>();
+const loadErrors = new Map<Peer, string>();
+
+/** Loads an installed peer once; a load failure is kept for `loadError()` and `peerProblem()`. */
+export function loadPeer(
+  peer: Peer,
+  load: () => Promise<LiteParseModule>,
+  resolve: (specifier: string) => string = require.resolve,
+): Promise<LiteParseModule | undefined> {
+  let pending = loading.get(peer);
+  if (pending === undefined) {
+    pending = (async () => {
+      if (!peerState(peer, resolve).installed) return undefined;
+      try {
+        return await load();
+      } catch (cause) {
+        loadErrors.set(peer, cause instanceof Error ? cause.message : String(cause));
+        return undefined;
+      }
+    })();
+    loading.set(peer, pending);
+  }
+  return pending;
+}
+
+/** Why an installed peer at the pinned version failed to load; undefined when it loaded or was not tried. */
+export function loadError(peer: Peer): string | undefined {
+  return loadErrors.get(peer);
+}
+
+/** Why a peer cannot be used: not installed, the wrong version, or the error that stopped it loading. */
+export function peerProblem(
+  peer: Peer,
+  resolve: (specifier: string) => string = require.resolve,
+): string | undefined {
+  const state = peerState(peer, resolve);
+  if (!state.installed) {
+    const found = state.found === undefined ? "is not installed" : `${state.found} is installed`;
+    return `${peer.name}@${peer.version} is needed and ${found}; install it with: ${peer.install}`;
+  }
+  const error = loadError(peer);
+  return error === undefined ? undefined : `${peer.name} could not be loaded: ${error}`;
+}
 
 /** Loads the native peer once; undefined when it is missing, at another version, or fails to load. */
 export function loadNativePeer(): Promise<LiteParseModule | undefined> {
-  loadingNative ??= (async () => {
-    try {
-      if (!peerState(native).installed) return undefined;
-      const raw: RawModule = await import(pathToFileURL(require.resolve(native.name)).href);
-      return wrap(raw, (data) => Buffer.from(data.buffer, data.byteOffset, data.byteLength));
-    } catch {
-      return undefined;
-    }
-  })();
-  return loadingNative;
+  return loadPeer(native, async () => {
+    const raw: RawModule = await import(pathToFileURL(require.resolve(native.name)).href);
+    return wrap(raw, (data) => Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+  });
 }
 
 /** Loads the wasm peer and instantiates its module once; undefined when that fails. */
 export function loadWasmPeer(): Promise<LiteParseModule | undefined> {
-  loadingWasm ??= (async () => {
-    try {
-      if (!peerState(wasm).installed) return undefined;
-      const manifest = pathToFileURL(require.resolve(`${wasm.name}/package.json`));
-      const url = new URL("pkg/liteparse_wasm.js", manifest);
-      const raw: RawModule & { initSync(init: { module: Uint8Array }): unknown } = await import(
-        url.href
-      );
-      raw.initSync({ module: readFileSync(new URL("liteparse_wasm_bg.wasm", url)) });
-      return wrap(raw, (data) => data);
-    } catch {
-      return undefined;
-    }
-  })();
-  return loadingWasm;
+  return loadPeer(wasm, async () => {
+    const manifest = pathToFileURL(require.resolve(`${wasm.name}/package.json`));
+    const url = new URL("pkg/liteparse_wasm.js", manifest);
+    const raw: RawModule & { initSync(init: { module: Uint8Array }): unknown } = await import(
+      url.href
+    );
+    raw.initSync({ module: readFileSync(new URL("liteparse_wasm_bg.wasm", url)) });
+    return wrap(raw, (data) => data);
+  });
 }

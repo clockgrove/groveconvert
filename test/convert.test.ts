@@ -178,8 +178,8 @@ test("a hosted converter is used only when named", async () => {
     },
   });
   const pdf = new Uint8Array(await readFile(fixture("pdf/report.pdf")));
-  const local = await convert(pdf, { converters: [hosted], converter: "pdf" });
-  assert.match(local.producer.converter, /^pdf/);
+  const local = await convert(pdf, { converters: [hosted] });
+  assert.match(local.producer.converter, /^(pdf|liteparse)/);
   assert.equal(calls, 0);
   const named = await convert(pdf, { converters: [hosted], converter: "hosted" });
   assert.equal(named.producer.converter, "hosted@1");

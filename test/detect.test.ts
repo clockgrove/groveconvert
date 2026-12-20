@@ -190,6 +190,16 @@ test("SVG is detected from content, XML prolog and extension", async () => {
   assert.equal(await detectMediaType(enc("<g/>"), "x.SVG"), svg);
   assert.equal(await detectMediaType(enc("<g/>"), "x", { mediaType: svg }), svg);
   assert.equal((await unsupported(enc("<g/>"), "x.xml")).details.mediaType, "text/plain");
+  const subset = '<!DOCTYPE svg [ <!ATTLIST svg a CDATA "x"> ] >\n<svg/>';
+  assert.equal(await detectMediaType(enc(subset)), svg);
+});
+
+test("an unterminated doctype with many spaces is read in linear time", async () => {
+  const head = `<!doctype${" ".repeat(60000)}`;
+  const started = performance.now();
+  const type = await detectMediaType(enc(head), "x.md");
+  assert.ok(performance.now() - started < 1000, `took ${performance.now() - started} ms`);
+  assert.equal(type, "text/markdown");
 });
 
 test("an image type that is not listed is unsupported", async () => {

@@ -1,5 +1,5 @@
 import { defaultRegistry } from "./converters/index.ts";
-import { peerState, peers } from "./peers.ts";
+import { loadError, type Peer, peerState, peers } from "./peers.ts";
 
 export interface MissingPeer {
   name: string;
@@ -10,6 +10,8 @@ export interface MissingPeer {
   converter: string;
   /** The version present when it is not the pinned one. */
   found?: string;
+  /** Why the pinned version, though installed, failed to load (no prebuilt binary for this platform, say). */
+  error?: string;
 }
 
 export interface Availability {
@@ -32,17 +34,28 @@ export async function available(): Promise<Availability> {
   for (const c of defaultRegistry().list()) if (await c.available()) converters.push(c.id);
   const missing: MissingPeer[] = [];
   for (const peer of peers) {
-    const state = peerState(peer);
-    if (state.installed) continue;
-    missing.push({
-      name: peer.name,
-      version: peer.version,
-      install: peer.install,
-      converter: peer.converter,
-      ...(state.found !== undefined ? { found: state.found } : {}),
-    });
+    const entry = missingPeer(peer);
+    if (entry !== undefined) missing.push(entry);
   }
   return { converters, missing };
+}
+
+/** The `missing` entry of a peer that is not installed at its pin or failed to load; undefined when it is usable. */
+export function missingPeer(
+  peer: Peer,
+  resolve?: (specifier: string) => string,
+): MissingPeer | undefined {
+  const state = peerState(peer, resolve);
+  const error = state.installed ? loadError(peer) : undefined;
+  if (state.installed && error === undefined) return undefined;
+  return {
+    name: peer.name,
+    version: peer.version,
+    install: peer.install,
+    converter: peer.converter,
+    ...(state.found !== undefined && !state.installed ? { found: state.found } : {}),
+    ...(error !== undefined ? { error } : {}),
+  };
 }
 
 /** Which converter handles each media type any default converter accepts. */

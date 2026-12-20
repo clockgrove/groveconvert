@@ -77,6 +77,8 @@ export interface Converter {
   readonly deterministic: boolean;
   /** Whether the converter can run here (tool on PATH, key present). */
   available(): Promise<boolean>;
+  /** Why `available()` is false, when the converter can say: a missing peer and its install command, or the error that stopped it loading. */
+  unavailableReason?(): Promise<string | undefined>;
   /** Forecasts size and pages without converting. */
   estimate(input: ConverterInput): Promise<Estimate>;
   /** Converts the input; throws `ConvertError` on failure. */

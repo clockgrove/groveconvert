@@ -2,10 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import type { LiteParseModule } from "../src/liteparse-types.ts";
+import { liteparseConverterWith } from "../src/converters/liteparse.ts";
+import { convert } from "../src/convert.ts";
+import { missingPeer } from "../src/describe.ts";
+import { Registry } from "../src/registry.ts";
 import {
+  loadError,
   loadNativePeer,
+  loadPeer,
   loadWasmPeer,
   native,
+  peerProblem,
   type Peer,
   peers,
   peerState,
@@ -40,6 +47,59 @@ test("peerState accepts exactly the pinned version", () => {
     installed: true,
     found: wasm.version,
   });
+});
+
+test("a pinned peer that fails to load keeps its error, and available() and convert() report it", async () => {
+  const broken: Peer = { ...native, name: "@example/broken-peer" };
+  const resolve = fakeResolve(broken.version);
+  const load = () =>
+    loadPeer(
+      broken,
+      async () => {
+        throw new Error("no prebuilt binary for this platform");
+      },
+      resolve,
+    );
+  assert.equal(await load(), undefined);
+  assert.equal(loadError(broken), "no prebuilt binary for this platform");
+  assert.equal(
+    peerProblem(broken, resolve),
+    "@example/broken-peer could not be loaded: no prebuilt binary for this platform",
+  );
+  assert.deepEqual(missingPeer(broken, resolve), {
+    name: broken.name,
+    version: broken.version,
+    install: broken.install,
+    converter: broken.converter,
+    error: "no prebuilt binary for this platform",
+  });
+
+  const converter = liteparseConverterWith("broken", load, {
+    native: true,
+    problem: () => peerProblem(broken, resolve),
+  });
+  const reported = (e: unknown) => {
+    const err = e as { code: string; message: string; details: { reasons?: string[] } };
+    assert.equal(err.code, "unavailable");
+    assert.match(err.message, /no prebuilt binary for this platform/);
+    assert.deepEqual(err.details.reasons, [peerProblem(broken, resolve)]);
+    return true;
+  };
+  await assert.rejects(new Registry([converter]).select("image/png"), reported);
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+  await assert.rejects(
+    convert(svg, { name: "x.svg", converters: [converter], converter: "broken" }),
+    reported,
+  );
+});
+
+test("a missing peer is named with its install command, and not as a load error", () => {
+  const resolve = fakeResolve(undefined);
+  assert.equal(
+    peerProblem(wasm, resolve),
+    `${wasm.name}@2.26.0 is needed and is not installed; install it with: ${wasm.install}`,
+  );
+  assert.equal(missingPeer(wasm, resolve)?.error, undefined);
 });
 
 test("pins equal package.json peerDependencies, all optional", () => {

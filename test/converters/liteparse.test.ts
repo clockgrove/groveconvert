@@ -153,6 +153,50 @@ test("an encrypted PDF is refused before the peer sees it", async () => {
   assert.equal(s.parses(), 0);
 });
 
+const svgDoc = (body: string, prolog = "") =>
+  new TextEncoder().encode(
+    `${prolog}<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20">${body}</svg>`,
+  );
+
+test("an SVG with an external reference is refused before the peer sees it", async () => {
+  const hostile = [
+    '<image href="file:///etc/passwd" width="10" height="10"/>',
+    '<image xlink:href="/etc/hostname" width="10" height="10"/>',
+    "<image href='https://example.com/x.png' width='10' height='10'/>",
+    '<use href="other.svg#shape"/>',
+    '<rect width="5" height="5" style="fill: url(https://example.com/p.svg#g)"/>',
+    '<rect width="5" height="5" fill="url( \'../p.svg#g\' )"/>',
+    "<style>@import 'https://example.com/a.css';</style>",
+    '<image href="data:image/svg+xml;base64,PHN2Zy8+" width="1" height="1"/>',
+  ].map((body) => svgDoc(body));
+  hostile.push(
+    svgDoc("<text>&x;</text>", '<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]>'),
+  );
+  for (const svg of hostile) {
+    const s = standIn();
+    const one = input({ bytes: svg, mediaType: "image/svg+xml" });
+    for (const run of [() => s.converter.convert(one), () => s.converter.estimate(one)]) {
+      await assert.rejects(
+        run(),
+        (e: { code?: string; details?: { reason?: string } }) =>
+          e.code === "input_refused" && e.details?.reason === "external_reference",
+        new TextDecoder().decode(svg),
+      );
+    }
+    assert.equal(s.configs.length, 0, "the peer was never constructed");
+  }
+});
+
+test("an SVG whose references stay inside the file reaches the peer", async () => {
+  const s = standIn();
+  const svg = svgDoc(
+    '<defs><linearGradient id="g"/></defs><rect width="5" height="5" fill="url(#g)"/>' +
+      '<use xlink:href="#g"/><image href="data:image/png;base64,iVBORw0KGgo=" width="1" height="1"/>',
+  );
+  await s.converter.convert(input({ bytes: svg, mediaType: "image/svg+xml" }));
+  assert.equal(s.parses(), 1);
+});
+
 test("a PDF with active content is converted with a warning", async () => {
   const s = standIn();
   const result = await s.converter.convert(input({ bytes: bytes("pdf/js.pdf") }));
@@ -223,18 +267,21 @@ test("wasm peer: report.pdf gets bbox anchors", { skip: skipWasm }, async () => 
   }
 });
 
-test("wasm peer: an image converts to a document anchored to page 1", {
+test("wasm peer: an image becomes a page-1 document whose text is left for OCR", {
   skip: skipWasm,
 }, async () => {
-  const svg = new TextEncoder().encode(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="white"/></svg>',
-  );
-  const doc = await convert(svg, { name: "box.svg", converter: "liteparse-wasm" });
+  // The wasm peer rasterises an image and has no OCR, so even drawn text is left for OCR.
+  const svg = svgDoc('<text x="2" y="14" font-size="12">Hello figure</text>');
+  const doc = await convert(svg, { name: "figure.svg", converter: "liteparse-wasm" });
   assert.equal(doc.metadata.mediaType, "image/svg+xml");
-  assert.ok(
-    doc.anchors.some((a) => "page" in a && a.page === 1) ||
-      doc.warnings.some((w) => w.code === "needs_ocr"),
-  );
+  assert.equal(doc.producer.converter, "liteparse-wasm@1");
+  assert.equal(doc.markdown, "");
+  assert.deepEqual(doc.segments, []);
+  assert.deepEqual(doc.anchors, [{ id: "a1", page: 1 }]);
+  assert.deepEqual(doc.warnings, [
+    { code: "needs_ocr", message: "page 1 has no text layer; its text needs OCR", anchor: "a1" },
+  ]);
+  assert.deepEqual(doc.assets, []);
 });
 
 test("the converters are named and unavailable without their peer", async () => {
