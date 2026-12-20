@@ -1,3 +1,7 @@
 # Makes this folder its own pnpm root: the root install never reaches it.
 autoInstallPeers: false
 packages: []
+# micromark-extension-math 3.1.0, the latest, still asks for katex ^0.16; 0.16 has a
+# prototype-pollution advisory fixed in 0.18.2. GroveConvert uses only its syntax, not katex.
+overrides:
+  katex: 0.19.1
