@@ -251,13 +251,14 @@ import { convert, estimate, mistralOcrConverter, visionConverter } from "@clockg
 const bytes = await readFile("scan.pdf");
 
 // Mistral OCR: MISTRAL_API_KEY must be set when convert runs.
-const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY" });
+const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY", retention: "provider-terms" });
 const plan = await estimate(bytes, { converters: [mistral], converter: "mistral-ocr" });
 console.log(plan.calls, plan.price); // 1, and { usd, source, read } or "unknown"
 const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
 
 // A vision model through OpenRouter; the model is your choice. Requests ask for zero data
-// retention, so the model needs a host that offers it; openai/gpt-5-mini has one.
+// retention by default (retention: "zero"), so the model needs a host that offers it;
+// openai/gpt-5-mini has one. Pass retention: "provider-terms" to accept the host's own terms.
 const vision = visionConverter({
   route: "openrouter",
   model: "openai/gpt-5-mini",

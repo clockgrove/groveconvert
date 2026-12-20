@@ -112,7 +112,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 
 ## Hosted: Mistral OCR and vision models
 
-These converters send the file to a service, so they run only when you construct them, pass them in `converters` and name them in `converter`; see [api.md](api.md#hosted-converters). `producer.leavesMachine` is true.
+These converters send the file to a service, so they run only when you construct them, pass them in `converters` and name them in `converter`; see [api.md](api.md#hosted-converters). `producer.leavesMachine` is true and `producer.retention` records the retention terms (`"zero"` or `"provider-terms"`).
 
 - **Anchors:** `{ page }`, 1-based, one per page. The Mistral OCR converter adds `{ page, bbox }` to each image it finds, `bbox` being `[x0, y0, x1, y1]` in PDF points, top-left origin.
 - **Assets:** Mistral OCR returns the images of each page (`page-<n>-<id>`). The vision converter has none.
