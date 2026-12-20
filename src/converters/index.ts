@@ -2,12 +2,12 @@ import { Registry } from "../registry.ts";
 import { anydocConverter } from "./anydoc.ts";
 import { captionsConverter } from "./captions.ts";
 import { csvConverter } from "./csv.ts";
+import { emailConverter } from "./email.ts";
 import { htmlConverter } from "./html.ts";
 import { markdownConverter } from "./markdown.ts";
 import { pdfConverter } from "./pdf.ts";
 import { xlsxConverter } from "./xlsx.ts";
 
-// TODO: add emailConverter (src/converters/email.ts) once it exists.
 export const builtinConverters = [
   markdownConverter,
   htmlConverter,
@@ -16,6 +16,7 @@ export const builtinConverters = [
   captionsConverter,
   pdfConverter,
   anydocConverter,
+  emailConverter,
 ];
 
 /** A registry with every built-in converter. */
@@ -27,6 +28,7 @@ export {
   anydocConverter,
   captionsConverter,
   csvConverter,
+  emailConverter,
   htmlConverter,
   markdownConverter,
   pdfConverter,

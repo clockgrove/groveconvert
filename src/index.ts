@@ -12,6 +12,7 @@ export {
   captionsConverter,
   csvConverter,
   defaultRegistry,
+  emailConverter,
   htmlConverter,
   markdownConverter,
   pdfConverter,
