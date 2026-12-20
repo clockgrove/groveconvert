@@ -51,6 +51,8 @@ env:
   PENDULUM_INSTALL: auto # auto (from the lockfile), none, or your own command
   PENDULUM_VALIDATION: pnpm check, pnpm test
   PENDULUM_BUDGET_COMMAND: ""
+  PENDULUM_ALLOWED_DOMAINS: raw.githubusercontent.com docs.mistral.ai mistral.ai openrouter.ai platform.openai.com ai.google.dev ai-sdk.dev vercel.com # the real-world corpus's source files; the hosted converters' API references and pricing pages
+  PENDULUM_LOCAL_DOMAINS: raw.githubusercontent.com docs.mistral.ai mistral.ai openrouter.ai platform.openai.com ai.google.dev ai-sdk.dev vercel.com # the same hosts for local serve
   PENDULUM_REGENERATE: "" # writes the paths .gitattributes marks pendulum-generated, in place (docs/INSTALL.md, Generated files); empty: none
   PENDULUM_PROTECTED_PATHS: ""
   PENDULUM_CI_CHECKS: ci
