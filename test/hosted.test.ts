@@ -57,19 +57,53 @@ test("hostedFailure redacts the key, keeps the status and drops the cause", () =
     statusCode: 401,
     cause: { headers: { authorization: SECRET } },
   });
-  const e = hostedFailure("mistral-ocr", SECRET, raw);
+  raw.statusCode = 500;
+  const e = hostedFailure("mistral-ocr", SECRET, "MISTRAL_API_KEY", raw);
   assert.equal(e.code, "convert_failed");
   assert.equal(e.message, "mistral-ocr request failed: 401 for Bearer [redacted] ([redacted])");
-  assert.deepEqual(e.details, { converter: "mistral-ocr", status: 401 });
+  assert.deepEqual(e.details, { converter: "mistral-ocr", status: 500 });
   assert.equal(e.cause, undefined);
   const passed = hostedFailure(
     "x",
     SECRET,
+    "K",
     new ConvertError("input_refused", `bad ${SECRET}`, { limit: "maxPages" }),
   );
   assert.equal(passed.code, "input_refused");
   assert.equal(passed.message, "bad [redacted]");
-  assert.equal(hostedFailure("x", SECRET, "plain").details.status, undefined);
+  assert.equal(hostedFailure("x", SECRET, "K", "plain").details.status, undefined);
+});
+
+test("a keyEnv that is not a conventional name is never echoed when it is unset", () => {
+  const fake = "vck_FAKE0123456789abcdefFAKE0123456789abcdef";
+  delete process.env[fake];
+  const e = thrown(() => readKey("vision", checkKeyEnv("vision", fake)));
+  assert.equal(e.code, "credential_missing");
+  assert.ok(!JSON.stringify({ m: e.message, d: e.details }).includes("FAKE0123"));
+  assert.match(e.message, /the given keyEnv is not a set environment variable/);
+  const rejected = hostedFailure(
+    "vision",
+    "k",
+    fake,
+    Object.assign(new Error("x"), { statusCode: 401 }),
+  );
+  assert.ok(!JSON.stringify({ m: rejected.message, d: rejected.details }).includes("FAKE0123"));
+});
+
+test("a 401 or 403 names the caller's keyEnv, not the service's message", () => {
+  for (const statusCode of [401, 403]) {
+    const raw = Object.assign(new Error("set OPENAI_COMPATIBLE_API_KEY"), { statusCode });
+    const e = hostedFailure("vision", SECRET, "MY_ROUTE_KEY", raw);
+    assert.equal(e.code, "convert_failed");
+    assert.deepEqual(e.details, {
+      converter: "vision",
+      status: statusCode,
+      reason: "credential_rejected",
+      keyEnv: "MY_ROUTE_KEY",
+    });
+    assert.match(e.message, /refused the key in MY_ROUTE_KEY/);
+    assert.ok(!e.message.includes("OPENAI_COMPATIBLE_API_KEY"));
+  }
 });
 
 test("Mistral OCR is priced from the vendor page; vision and unlisted models are unknown", () => {
@@ -78,6 +112,7 @@ test("Mistral OCR is priced from the vendor page; vision and unlisted models are
     source: "https://docs.mistral.ai/inference/pricing",
     read: "2026-12-20",
   });
+  assert.equal((quote("mistral-ocr", "mistral-ocr-2512", 3) as { usd: number }).usd, 0.006);
   assert.equal(quote("mistral-ocr", "some-other-model", 3), "unknown");
   assert.equal(quote("vision:openrouter", "any/model", 3), "unknown");
   assert.equal(quote("vision:vercel-ai-gateway", "any/model", 3), "unknown");
