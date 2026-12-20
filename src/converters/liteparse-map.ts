@@ -236,8 +236,7 @@ export function mapLiteParse(
   }
 
   for (const shot of result.screenshots ?? []) {
-    const bytes =
-      shot.imageBuffer ?? (shot.imageBytes ? Uint8Array.from(shot.imageBytes) : undefined);
+    const bytes = shot.imageBuffer;
     if (!bytes) continue;
     assets.push({
       id: `page${shot.pageNum}`,

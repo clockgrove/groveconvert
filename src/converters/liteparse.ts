@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { ConvertError } from "../errors.ts";
 import type { LiteParseConfig, LiteParseModule, PageComplexity } from "../liteparse-types.ts";
-import { loadNativePeer, loadWasmPeer, native as nativePeer, peerProblem, wasm } from "../peers.ts";
+import { loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
 import { svgExternalReference } from "../svg.ts";
 import { mapLiteParse } from "./liteparse-map.ts";
 import { activeNames, hasEncrypt } from "./pdf.ts";
@@ -52,16 +52,7 @@ function ocrSettings(
     : { ocrEnabled: true, tessdataPath, language: lang };
 }
 
-function configFor(id: string, native: boolean, input: ConverterInput): LiteParseConfig {
-  if (!native) {
-    return {
-      ocrEnabled: false,
-      extractBlocks: true,
-      quiet: true,
-      maxPages: input.limits.maxPages,
-      continueOnPageError: true,
-    };
-  }
+function configFor(id: string, input: ConverterInput): LiteParseConfig {
   const ocr = ocrSettings(id, input);
   return {
     ocrEnabled: ocr.ocrEnabled,
@@ -80,13 +71,13 @@ function configFor(id: string, native: boolean, input: ConverterInput): LitePars
   };
 }
 
-/** A converter backed by a LiteParse peer; `load` supplies the module, `native` whether it can OCR and extract images, `problem` why the peer cannot be used. */
+/** A converter backed by the LiteParse peer; `load` supplies the module, `problem` why the peer cannot be used. */
 export function liteparseConverterWith(
   id: string,
   load: () => Promise<LiteParseModule | undefined>,
-  options: { native: boolean; problem?: () => string | undefined },
+  options: { problem?: () => string | undefined } = {},
 ): Converter {
-  const { native, problem } = options;
+  const { problem } = options;
 
   async function module(): Promise<LiteParseModule> {
     const mod = await load();
@@ -159,7 +150,7 @@ export function liteparseConverterWith(
       const mod = await module();
       guard(input);
       try {
-        const stats = await complexity(mod, configFor(id, native, input), input);
+        const stats = await complexity(mod, configFor(id, input), input);
         return {
           mediaType: input.mediaType,
           bytes: input.bytes.byteLength,
@@ -174,7 +165,7 @@ export function liteparseConverterWith(
     async convert(input): Promise<ConverterResult> {
       const mod = await module();
       guard(input);
-      const config = configFor(id, native, input);
+      const config = configFor(id, input);
       let result: ConverterResult;
       try {
         const stats = await complexity(mod, config, input);
@@ -199,12 +190,5 @@ export function liteparseConverterWith(
 }
 
 export const liteparseConverter: Converter = liteparseConverterWith("liteparse", loadNativePeer, {
-  native: true,
   problem: () => peerProblem(nativePeer),
 });
-
-export const liteparseWasmConverter: Converter = liteparseConverterWith(
-  "liteparse-wasm",
-  loadWasmPeer,
-  { native: false, problem: () => peerProblem(wasm) },
-);

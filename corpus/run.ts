@@ -157,10 +157,10 @@ export async function runEntry(
   };
 }
 
-/** Whether either LiteParse peer can run here, which decides the expectation of an entry with `expectWithPeer`. */
+/** Whether the LiteParse peer can run here, which decides the expectation of an entry with `expectWithPeer`. */
 export async function liteparseInstalled(): Promise<boolean> {
   const { converters } = await available();
-  return converters.includes("liteparse") || converters.includes("liteparse-wasm");
+  return converters.includes("liteparse");
 }
 
 async function main(argv: string[]): Promise<number> {

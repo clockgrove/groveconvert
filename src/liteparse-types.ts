@@ -1,4 +1,4 @@
-/** Structural types for the parts of LiteParse that GroveConvert reads; valid for the native and wasm peers. Bounding boxes are top-left-origin, 72-DPI page coordinates. */
+/** Structural types for the parts of LiteParse that GroveConvert reads; Bounding boxes are top-left-origin, 72-DPI page coordinates. */
 
 export interface LiteParseConfig {
   ocrEnabled?: boolean | undefined;
@@ -70,13 +70,11 @@ export interface LiteParseImage {
   bytes: ArrayLike<number>;
 }
 
-/** The native peer fills `imageBuffer`, the wasm peer `imageBytes`. */
 export interface LiteParseScreenshot {
   pageNum: number;
   width: number;
   height: number;
   imageBuffer?: Uint8Array | undefined;
-  imageBytes?: ArrayLike<number> | undefined;
 }
 
 export interface LiteParseResult {

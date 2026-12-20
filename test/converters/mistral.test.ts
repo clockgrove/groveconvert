@@ -93,10 +93,10 @@ test("an image goes as an image_url", async () => {
   const env = "MISTRAL_TEST_KEY_IMG";
   process.env[env] = "sk-mistral-img";
   const s = stub(ok(ocrImage));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher, model: "mistral-ocr-2512" });
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher, model: "mistral-ocr-4-1" });
   const result = await c.convert(input({ bytes: pngBytes, mediaType: "image/png" }));
   const body = s.seen[0]?.body as { model: string; document: { type: string; image_url: string } };
-  assert.equal(body.model, "mistral-ocr-2512");
+  assert.equal(body.model, "mistral-ocr-4-1");
   assert.equal(body.document.type, "image_url");
   assert.ok(body.document.image_url.startsWith("data:image/png;base64,"));
   assert.equal(result.metadata?.pageCount, 1);

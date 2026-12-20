@@ -236,7 +236,7 @@ const everything: LiteParseResult = {
       bytes: [6],
     },
   ],
-  screenshots: [{ pageNum: 1, width: 1, height: 1, imageBytes: [9, 9] }],
+  screenshots: [{ pageNum: 1, width: 1, height: 1, imageBuffer: new Uint8Array([9, 9]) }],
   pageErrors: [{ pageNum: 2, message: "boom" }],
 };
 

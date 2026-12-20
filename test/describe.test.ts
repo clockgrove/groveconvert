@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Converter } from "../src/converter.ts";
 import { available, describe } from "../src/describe.ts";
-import { native, peerState, peers, wasm } from "../src/peers.ts";
+import { native, peerState, peers } from "../src/peers.ts";
 
 const installed = (peer: typeof native) => peerState(peer).installed;
 
@@ -27,20 +27,16 @@ test("describe() reports the converter that handles each media type", async () =
   const route = (t: string) => routes.find((r) => r.mediaType === t);
 
   const pdf = route("application/pdf");
-  assert.deepEqual(pdf?.candidates, ["liteparse", "liteparse-wasm", "pdf"]);
-  const firstPdf = installed(native) ? "liteparse" : installed(wasm) ? "liteparse-wasm" : "pdf";
+  assert.deepEqual(pdf?.candidates, ["liteparse", "pdf"]);
+  const firstPdf = installed(native) ? "liteparse" : "pdf";
   assert.equal(pdf?.converter, firstPdf);
 
   assert.deepEqual(pdf?.hosted, []);
   assert.equal(route("text/csv")?.converter, "csv");
 
   const png = route("image/png");
-  assert.deepEqual(png?.candidates, ["liteparse", "liteparse-wasm"]);
-  const firstImage = installed(native)
-    ? "liteparse"
-    : installed(wasm)
-      ? "liteparse-wasm"
-      : undefined;
+  assert.deepEqual(png?.candidates, ["liteparse"]);
+  const firstImage = installed(native) ? "liteparse" : undefined;
   assert.equal(png?.converter, firstImage);
 });
 

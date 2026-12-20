@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { LiteParseResult } from "../../../src/liteparse-types.ts";
 import { loadNativePeer } from "../../../src/peers.ts";
 
-const BYTE_FIELDS = new Set(["imageBuffer", "imageBytes", "bytes"]);
+const BYTE_FIELDS = new Set(["imageBuffer", "bytes"]);
 
 const isBytes = (v: unknown): v is Uint8Array | number[] =>
   v instanceof Uint8Array || (Array.isArray(v) && v.every((n) => typeof n === "number"));
