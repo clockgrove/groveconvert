@@ -97,7 +97,7 @@ for (const [file, plain] of [
 }
 
 test("a PDF with JavaScript is converted and the script is ignored", async () => {
-  const doc = await convert(fixture("pdf/js.pdf"));
+  const doc = await convert(fixture("pdf/js.pdf"), { converter: "pdf" });
   assert.ok(doc.warnings.some((w) => w.code === "active_content_ignored"));
   assert.equal(doc.markdown, "Hello from a page with a script.\n");
 });

@@ -178,7 +178,7 @@ test("a hosted converter is used only when named", async () => {
     },
   });
   const pdf = new Uint8Array(await readFile(fixture("pdf/report.pdf")));
-  const local = await convert(pdf, { converters: [hosted] });
+  const local = await convert(pdf, { converters: [hosted], converter: "pdf" });
   assert.match(local.producer.converter, /^pdf/);
   assert.equal(calls, 0);
   const named = await convert(pdf, { converters: [hosted], converter: "hosted" });
@@ -207,7 +207,7 @@ test("a converter that throws a plain error becomes convert_failed", async () =>
 test("estimate reports pages and bytes without converting", async () => {
   const path = fixture("pdf/report.pdf");
   const bytes = new Uint8Array(await readFile(path));
-  assert.deepEqual(await estimate(bytes), {
+  assert.deepEqual(await estimate(bytes, { converter: "pdf" }), {
     mediaType: "application/pdf",
     bytes: (await stat(path)).size,
     pages: 2,

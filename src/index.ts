@@ -4,7 +4,10 @@ export type {
   ConverterResult,
   Estimate,
   Hints,
+  OcrOptions,
 } from "./converter.ts";
+export type { Availability, MediaTypeRoute, MissingPeer } from "./describe.ts";
+export { available, describe } from "./describe.ts";
 export type { ConvertInput, ConvertOptions } from "./convert.ts";
 export { convert } from "./convert.ts";
 export {
@@ -14,6 +17,8 @@ export {
   defaultRegistry,
   emailConverter,
   htmlConverter,
+  liteparseConverter,
+  liteparseWasmConverter,
   markdownConverter,
   pdfConverter,
   xlsxConverter,

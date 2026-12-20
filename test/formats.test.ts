@@ -270,7 +270,7 @@ for (const row of rows) {
   test(`${row.file} converts to ${row.type}`, async () => {
     const bytes = readFileSync(fixtureUrl(row.file));
     const name = row.file.split("/").pop();
-    const doc = await convert(bytes, { name });
+    const doc = await convert(bytes, { name, converter: row.converter.split("@")[0] });
 
     assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
     assert.equal(doc.metadata.mediaType, row.type);

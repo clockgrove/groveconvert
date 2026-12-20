@@ -24,6 +24,7 @@ function runChild(script: string, workerScript = "") {
         "--permission",
         "--allow-fs-read=*",
         "--allow-worker",
+        "--allow-addons",
         file,
         indexUrl,
         fixtures,
@@ -42,7 +43,7 @@ const { convert, estimate } = await import(indexUrl);
 let converted = 0;
 let failed = 0;
 for (const dir of readdirSync(root)) {
-  if (dir === "hostile") continue;
+  if (dir === "hostile" || dir === "liteparse") continue;
   for (const name of readdirSync(root + dir)) {
     if (name.endsWith(".ts")) continue;
     const bytes = readFileSync(root + dir + "/" + name);
@@ -91,4 +92,64 @@ test("control: the trap records attempts, in the main thread and in a worker", (
   const lines = r.stderr.split("\n").filter((l) => l.startsWith("NETWORK_ATTEMPT"));
   assert.equal(lines.length, 3);
   assert.equal(lines.filter((l) => l === "NETWORK_ATTEMPT fetch").length, 2);
+});
+
+const defaults = `
+import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
+const [indexUrl, root] = process.argv.slice(2);
+const { convert, estimate } = await import(indexUrl);
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc = (buf) => {
+  let c = 0xffffffff;
+  for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+const chunk = (type, data) => {
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const out = Buffer.alloc(body.length + 8);
+  out.writeUInt32BE(data.length, 0);
+  body.copy(out, 4);
+  out.writeUInt32BE(crc(body), body.length + 4);
+  return out;
+};
+const header = Buffer.alloc(13);
+header.writeUInt32BE(8, 0);
+header.writeUInt32BE(8, 4);
+header[8] = 8;
+header[9] = 0;
+const png = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  chunk("IHDR", header),
+  chunk("IDAT", deflateSync(Buffer.alloc(8 * 9, 255))),
+  chunk("IEND", Buffer.alloc(0)),
+]);
+const pdf = readFileSync(root + "pdf/scanned.pdf");
+const outcomes = [];
+for (const [bytes, name] of [[png, "blank.png"], [pdf, "scanned.pdf"]]) {
+  try {
+    await estimate(bytes, { name });
+    await convert(bytes, { name });
+    outcomes.push("converted");
+  } catch (e) {
+    outcomes.push(e?.code);
+  }
+}
+const attempts = globalThis.__networkAttempts ?? [];
+console.log(JSON.stringify({ outcomes, attempts }));
+process.exit(attempts.length === 0 ? 0 : 1);
+`;
+
+test("converting an image and a scanned PDF with default options opens no connection", () => {
+  const r = runChild(defaults);
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.doesNotMatch(r.stderr, /NETWORK_ATTEMPT/);
+  const { outcomes } = JSON.parse(r.stdout.trim().split("\n").pop() as string) as {
+    outcomes: Array<string | undefined>;
+  };
+  for (const o of outcomes) assert.ok(o === "converted" || o === "unavailable", String(o));
 });
