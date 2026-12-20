@@ -1,0 +1,130 @@
+/** Axis-aligned box on a page: `[x0, y0, x1, y1]`. */
+export type BoundingBox = [x0: number, y0: number, x1: number, y1: number];
+
+/** Every key that names an anchor's kind or its location. */
+type AnchorKey =
+  | "page"
+  | "bbox"
+  | "section"
+  | "startS"
+  | "endS"
+  | "sheet"
+  | "range"
+  | "slide"
+  | "fragment";
+
+/** `T` with every other kind's keys marked absent, so an anchor is exactly one kind. */
+type Exclusive<T> = T & { [K in Exclude<AnchorKey, keyof T>]?: never };
+
+/** Location in a paginated source. */
+export type PageAnchor = Exclusive<{
+  id: string;
+  /** 1-based page number. */
+  page: number;
+  bbox?: BoundingBox;
+}>;
+
+/** Location in a named section of the source. */
+export type SectionAnchor = Exclusive<{
+  id: string;
+  section: string;
+}>;
+
+/** Time range in seconds. */
+export type TimeAnchor = Exclusive<{
+  id: string;
+  startS: number;
+  endS: number;
+}>;
+
+/** Cell range in a spreadsheet. */
+export type SheetAnchor = Exclusive<{
+  id: string;
+  sheet: string;
+  /** A1 notation. */
+  range: string;
+}>;
+
+/** Location on a presentation slide. */
+export type SlideAnchor = Exclusive<{
+  id: string;
+  /** 1-based slide number. */
+  slide: number;
+}>;
+
+/** Location by fragment identifier. */
+export type FragmentAnchor = Exclusive<{
+  id: string;
+  fragment: string;
+}>;
+
+/** Any anchor kind. */
+export type Anchor =
+  | PageAnchor
+  | SectionAnchor
+  | TimeAnchor
+  | SheetAnchor
+  | SlideAnchor
+  | FragmentAnchor;
+
+/** Metadata describing the source document. */
+export interface DocumentMetadata {
+  mediaType: string;
+  title?: string;
+  authors?: string[];
+  /** BCP 47 language tag. */
+  language?: string;
+  /** RFC 3339 date-time. */
+  created?: string;
+  /** RFC 3339 date-time. */
+  modified?: string;
+  /** Integer >= 1. */
+  pageCount?: number;
+}
+
+/** Markdown range tied to anchors. */
+export interface Segment {
+  /** UTF-16 code-unit offset into `markdown`, inclusive. */
+  start: number;
+  /** UTF-16 code-unit offset into `markdown`, exclusive. */
+  end: number;
+  /** Ids of the anchors this range maps to. */
+  anchors: string[];
+}
+
+/** Binary resource extracted from the source. */
+export interface Asset {
+  id: string;
+  name: string;
+  mediaType: string;
+  byteLength?: number;
+  /** 64 lowercase hex characters. */
+  sha256?: string;
+}
+
+/** Non-fatal conversion issue. */
+export interface Warning {
+  code: string;
+  message: string;
+  /** Id of the related anchor. */
+  anchor?: string;
+}
+
+/** Tool that produced the document. */
+export interface Producer {
+  name: string;
+  version: string;
+  converter: string;
+}
+
+/** Converted document: Markdown plus the structure needed to locate its content in the source. */
+export interface CanonicalDocument {
+  /** CommonMark with GFM extensions. */
+  markdown: string;
+  metadata: DocumentMetadata;
+  anchors: Anchor[];
+  segments: Segment[];
+  assets: Asset[];
+  warnings: Warning[];
+  producer: Producer;
+}
