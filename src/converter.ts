@@ -19,6 +19,8 @@ export interface ConverterInput {
   limits: Limits;
   /** Attachment nesting depth; 0 for the top-level file. */
   depth: number;
+  /** OCR the caller allows; absent means no OCR data is loaded or fetched. */
+  ocr?: OcrOptions;
   /** Converts an embedded file through the same pipeline, one level deeper. */
   convertChild?: (child: {
     bytes: Uint8Array;
@@ -47,6 +49,17 @@ export interface Estimate {
   pages: number;
   /** Whether `pages` is counted rather than guessed. */
   pagesExact: boolean;
+  /** Pages with no usable text layer, when the converter can tell. */
+  pagesNeedingOcr?: number;
+}
+
+export interface OcrOptions {
+  /** Directory holding Tesseract `<language>.traineddata` files; OCR data loads only from here unless a download is allowed. */
+  tessdataPath?: string;
+  /** Tesseract language codes joined by `+`; default `eng`. */
+  language?: string;
+  /** Downloads the caller allows by name; `"tessdata"` lets a converter fetch Tesseract data for `language`. Nothing is downloaded otherwise. */
+  allowDownloads?: string[];
 }
 
 export interface Converter {

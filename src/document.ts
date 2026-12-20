@@ -102,6 +102,8 @@ export interface Asset {
   byteLength?: number;
   /** 64 lowercase hex characters. */
   sha256?: string;
+  /** Id of the anchor where the asset sits in the source, such as a page or a region of one. */
+  anchor?: string;
 }
 
 /** Non-fatal conversion issue. */

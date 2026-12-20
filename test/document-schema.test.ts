@@ -37,6 +37,7 @@ function sample(anchor: Anchor, full = false): CanonicalDocument {
         mediaType: "image/png",
         byteLength: 2048,
         sha256: "a".repeat(63) + "0",
+        anchor: anchor.id,
       },
     ],
     warnings: [
@@ -102,6 +103,10 @@ const rejections: Array<[string, (doc: Record<string, unknown>) => unknown]> = [
     (d) => ({ ...d, anchors: [{ id: "a1", page: 1, bbox: [1, 2, 3, 4, 5] }] }),
   ],
   ["a negative startS", (d) => ({ ...d, anchors: [{ id: "a1", startS: -1, endS: 2 }] })],
+  [
+    "a non-string asset anchor",
+    (d) => ({ ...d, assets: [{ id: "i", name: "n", mediaType: "image/png", anchor: 3 }] }),
+  ],
   [
     "a bad sha256",
     (d) => ({ ...d, assets: [{ id: "i", name: "n", mediaType: "image/png", sha256: "ABC" }] }),
