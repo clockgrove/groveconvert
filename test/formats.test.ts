@@ -270,7 +270,7 @@ for (const row of rows) {
   test(`${row.file} converts to ${row.type}`, async () => {
     const bytes = readFileSync(fixtureUrl(row.file));
     const name = row.file.split("/").pop();
-    // Only PDFs name their converter: an installed LiteParse peer is picked ahead of the text-layer engine.
+    // Only PDFs name their converter: LiteParse is picked ahead of the text-layer engine.
     const converter = row.type === T.pdf ? row.converter.split("@")[0] : undefined;
     const doc = await convert(bytes, converter === undefined ? { name } : { name, converter });
 

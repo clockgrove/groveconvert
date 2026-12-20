@@ -69,7 +69,7 @@ export interface VisionOptions extends HostedOptions {
   id?: string;
   /** DPI pages are rendered at; default 150. */
   dpi?: number;
-  /** Loads the LiteParse native peer; default loadNativePeer. For tests. */
+  /** Loads LiteParse; default loadNativePeer. For tests. */
   liteparse?: () => Promise<LiteParseModule | undefined>;
 }
 
@@ -167,7 +167,7 @@ export function visionConverter(options: VisionOptions): Converter {
       const reason = peerProblem(native);
       throw new ConvertError(
         "unavailable",
-        `the LiteParse peer could not be loaded${reason === undefined ? "" : `: ${reason}`}`,
+        `LiteParse could not be loaded${reason === undefined ? "" : `: ${reason}`}`,
         { converter: id },
       );
     }

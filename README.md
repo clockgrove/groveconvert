@@ -6,7 +6,7 @@
 
 GroveConvert turns a file into one JSON document: its text as Markdown, its metadata, and anchors that tie each range of that Markdown to a page, section, time range, cell range, slide or HTML fragment in the source. Search indexes, retrieval pipelines and agent tools read that one shape for every format, and can cite the exact place behind a hit.
 
-- **Local.** Every built-in converter runs in this process, in pure JavaScript and WebAssembly. Nothing goes over the network, unless you allow OCR data downloads with `ocr.allowDownloads`.
+- **Local.** Every built-in converter runs in this process, with no network access. Scanned PDFs and photos of printed text convert out of the box: OCR is on, in English, with its data in the install.
 - **Hosted only when named.** `mistralOcrConverter` and `visionConverter` send a file to a service. They run only when you pass them in `converters` and name them in `converter`; see [What leaves the machine](#what-leaves-the-machine).
 - **Bounded.** Each conversion runs in a worker thread with limits on bytes, pages, inflated size, memory and time.
 - **Checkable.** The output has TypeScript types and a JSON Schema.
@@ -21,9 +21,9 @@ Requires Node 26 or later, because Node 24's V8 cannot compile the PDF engine. T
 npm install @clockgrove/groveconvert
 ```
 
-Pure JavaScript and WebAssembly: no native code and no install scripts. The default install is about 30.5 MB in 132 packages. A test measures this from the packed tarball.
+No install scripts and no native build. The default install is about 115.6 MB in 136 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data. A test measures this from the packed tarball.
 
-The LiteParse and hosted converters need optional peers; see [Converters](#converters).
+A scanned PDF (no text layer) and an image of printed text convert to Markdown after this one command, with no option, no extra package and no network. Only the hosted converters need optional peers; see [Converters](#converters).
 
 ## Quick start
 
@@ -186,91 +186,88 @@ The schema checks shape, not meaning: it cannot tell that a segment ends inside 
 
 The type comes from the file's bytes. The file name only tells text formats apart.
 
-| Format                               | Anchors                                                |
-| ------------------------------------ | ------------------------------------------------------ |
-| PDF                                  | `{ page }`; with LiteParse, `{ page, bbox }` per block |
-| DOCX, DOCM, ODT, RTF, EPUB           | `{ section }`                                          |
-| PPTX, PPTM, ODP                      | `{ slide }`                                            |
-| XLSX, XLSM, XLSB, ODS                | `{ sheet, range }`                                     |
-| CSV, TSV                             | `{ sheet, range }`                                     |
-| HTML                                 | `{ section }`, `{ fragment }`                          |
-| Markdown                             | `{ section }`                                          |
-| EML, MSG                             | `{ section }`; attachments become `children`           |
-| WebVTT, SRT                          | `{ startS, endS }`                                     |
-| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`; LiteParse peer only                  |
+| Format                               | Anchors                                                 |
+| ------------------------------------ | ------------------------------------------------------- |
+| PDF                                  | `{ page }`; `{ page, bbox }` per block with `liteparse` |
+| DOCX, DOCM, ODT, RTF, EPUB           | `{ section }`                                           |
+| PPTX, PPTM, ODP                      | `{ slide }`                                             |
+| XLSX, XLSM, XLSB, ODS                | `{ sheet, range }`                                      |
+| CSV, TSV                             | `{ sheet, range }`                                      |
+| HTML                                 | `{ section }`, `{ fragment }`                           |
+| Markdown                             | `{ section }`                                           |
+| EML, MSG                             | `{ section }`; attachments become `children`            |
+| WebVTT, SRT                          | `{ startS, endS }`                                      |
+| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`                                        |
 
 Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other type fail with `unsupported_media`. [docs/formats.md](docs/formats.md) lists each format's metadata and warnings.
 
 ## Converters
 
-One row per converter id. Every default converter is in the default install. A peer or hosted converter needs the package named in Built on, installed at the pinned version.
+One row per converter id. Every default converter is in the default install. A hosted converter needs the optional peer named in Built on, installed at the pinned version.
 
-| Converter     | Kind          | Formats                                                | Built on                                                  | Licence                | Install size                        |
-| ------------- | ------------- | ------------------------------------------------------ | --------------------------------------------------------- | ---------------------- | ----------------------------------- |
-| `pdf`         | default       | PDF                                                    | `@firecrawl/pdf-inspector-wasm`                           | MIT                    | 6.0 MB                              |
-| `anydoc`      | default       | DOCX, DOCM, ODT, RTF, EPUB, PPTX, PPTM, ODP, XLSB, ODS | `@firecrawl/anydoc-wasm`                                  | MIT                    | 6.7 MB                              |
-| `xlsx`        | default       | XLSX, XLSM                                             | `read-excel-file`                                         | MIT                    | 2.9 MB                              |
-| `csv`         | default       | CSV, TSV                                               | `papaparse`, `chardet`                                    | MIT                    | 0.7 MB                              |
-| `html`        | default       | HTML                                                   | `hast-util-from-html`, `hast-util-to-mdast`               | MIT                    | 0.2 MB                              |
-| `markdown`    | default       | Markdown                                               | `mdast-util-*`, `micromark-extension-*`, `yaml`           | MIT; ISC for `yaml`    | 1.2 MB                              |
-| `email`       | default       | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser` | MIT-0; Apache-2.0; MIT | 1.8 MB                              |
-| `captions`    | default       | WebVTT, SRT                                            | `media-captions`                                          | MIT                    | 0.2 MB                              |
-| `liteparse`   | optional peer | PDF, images                                            | `@llamaindex/liteparse@2.26.0`                            | Apache-2.0             | 71.2 MB (with the linux-x64 binary) |
-| `mistral-ocr` | hosted        | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                              | Apache-2.0             | 44.0 MB                             |
-| `vision`      | hosted        | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`          | Apache-2.0             | 21.0 MB                             |
+| Converter     | Kind    | Formats                                                | Built on                                                       | Licence                | Install size                                                                   |
+| ------------- | ------- | ------------------------------------------------------ | -------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| `pdf`         | default | PDF                                                    | `@firecrawl/pdf-inspector-wasm`                                | MIT                    | 6.0 MB                                                                         |
+| `anydoc`      | default | DOCX, DOCM, ODT, RTF, EPUB, PPTX, PPTM, ODP, XLSB, ODS | `@firecrawl/anydoc-wasm`                                       | MIT                    | 6.7 MB                                                                         |
+| `xlsx`        | default | XLSX, XLSM                                             | `read-excel-file`                                              | MIT                    | 2.9 MB                                                                         |
+| `csv`         | default | CSV, TSV                                               | `papaparse`, `chardet`                                         | MIT                    | 0.7 MB                                                                         |
+| `html`        | default | HTML                                                   | `hast-util-from-html`, `hast-util-to-mdast`                    | MIT                    | 0.2 MB                                                                         |
+| `markdown`    | default | Markdown                                               | `mdast-util-*`, `micromark-extension-*`, `yaml`                | MIT; ISC for `yaml`    | 1.2 MB                                                                         |
+| `email`       | default | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser`      | MIT-0; Apache-2.0; MIT | 1.8 MB                                                                         |
+| `captions`    | default | WebVTT, SRT                                            | `media-captions`                                               | MIT                    | 0.2 MB                                                                         |
+| `liteparse`   | default | PDF, images                                            | `@llamaindex/liteparse@2.26.0`, `@tesseract.js-data/eng@1.0.0` | Apache-2.0             | 85.1 MB: 71.2 MB LiteParse with the linux-x64 binary, 13.9 MB English OCR data |
+| `mistral-ocr` | hosted  | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                                   | Apache-2.0             | 44.0 MB                                                                        |
+| `vision`      | hosted  | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`               | Apache-2.0             | 21.0 MB                                                                        |
 
 Licence is the `license` field of each package. GroveConvert itself is MIT.
 
-Install sizes are the bytes of the package files on disk. For a default converter that is its own packages, a part of the default install above: shared dependencies are counted once there. For a peer or hosted SDK it is the whole `node_modules` of a fresh `npm install --ignore-scripts` of the pinned versions, measured on linux-x64, 2026-12-20. `liteparse` adds a prebuilt binary per platform, so its size depends on the platform.
+Install sizes are the bytes of the package files on disk. For a default converter that is its own packages, a part of the default install above: shared dependencies are counted once there. For a hosted SDK it is the whole `node_modules` of a fresh `npm install --ignore-scripts` of the pinned versions, measured on linux-x64, 2026-12-20. `liteparse` carries a prebuilt binary per platform, so its size depends on the platform.
 
 ### Optional peers
 
-Install a peer to add its converter. Each is pinned to the exact version:
+Only the hosted converters need a peer. Install it to add its converter. Each is pinned to the exact version:
 
 ```sh
-npm install --save-exact @llamaindex/liteparse@2.26.0        # native Node-API, prebuilt binaries per platform
 npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrConverter
 npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```
 
-`available()` returns `{ converters, missing }`: the ids of the default converters that can run here, and each peer that is absent, not at the pinned version or failing to load, with `name`, `version`, `install`, `converter`, `found` (the installed version, when it differs) and `error` (why an installed peer failed to load). `describe()` returns each media type with `converter` (what `convert()` picks), `candidates` (every converter that accepts it) and `hosted` (the ones that would send it away). Save this as `peers.mjs`:
+`available()` returns `{ converters, missing }`: the ids of the converters that can run here, and each peer or dependency that is absent, not at the pinned version or failing to load, with `name`, `version`, `install`, `converter`, `found` (the installed version, when it differs) and `error` (why an installed peer failed to load). `describe()` returns each media type with `converter` (what `convert()` picks), `candidates` (every converter that accepts it) and `hosted` (the ones that would send it away). Save this as `peers.mjs`:
 
 ```js
 import { available, describe } from "@clockgrove/groveconvert";
 
 const { converters, missing } = await available();
 console.log(converters.join(", "));
-for (const peer of missing) console.log(peer.install);
+for (const peer of missing) console.log(peer.install, peer.error);
 
 const pdf = (await describe()).find((route) => route.mediaType === "application/pdf");
 console.log(pdf);
 ```
 
-Without the LiteParse peer installed it prints:
+After a plain install it prints no missing package:
 
 ```console
 $ node peers.mjs
-markdown, html, csv, xlsx, captions, pdf, anydoc, email
-npm install --save-exact @llamaindex/liteparse@2.26.0
+markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email
 {
   mediaType: 'application/pdf',
-  converter: 'pdf',
+  converter: 'liteparse',
   candidates: [ 'liteparse', 'pdf' ],
   hosted: []
 }
 ```
 
-**LiteParse.** For PDF the preference order is `liteparse`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by the LiteParse peer only; they are detected from their bytes, SVG from its text or a `.svg` name. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. It adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converter).
+**LiteParse.** It is a regular dependency, pinned exactly, with a prebuilt binary for the platform. If it cannot load here (no binary for the platform, say), `available().missing` names it with the load error, and PDF falls back to `pdf`. For PDF the preference order is `liteparse`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by LiteParse only; they are detected from their bytes, SVG from its text or a `.svg` name. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. It adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converter).
 
-**OCR.** The `ocr` option, `{ tessdataPath, language, allowDownloads }`, applies only to the LiteParse peer, with Tesseract. OCR data loads only from `tessdataPath`: each `<lang>.traineddata` must exist there, else the call fails with `unavailable`. Without `ocr`, no OCR data is loaded or fetched, and pages without text get the warning `needs_ocr`.
+**OCR.** On by default, in English, with Tesseract inside LiteParse. The English data (`@tesseract.js-data/eng`, checked against a SHA-256 in the code) is decompressed once on first use into `<user cache>/groveconvert/tessdata/<sha256>/` (`XDG_CACHE_HOME`, else `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, `~/.cache` elsewhere), or, when that cannot be written, into one fixed folder private to the user in the temporary directory (`groveconvert-tessdata-<uid>-<hash prefix>`), reused by every later conversion. Where neither can be written, conversion goes on with OCR off and a page with no text layer gets the warning `needs_ocr`. `estimate()` never prepares it. To read another language, put its `<code>.traineddata` files (from tesseract-ocr's `tessdata_best` or `tessdata_fast`) in a folder and pass `ocr: { tessdataPath: "/path", language: "deu" }`, or `"eng+deu"`. With `tessdataPath` every named language must be in that folder, else the call fails with `unavailable`; without it only `eng` is available and any other language fails with `unavailable` before parsing. A page that still has no text gets the warning `needs_ocr`.
 
 ## What leaves the machine
 
-Built-in converters never open a connection, and the LiteParse peer runs in this process.
+Built-in converters never open a connection, and LiteParse runs in this process. OCR data is read from local disk; nothing is downloaded at run time.
 
 | What                                                     | When                                                                                   | Where it goes                                                                                                                                                            |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Tesseract language data (a download, not your file)      | Only with `ocr: { allowDownloads: ["tessdata"] }` and the LiteParse peer               | The host LiteParse downloads Tesseract data from, when no `tessdataPath` is given. Without the option nothing is fetched.                                                |
 | The file, for `mistral-ocr`                              | Only when `mistralOcrConverter(...)` is in `converters` and `converter: "mistral-ocr"` | The Mistral API, at the SDK's default URL or your `serverURL`. How long Mistral keeps it follows the terms of your Mistral account.                                      |
 | Each page as an image, or the image itself, for `vision` | Only when `visionConverter(...)` is in `converters` and `converter: "vision"`          | `https://ai-gateway.vercel.sh/v1` for `route: "vercel-ai-gateway"`, `https://openrouter.ai/api/v1` for `route: "openrouter"`. Each request asks for zero data retention. |
 
@@ -422,7 +419,7 @@ Add `@types/mdast` to type the tree. [docs/recipes.md](docs/recipes.md#add-your-
 
 ## Real-world corpus
 
-`corpus/manifest.json` lists real files from open projects, each pinned to a commit with its open licence, sha256 and size, plus what converting it must produce. `corepack pnpm corpus` downloads the files on demand into a cache outside the repository (`GROVECONVERT_CORPUS_CACHE`, else `$XDG_CACHE_HOME/groveconvert/corpus`, else `~/.cache/groveconvert/corpus`), verifies each sha256, converts each locally and checks it against its expectation: no crash or hang, valid against the JSON Schema, expected text and phrases, anchors inside the document, or the expected typed error. A file only LiteParse converts (an image) states both outcomes: `expect` without a LiteParse peer, `expectWithPeer` when either peer is installed, and the run checks the one that matches what `available()` finds, so it passes with or without the peers. It lists every file that misses with the reason. `--timeout <ms>` sets the default time limit (a file's own `timeoutMs` wins) and `--only <id>` (repeatable) runs chosen files. Exit code 0 means every file met its expectation, 1 that some missed, 2 a bad manifest, argument or cache directory. The release suite runs it; per-change CI does not.
+`corpus/manifest.json` lists real files from open projects, each pinned to a commit with its open licence, sha256 and size, plus what converting it must produce. `corepack pnpm corpus` downloads the files on demand into a cache outside the repository (`GROVECONVERT_CORPUS_CACHE`, else `$XDG_CACHE_HOME/groveconvert/corpus`, else `~/.cache/groveconvert/corpus`), verifies each sha256, converts each locally and checks it against its expectation: no crash or hang, valid against the JSON Schema, expected text and phrases, anchors inside the document, or the expected typed error. Scanned PDFs and images of printed text expect the words OCR reads from them. It lists every file that misses with the reason. `--timeout <ms>` sets the default time limit (a file's own `timeoutMs` wins) and `--only <id>` (repeatable) runs chosen files. Exit code 0 means every file met its expectation, 1 that some missed, 2 a bad manifest, argument or cache directory. The release suite runs it; per-change CI does not.
 
 ## License
 

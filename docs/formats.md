@@ -7,8 +7,8 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | Format                               | Media types                                                                                                                                                            | Converter             | Library                                                              |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- |
 | PDF                                  | `application/pdf`                                                                                                                                                      | `pdf`                 | `@firecrawl/pdf-inspector-wasm`                                      |
-| PDF, with the LiteParse peer         | `application/pdf`                                                                                                                                                      | `liteparse`           | `@llamaindex/liteparse` (optional peer)                              |
-| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `image/png`, `image/jpeg`, `image/tiff`, `image/webp`, `image/bmp`, `image/gif`, `image/svg+xml`                                                                       | `liteparse`           | `@llamaindex/liteparse` (optional peer)                              |
+| PDF, scanned or with a text layer    | `application/pdf`                                                                                                                                                      | `liteparse`           | `@llamaindex/liteparse`, `@tesseract.js-data/eng`                    |
+| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `image/png`, `image/jpeg`, `image/tiff`, `image/webp`, `image/bmp`, `image/gif`, `image/svg+xml`                                                                       | `liteparse`           | `@llamaindex/liteparse`, `@tesseract.js-data/eng`                    |
 | DOCX, DOCM, ODT, RTF, EPUB           | `…wordprocessingml.document`, `application/vnd.ms-word.document.macroEnabled.12`, `application/vnd.oasis.opendocument.text`, `application/rtf`, `application/epub+zip` | `anydoc`              | `@firecrawl/anydoc-wasm`                                             |
 | PPTX, PPTM, ODP                      | `…presentationml.presentation`, `application/vnd.ms-powerpoint.presentation.macroEnabled.12`, `application/vnd.oasis.opendocument.presentation`                        | `anydoc`              | `@firecrawl/anydoc-wasm`                                             |
 | XLSB, ODS                            | `application/vnd.ms-excel.sheet.binary.macroEnabled.12`, `application/vnd.oasis.opendocument.spreadsheet`                                                              | `anydoc`              | `@firecrawl/anydoc-wasm`                                             |
@@ -25,7 +25,7 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 
 ## PDF
 
-This is the `pdf` converter, the text-layer engine. With the LiteParse peer installed, PDFs go to LiteParse unless you name `pdf`; see [PDF and images with LiteParse](#pdf-and-images-with-liteparse).
+This is the `pdf` converter, the text-layer engine. PDFs go to LiteParse unless you name `pdf` or LiteParse cannot load here; see [PDF and images with LiteParse](#pdf-and-images-with-liteparse).
 
 - **Anchors:** `{ page }`, 1-based, one per page with text. No `bbox`.
 - **Metadata:** `title`, `authors`, `created`, `modified`, `pageCount`; `properties.subject`, `keywords`, `creator`, `producer` when present.
@@ -36,15 +36,15 @@ The page count is exact, so `maxPages` applies.
 
 ## PDF and images with LiteParse
 
-The optional peer `@llamaindex/liteparse`, pinned to `2.26.0` exactly (`npm install --save-exact @llamaindex/liteparse@2.26.0`), adds the converter `liteparse`. For PDF the order is `liteparse`, `pdf`. Images convert only through this peer; without it they fail with `unavailable`, naming the peer and its install command. The Markdown goes through the same serializer as every converter, so a PDF has the same Markdown shape with or without LiteParse.
+`@llamaindex/liteparse`, a regular dependency pinned to `2.26.0` exactly, is the converter `liteparse`; it carries a prebuilt binary for the platform. For PDF the order is `liteparse`, `pdf`. Images convert only through it; if it cannot load here (no binary for the platform, say) they fail with `unavailable`, with its load error. A scanned PDF and a photo of printed text convert after a plain install, with no option and no network. The Markdown goes through the same serializer as every converter, so a PDF has the same Markdown shape from either engine.
 
 - **Anchors:** `{ page, bbox }` on every block, `bbox` being `[x0, y0, x1, y1]` in PDF points with a top-left origin, rounded to two decimals. An image is page 1. A page with no blocks gets `{ page }` for its warnings.
 - **Blocks:** headings, paragraphs, lists, code, tables and rules, as LiteParse lays them out.
 - **Assets:** page screenshots `page-<n>.png` anchored to `{ page }`, and embedded images anchored to `{ page, bbox }`. Like all assets, they are listed by name, media type, byte length and sha256; the bytes are not in the document, and figures do not appear in the Markdown.
-- **OCR:** with `ocr.tessdataPath` or `ocr.allowDownloads: ["tessdata"]`, Tesseract reads pages that need it. Without either, OCR is off and nothing is loaded or downloaded. See [api.md](api.md#ocr).
+- **OCR:** on by default, in English; Tesseract reads pages that need it, with the English data from the install. `ocr: { tessdataPath, language }` adds other languages. Nothing is downloaded. See [api.md](api.md#ocr).
 - **Metadata:** `pageCount`; `properties.creator` and `producer` when present.
 - **Warnings:** `needs_ocr`, anchored to the page, for a page still without text. `page_failed` for a page LiteParse could not read; the others are still converted. `active_content_ignored` as for `pdf`.
-- **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`. An SVG with a reference that leaves the file (an `href` or CSS `url()` naming a path or URL, `@import`, an entity declaration) fails with `input_refused`, `reason: "external_reference"`, before LiteParse sees it; fragment references (`#id`) and embedded PNG, JPEG, GIF or WebP data are kept. Missing OCR data in `tessdataPath` fails with `unavailable`.
+- **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`. An SVG with a reference that leaves the file (an `href` or CSS `url()` naming a path or URL, `@import`, an entity declaration) fails with `input_refused`, `reason: "external_reference"`, before LiteParse sees it; fragment references (`#id`) and embedded PNG, JPEG, GIF or WebP data are kept. A language missing from `tessdataPath`, or any language other than `eng` without `tessdataPath`, fails with `unavailable`.
 
 `estimate()` counts pages exactly and adds `pagesNeedingOcr`, the pages with no usable text layer.
 

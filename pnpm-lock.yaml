@@ -178,6 +178,12 @@ importers:
       '@kenjiuno/msgreader':
         specifier: 1.29.0
         version: 1.29.0
+      '@llamaindex/liteparse':
+        specifier: 2.26.0
+        version: 2.26.0
+      '@tesseract.js-data/eng':
+        specifier: 1.0.0
+        version: 1.0.0
       chardet:
         specifier: 2.2.0
         version: 2.2.0
@@ -388,6 +394,49 @@ packages:
     resolution: {integrity: sha512-03kBR44FIO965Z2s/KpY7y6daBu+GOpK10/AmVEZ4e/iZqSdOfSTI8cfk+DJnO/iTVncUF2Y8j2l1pwJ7ZvEFA==}
     engines: {node: '>= 10'}
 
+  '@llamaindex/liteparse-darwin-arm64@2.26.0':
+    resolution: {integrity: sha512-i+INkFdoohKD4XSIOxzSwQQ0ML73/Jkr3FcZuodVn6rfWALB5G2lAr1xGKqSYD17zW4CXkoQraM6RI4/ed2WJg==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@llamaindex/liteparse-darwin-x64@2.26.0':
+    resolution: {integrity: sha512-6c1kuqnLt235+quLKYOlTkmIGggNuUg1IWqMRnfIikgHxX2TjhEev4RRMKYVvBRON06isizH2YAKzcZnRfps7w==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@llamaindex/liteparse-linux-arm64-gnu@2.26.0':
+    resolution: {integrity: sha512-AyQtKK4o0NecObiy4hsSAnO4nHrqh7Llvx6FGBpE7Lqp/4wxkhTtkYaBuJmAPRjcwIz2i/x3FEQv/X8C6fqFrg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@llamaindex/liteparse-linux-x64-gnu@2.26.0':
+    resolution: {integrity: sha512-NWnsTVl/jTx/15lC/mhzeKPxRNHFrdehXN9PkDmMsIw+ngOtdSt8j1VFu2czvJH+9+qqGV0hvJ6IBwlmThwZVw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@llamaindex/liteparse-linux-x64-musl@2.26.0':
+    resolution: {integrity: sha512-Wz9VAwjBUNeQbN79wzoq/1Pi6xVQNbuuKrX56Y6Y2J0PtwIFKdLtQOsOYEJbu//zxCbRjDGwumKxTpZcCui5sw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@llamaindex/liteparse-win32-arm64-msvc@2.26.0':
+    resolution: {integrity: sha512-b6rilz7ykbaWex6CIAzlSOQaSOvtmZcIIp2KOIz2BACt8W9eBLNtx4ThsxlJ2WvNVy0DKzyjbe9cV9+YQ33Q1Q==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@llamaindex/liteparse-win32-x64-msvc@2.26.0':
+    resolution: {integrity: sha512-BjqxqOHuA37E0vgPwjHOIoY1tPC5RT/25E5iWR/Fnn/o6/Vd2I1njFUKqn0k6qM2VFtdmSSdCILlcPwFnq0CGQ==}
+    cpu: [x64]
+    os: [win32]
+
+  '@llamaindex/liteparse@2.26.0':
+    resolution: {integrity: sha512-ld9F05kKEIE8Hb/wm/rThrlRYOvgpF3YT1Zvfd6wY/cviVG/bFtj0jeslF/pYn9uF+HxkUaDgLMWXRLmaqoqIw==}
+    engines: {node: '>=18.0.0'}
+    hasBin: true
+
   '@mistralai/mistralai@4.2.0':
     resolution: {integrity: sha512-AMboaHsQfCQQ/rAdWqCLAs9NEYJCp+E5NXQ0Y7DFaS6NB+5Gq1Lhh7i5wq3Sf3Is/4Ld39uhxCkMOdpjSfCz7w==}
     peerDependencies:
@@ -445,6 +494,9 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@tesseract.js-data/eng@1.0.0':
+    resolution: {integrity: sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==}
 
   '@tokenizer/inflate@0.6.1':
     resolution: {integrity: sha512-EuqSyHdOXN61cc5/rsW6uUn1TJZJGZr56jlkUbsLwVJ6uHgvwQyFkYfOCf+zzPFAYjftPk1WeJnEhpLVvzbm1A==}
@@ -671,6 +723,10 @@ packages:
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
+
+  commander@12.1.0:
+    resolution: {integrity: sha512-Vw8qHK3bZM9y/P10u3Vib8o/DdkvA2OtPtZvD871QKjy74Wj1WSKFILMPRPSdUSx5RFK1arlJzEtA4PkFgnbuA==}
+    engines: {node: '>=18'}
 
   commander@15.1.0:
     resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
@@ -1496,6 +1552,39 @@ snapshots:
       '@kenjiuno/decompressrtf': 0.1.4
       iconv-lite: 0.6.3
 
+  '@llamaindex/liteparse-darwin-arm64@2.26.0':
+    optional: true
+
+  '@llamaindex/liteparse-darwin-x64@2.26.0':
+    optional: true
+
+  '@llamaindex/liteparse-linux-arm64-gnu@2.26.0':
+    optional: true
+
+  '@llamaindex/liteparse-linux-x64-gnu@2.26.0':
+    optional: true
+
+  '@llamaindex/liteparse-linux-x64-musl@2.26.0':
+    optional: true
+
+  '@llamaindex/liteparse-win32-arm64-msvc@2.26.0':
+    optional: true
+
+  '@llamaindex/liteparse-win32-x64-msvc@2.26.0':
+    optional: true
+
+  '@llamaindex/liteparse@2.26.0':
+    dependencies:
+      commander: 12.1.0
+    optionalDependencies:
+      '@llamaindex/liteparse-darwin-arm64': 2.26.0
+      '@llamaindex/liteparse-darwin-x64': 2.26.0
+      '@llamaindex/liteparse-linux-arm64-gnu': 2.26.0
+      '@llamaindex/liteparse-linux-x64-gnu': 2.26.0
+      '@llamaindex/liteparse-linux-x64-musl': 2.26.0
+      '@llamaindex/liteparse-win32-arm64-msvc': 2.26.0
+      '@llamaindex/liteparse-win32-x64-msvc': 2.26.0
+
   '@mistralai/mistralai@4.2.0':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
@@ -1534,6 +1623,8 @@ snapshots:
   '@opentelemetry/semantic-conventions@1.45.0': {}
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@tesseract.js-data/eng@1.0.0': {}
 
   '@tokenizer/inflate@0.6.1':
     dependencies:
@@ -1711,6 +1802,8 @@ snapshots:
   collapse-white-space@2.1.0: {}
 
   comma-separated-tokens@2.0.3: {}
+
+  commander@12.1.0: {}
 
   commander@15.1.0: {}
 
