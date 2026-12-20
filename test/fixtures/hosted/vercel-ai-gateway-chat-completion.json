@@ -1,0 +1,14 @@
+{
+  "id": "chatcmpl-8f3b2c1d",
+  "object": "chat.completion",
+  "created": 1767225600,
+  "model": "openai/gpt-5-mini",
+  "choices": [
+    {
+      "index": 0,
+      "message": { "role": "assistant", "content": "# Title\n\nA paragraph." },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": { "prompt_tokens": 612, "completion_tokens": 18, "total_tokens": 630 }
+}
