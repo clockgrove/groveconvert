@@ -25,11 +25,8 @@ const language = /^[A-Za-z0-9_]+$/;
 const encrypted = (message: string) =>
   new ConvertError("input_refused", message, { reason: "encrypted" });
 
-/** Validates the OCR option; throws before parsing when a language needs data the caller did not give. */
-function ocrSettings(
-  id: string,
-  input: ConverterInput,
-): { tessdataPath?: string; language: string } {
+/** Validates the OCR option and returns its language; throws before parsing when a language needs data the caller did not give. */
+function ocrLanguage(id: string, input: ConverterInput): string {
   const ocr = input.ocr;
   const lang = ocr?.language ?? "eng";
   const tessdataPath = ocr?.tessdataPath;
@@ -56,19 +53,18 @@ function ocrSettings(
       });
     }
   }
-  return tessdataPath === undefined ? { language: lang } : { tessdataPath, language: lang };
+  return lang;
 }
 
 function configFor(
-  id: string,
   input: ConverterInput,
+  language: string,
   tessdataPath: string | undefined,
 ): LiteParseConfig {
-  const ocr = ocrSettings(id, input);
   return {
     ocrEnabled: true,
     ocrBackend: "tesseract",
-    ocrLanguage: ocr.language,
+    ocrLanguage: language,
     tessdataPath,
     extractBlocks: true,
     extractScreenshots: true,
@@ -163,7 +159,10 @@ export function liteparseConverterWith(
       try {
         const stats = await complexity(
           mod,
-          { ...configFor(id, input, input.ocr?.tessdataPath), ocrEnabled: false },
+          {
+            ...configFor(input, ocrLanguage(id, input), input.ocr?.tessdataPath),
+            ocrEnabled: false,
+          },
           input,
         );
         return {
@@ -180,8 +179,14 @@ export function liteparseConverterWith(
     async convert(input): Promise<ConverterResult> {
       const mod = await module();
       guard(input);
-      ocrSettings(id, input);
-      const config = configFor(id, input, input.ocr?.tessdataPath ?? (await tessdata()));
+      const language = ocrLanguage(id, input);
+      const config = configFor(
+        input,
+        language,
+        input.ocr?.tessdataPath ?? (await tessdata().catch(() => undefined)),
+      );
+      // Without the English data OCR is off: pages with no text layer keep the warning `needs_ocr`.
+      if (config.tessdataPath === undefined) config.ocrEnabled = false;
       let result: ConverterResult;
       try {
         const stats = await complexity(mod, config, input);

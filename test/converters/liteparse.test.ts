@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { defaultLimits } from "../../src/limits.ts";
 import type { LiteParseConfig, LiteParseModule } from "../../src/liteparse-types.ts";
 import { estimate } from "../../src/estimate.ts";
 import { native, peerState } from "../../src/peers.ts";
+import { prepareTessdata } from "../../src/tessdata.ts";
 
 const fixture = (name: string) => new URL(`../fixtures/${name}`, import.meta.url);
 const bytes = (name: string) => new Uint8Array(readFileSync(fixture(name)));
@@ -18,7 +19,10 @@ const bytes = (name: string) => new Uint8Array(readFileSync(fixture(name)));
 const scratch = mkdtempSync(join(tmpdir(), "liteparse-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-function standIn(needsOcr: number[] = []) {
+function standIn(
+  needsOcr: number[] = [],
+  tessdata: () => Promise<string> = async () => "/bundled/tessdata",
+) {
   const configs: LiteParseConfig[] = [];
   let parses = 0;
   const mod: LiteParseModule = {
@@ -56,9 +60,9 @@ function standIn(needsOcr: number[] = []) {
   let bundledCalls = 0;
   return {
     converter: liteparseConverterWith("liteparse", async () => mod, {
-      tessdata: async () => {
+      tessdata: () => {
         bundledCalls++;
-        return "/bundled/tessdata";
+        return tessdata();
       },
     }),
     configs,
@@ -89,6 +93,16 @@ test("by default OCR is on with the bundled English data", async () => {
   assert.equal(s.configs.at(-1)?.tessdataPath, "/bundled/tessdata");
   assert.equal(s.configs.at(-1)?.ocrLanguage, "eng");
   assert.equal(s.configs.at(-1)?.maxPages, defaultLimits.maxPages);
+});
+
+test("when the English data cannot be prepared the file converts with OCR off and needs_ocr", async () => {
+  const s = standIn([2], async () => {
+    throw new Error("read-only");
+  });
+  const result = await s.converter.convert(input());
+  assert.equal(s.configs.at(-1)?.ocrEnabled, false);
+  assert.equal(s.configs.at(-1)?.tessdataPath, undefined);
+  assert.ok(result.warnings.some((w) => w.code === "needs_ocr"));
 });
 
 test("a tessdata path with the language file turns OCR on from that path", async () => {
@@ -271,6 +285,22 @@ test("native peer: OCR reads a rendered page with the bundled English data", {
   assert.match(doc.markdown, /Quarterly report/);
   assert.match(doc.markdown, /Revenue grew/);
   assert.ok(doc.anchors.some((a) => "bbox" in a));
+});
+
+test("native peer: OCR reads a rendered page from a tessdata folder the caller gives", {
+  skip: skipNative,
+}, async () => {
+  const require = createRequire(import.meta.url);
+  const raw = require(require.resolve(native.name));
+  const renderer = new raw.LiteParse({ quiet: true, ocrEnabled: false });
+  const [shot] = await renderer.screenshot(Buffer.from(bytes("pdf/report.pdf")), [1]);
+  const dir = mkdtempSync(join(scratch, "caller-tessdata-"));
+  copyFileSync(join(await prepareTessdata(), "eng.traineddata"), join(dir, "eng.traineddata"));
+  const doc = await convert(new Uint8Array(shot.imageBuffer), {
+    ocr: { tessdataPath: dir, language: "eng" },
+  });
+  assert.match(doc.markdown, /Quarterly report/);
+  assert.match(doc.markdown, /Revenue grew/);
 });
 
 test("the converters are named and unavailable when LiteParse does not load", async () => {

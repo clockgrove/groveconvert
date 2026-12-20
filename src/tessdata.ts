@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -46,8 +46,37 @@ async function install(folder: string, data: Uint8Array): Promise<void> {
   }
 }
 
-/** Unmemoised `bundledTessdata`, reading the cache root from `env`; exported for tests. */
-export async function prepareTessdata(env: NodeJS.ProcessEnv = process.env): Promise<string> {
+/**
+ * The fallback folder in the temporary directory when the cache root cannot be written: one fixed
+ * folder per user and data version, so every call, worker and process reuses it.
+ */
+export function fallbackFolder(temp: string = tmpdir()): string {
+  const user = typeof process.getuid === "function" ? `-${process.getuid()}` : "";
+  return join(temp, `groveconvert-tessdata${user}-${ENGLISH_TESSDATA_SHA256.slice(0, 16)}`);
+}
+
+/** Creates `folder` private to this user, or checks that an existing one is a real folder only this user can write. */
+async function privateFolder(folder: string): Promise<void> {
+  try {
+    await mkdir(folder, { mode: 0o700 });
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+  }
+  const stat = await lstat(folder);
+  if (!stat.isDirectory()) throw new Error(`${folder} is not a folder`);
+  if (
+    typeof process.getuid === "function" &&
+    (stat.uid !== process.getuid() || (stat.mode & 0o022) !== 0)
+  ) {
+    throw new Error(`${folder} is not private to this user`);
+  }
+}
+
+/** Unmemoised `bundledTessdata`, reading the cache root from `env` and the fallback from `temp`; exported for tests. */
+export async function prepareTessdata(
+  env: NodeJS.ProcessEnv = process.env,
+  temp: string = tmpdir(),
+): Promise<string> {
   const cached = join(cacheRoot(env), "groveconvert", "tessdata", ENGLISH_TESSDATA_SHA256);
   if (await hasData(join(cached, "eng.traineddata"))) return cached;
 
@@ -66,9 +95,10 @@ export async function prepareTessdata(env: NodeJS.ProcessEnv = process.env): Pro
     await install(cached, data);
     return cached;
   } catch {
+    const folder = fallbackFolder(temp);
     try {
-      const folder = await mkdtemp(join(tmpdir(), "groveconvert-tessdata-"));
-      await install(folder, data);
+      await privateFolder(folder);
+      if (!(await hasData(join(folder, "eng.traineddata")))) await install(folder, data);
       return folder;
     } catch (cause) {
       throw new ConvertError(
@@ -82,7 +112,11 @@ export async function prepareTessdata(env: NodeJS.ProcessEnv = process.env): Pro
 
 let pending: Promise<string> | undefined;
 
-/** A folder holding the bundled `eng.traineddata`, verified against the pinned hash; prepared once per process, never from the network. */
+/**
+ * A folder holding the bundled `eng.traineddata`, verified against the pinned hash, never from the
+ * network: the cache folder, else the fixed `fallbackFolder()`. Memoised within one thread; each
+ * conversion's worker finds the folder already prepared.
+ */
 export function bundledTessdata(): Promise<string> {
   if (pending === undefined) {
     pending = prepareTessdata();
