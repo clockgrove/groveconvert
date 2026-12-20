@@ -13,13 +13,17 @@ const perToken = "Vision models are priced per token, not per page; the cost dep
 
 /** Rates come only from a vendor page that was read; a row without one says "unknown". */
 export const priceTable: readonly PriceEntry[] = [
-  {
-    converter: "mistral-ocr",
-    model: "mistral-ocr-latest",
-    usdPerPage: "unknown",
-    source: "https://mistral.ai/pricing#api-pricing",
-    note: "Not read yet: the page could not be reached when this table was written.",
-  },
+  // Mistral lists OCR 4.1 at $4 per 1,000 pages; mistral-ocr-latest and mistral-ocr-4 are its aliases.
+  ...["mistral-ocr-latest", "mistral-ocr-4-1", "mistral-ocr-4"].map(
+    (model): PriceEntry => ({
+      converter: "mistral-ocr",
+      model,
+      usdPerPage: 0.004,
+      source: "https://docs.mistral.ai/inference/pricing",
+      read: "2026-12-20",
+      note: "OCR 4.1, $4 per 1,000 pages, without annotations.",
+    }),
+  ),
   {
     converter: "vision:vercel-ai-gateway",
     model: "*",

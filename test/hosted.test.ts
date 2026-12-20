@@ -72,10 +72,15 @@ test("hostedFailure redacts the key, keeps the status and drops the cause", () =
   assert.equal(hostedFailure("x", SECRET, "plain").details.status, undefined);
 });
 
-test("every checked-in price is unknown, and quote says so", () => {
-  for (const row of priceTable) assert.equal(row.usdPerPage, "unknown");
-  assert.equal(quote("mistral-ocr", "mistral-ocr-latest", 3), "unknown");
+test("Mistral OCR is priced from the vendor page; vision and unlisted models are unknown", () => {
+  assert.deepEqual(quote("mistral-ocr", "mistral-ocr-latest", 3), {
+    usd: 0.012,
+    source: "https://docs.mistral.ai/inference/pricing",
+    read: "2026-12-20",
+  });
+  assert.equal(quote("mistral-ocr", "some-other-model", 3), "unknown");
   assert.equal(quote("vision:openrouter", "any/model", 3), "unknown");
+  assert.equal(quote("vision:vercel-ai-gateway", "any/model", 3), "unknown");
   assert.equal(quote("nothing", "x", 3), "unknown");
 });
 

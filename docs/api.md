@@ -278,13 +278,13 @@ Both take `HostedOptions`:
 
 If the variable is unset or empty, `convert` rejects with `credential_missing` (`details.converter`, `details.keyEnv`) before any request. A `keyEnv` that is not a valid variable name fails at construction. The key's value never appears in an error, in `describe()` output or in a log; an SDK error becomes `convert_failed` with the key redacted and no `cause`.
 
-`estimate()` runs no request. For a hosted converter it adds `calls`, the requests a conversion would make, and `price`, either `{ usd, source, read }` (the cost for the page count, the vendor page it came from and the date it was read) or `"unknown"`. Prices come from `priceTable`, a checked-in array of `PriceEntry` (`converter`, `model`, `usdPerPage`, `source`, `read`, `note`). A rate is entered only from a vendor page that was read, so every row is `"unknown"` today:
+`estimate()` runs no request. For a hosted converter it adds `calls`, the requests a conversion would make, and `price`, either `{ usd, source, read }` (the cost for the page count, the vendor page it came from and the date it was read) or `"unknown"`. Prices come from `priceTable`, a checked-in array of `PriceEntry` (`converter`, `model`, `usdPerPage`, `source`, `read`, `note`). A rate is entered only from a vendor page that was read:
 
-| Row                        | Why                                                                                    |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `mistral-ocr`              | The pricing page could not be reached when the table was written, so no rate was read. |
-| `vision:vercel-ai-gateway` | Vision models are priced per token, not per page; the cost depends on the reply.       |
-| `vision:openrouter`        | Vision models are priced per token, not per page; the cost depends on the reply.       |
+| Row                        | Rate                                                                                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mistral-ocr`              | $0.004 per page ($4 per 1,000 pages, OCR 4.1) for `mistral-ocr-latest`, `mistral-ocr-4-1` and `mistral-ocr-4`, from https://docs.mistral.ai/inference/pricing, read 2026-12-20. Any other model is `"unknown"`. |
+| `vision:vercel-ai-gateway` | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                   |
+| `vision:openrouter`        | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                   |
 
 ### Mistral OCR
 

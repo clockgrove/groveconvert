@@ -198,7 +198,11 @@ test("estimate counts pages and calls without a key or a request", async () => {
   const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
   const e = await c.estimate(input());
   assert.equal(e.calls, 1);
-  assert.equal(e.price, "unknown");
+  assert.deepEqual(e.price, {
+    usd: 0.008,
+    source: "https://docs.mistral.ai/inference/pricing",
+    read: "2026-12-20",
+  });
   assert.equal(e.pages, 2);
   assert.equal(s.seen.length, 0);
   assert.equal(await c.available(), true);
