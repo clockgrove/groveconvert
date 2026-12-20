@@ -9,6 +9,7 @@ import { ConvertError } from "../../src/errors.ts";
 import { defaultLimits } from "../../src/limits.ts";
 import { canonicalDocumentSchema } from "../../src/schema.ts";
 import { toCanonical } from "../../src/serialize.ts";
+import { buildCfb } from "../support/cfb.ts";
 import { validate } from "../support/json-schema.ts";
 
 const EML = "message/rfc822";
@@ -254,4 +255,22 @@ test("rtf.msg: HTML-encapsulated RTF body and a converted attachment", async () 
     ].join("\n"),
   );
   for (const d of allDocs(doc)) assert.deepEqual(validate(canonicalDocumentSchema, d), []);
+});
+
+test("an MSG's 8-bit strings decode in the message's code page", async () => {
+  const big5 = Uint8Array.from(
+    Buffer.from("b0aab2bcb7edbfefb6b3aa4cbfa4c160a475b77cbcd2bd64b3d2a475", "hex"),
+  );
+  const properties = new Uint8Array(32 + 16);
+  const view = new DataView(properties.buffer);
+  view.setUint32(32, 0x3fde0003, true); // PidTagInternetCodepage
+  view.setUint32(40, 950, true);
+  const msg = buildCfb([
+    { name: "__substg1.0_0037001E", data: big5 },
+    { name: "__substg1.0_1000001E", data: big5 },
+    { name: "__properties_version1.0", data: properties },
+  ]);
+  const doc = toCanonical(await emailConverter.convert(input(msg, MSG)), MSG, producer);
+  assert.equal(doc.metadata.title, "高票當選雲林縣總工會模範勞工");
+  assert.match(doc.markdown, /高票當選雲林縣總工會模範勞工/);
 });
