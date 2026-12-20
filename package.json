@@ -1,7 +1,6 @@
 {
   "name": "@clockgrove/groveconvert",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Turn any file into canonical markdown and metadata for search and agents: local converters first, tools on your PATH and hosted OCR only when you name them.",
   "license": "MIT",
   "repository": {
