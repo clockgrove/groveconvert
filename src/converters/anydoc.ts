@@ -100,6 +100,46 @@ const isOdf = (mediaType: string) => [ODT, ODS, ODP].includes(mediaType);
 const MAX_META_PART = 16 * 1024 * 1024;
 
 /** Inflates only the parts `wanted` selects. */
+/** Name of the first sheet, read from the container; anydoc names sheets only when there are several. */
+function firstSheetName(bytes: Uint8Array, mediaType: string): string | undefined {
+  try {
+    if (mediaType === ODS) {
+      const xml = readParts(bytes, (n) => n === "content.xml")["content.xml"] ?? "";
+      const name = /<table:table\b[^>]*\btable:name="([^"]*)"/.exec(xml)?.[1];
+      return name ? unescapeXml(name) : undefined;
+    }
+    const raw = unzipSync(bytes, {
+      filter: (f) => f.name === "xl/workbook.bin" && f.originalSize <= MAX_META_PART,
+    });
+    const data = raw["xl/workbook.bin"];
+    if (!data) return undefined;
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const varint = (at: number, max: number): [number, number] => {
+      let value = 0;
+      for (let i = 0; i < max; i++) {
+        const byte = data[at + i] ?? 0;
+        value |= (byte & 0x7f) << (7 * i);
+        if (!(byte & 0x80)) return [value, at + i + 1];
+      }
+      return [value, at + max];
+    };
+    let pos = 0;
+    while (pos < data.length) {
+      const [type, afterType] = varint(pos, 2);
+      const [size, start] = varint(afterType, 4);
+      if (type === 156 && start + 12 <= data.length) {
+        let at = start + 8;
+        at += 4 + view.getUint32(at, true) * 2;
+        const length = view.getUint32(at, true);
+        const chars = data.subarray(at + 4, at + 4 + length * 2);
+        return new TextDecoder("utf-16le").decode(chars) || undefined;
+      }
+      pos = start + size;
+    }
+  } catch {}
+  return undefined;
+}
+
 function readParts(bytes: Uint8Array, wanted: (name: string) => boolean): Record<string, string> {
   const raw = unzipSync(bytes, {
     filter: (f) => wanted(f.name) && f.originalSize <= MAX_META_PART,
@@ -417,7 +457,10 @@ const columnName = (n: number): string => {
   return s;
 };
 
-type Placement = { kind: "section" } | { kind: "slide"; slide: number } | { kind: "sheet" };
+type Placement =
+  | { kind: "section" }
+  | { kind: "slide"; slide: number }
+  | { kind: "sheet"; first?: string };
 
 class Mapper {
   readonly book = new AnchorBook();
@@ -470,6 +513,11 @@ class Mapper {
         const rows = next?.table?.grid.length ?? 1;
         const cols = next ? cellCount(next) || 1 : 1;
         return { sheet, range: `A1:${columnName(cols)}${rows}` };
+      }
+      if (index === 0 && place.first) {
+        const rows = b?.table?.grid.length ?? 1;
+        const cols = b ? cellCount(b) || 1 : 1;
+        return { sheet: place.first, range: `A1:${columnName(cols)}${rows}` };
       }
       return undefined;
     };
@@ -651,7 +699,7 @@ export const anydocConverter: Converter = {
       } else {
         const place: Placement =
           input.mediaType === ODS || input.mediaType === XLSB
-            ? { kind: "sheet" }
+            ? { kind: "sheet", first: firstSheetName(input.bytes, input.mediaType) }
             : { kind: "section" };
         mapper.add(parse(input.bytes), place);
       }

@@ -211,6 +211,19 @@ test("budget.xlsb: tables anchored by sheet and range", async () => {
   assert.deepEqual(doc.metadata, { mediaType: types.xlsb });
 });
 
+test("single.xlsb: a lone sheet still anchors by its name", async () => {
+  const doc = await run("single.xlsb", types.xlsb);
+  assert.equal(
+    doc.markdown,
+    "| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n",
+  );
+  assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "Budget", range: "A1:B3" }]);
+  assert.deepEqual(
+    slices(doc).map((s) => s.anchors),
+    [[{ sheet: "Budget", range: "A1:B3" }]],
+  );
+});
+
 test("book.epub: chapters are sections, metadata from the package file", async () => {
   const doc = await run("book.epub", types.epub);
   assert.equal(

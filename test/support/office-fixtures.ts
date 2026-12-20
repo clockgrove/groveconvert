@@ -216,7 +216,7 @@ const wide = (s: string): number[] => [
 const f64 = (n: number): number[] => [...new Uint8Array(new Float64Array([n]).buffer)];
 
 /** A minimal binary workbook: two sheets, Budget and Notes. */
-export const buildXlsb = (): Uint8Array => {
+export const buildXlsb = (single = false): Uint8Array => {
   const cellSt = (col: number, s: string) => record(6, [...u32(col), ...u32(0), ...wide(s)]);
   const cellReal = (col: number, n: number) => record(5, [...u32(col), ...u32(0), ...f64(n)]);
   const row = (r: number, ...cells: number[][]) => [
@@ -227,7 +227,7 @@ export const buildXlsb = (): Uint8Array => {
     ...record(131),
     ...record(143),
     ...record(156, [...u32(0), ...u32(1), ...wide("rId1"), ...wide("Budget")]),
-    ...record(156, [...u32(0), ...u32(2), ...wide("rId2"), ...wide("Notes")]),
+    ...(single ? [] : record(156, [...u32(0), ...u32(2), ...wide("rId2"), ...wide("Notes")])),
     ...record(144),
     ...record(132),
   ];
@@ -250,23 +250,24 @@ export const buildXlsb = (): Uint8Array => {
   ];
   return zip(
     {
-      "[Content_Types].xml": `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main"/><Override PartName="/xl/workbook.bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main"/><Override PartName="/xl/worksheets/sheet1.bin" ContentType="application/vnd.ms-excel.worksheet"/><Override PartName="/xl/worksheets/sheet2.bin" ContentType="application/vnd.ms-excel.worksheet"/></Types>`,
+      "[Content_Types].xml": `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main"/><Override PartName="/xl/workbook.bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main"/><Override PartName="/xl/worksheets/sheet1.bin" ContentType="application/vnd.ms-excel.worksheet"/>${single ? "" : '<Override PartName="/xl/worksheets/sheet2.bin" ContentType="application/vnd.ms-excel.worksheet"/>'}</Types>`,
       "_rels/.rels": rels([
         `<Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.bin"/>`,
       ]),
       "xl/_rels/workbook.bin.rels": rels([
-        `<Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.bin"/><Relationship Id="rId2" Type="${REL}/worksheet" Target="worksheets/sheet2.bin"/>`,
+        `<Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.bin"/>${single ? "" : `<Relationship Id="rId2" Type="${REL}/worksheet" Target="worksheets/sheet2.bin"/>`}`,
       ]),
       "xl/workbook.bin": new Uint8Array(workbook),
       "xl/worksheets/sheet1.bin": new Uint8Array(sheet),
-      "xl/worksheets/sheet2.bin": new Uint8Array(notes),
+      ...(single ? {} : { "xl/worksheets/sheet2.bin": new Uint8Array(notes) }),
     },
     "[Content_Types].xml",
   );
 };
 
 export const fixtures: Record<string, () => Uint8Array> = {
-  "budget.xlsb": buildXlsb,
+  "budget.xlsb": () => buildXlsb(),
+  "single.xlsb": () => buildXlsb(true),
   "report.docx": buildDocx,
   "report.docm": buildDocm,
   "update.pptx": buildPptx,
