@@ -43,6 +43,9 @@ const extensions: Record<string, string> = {
   vtt: "text/vtt",
   srt: "application/x-subrip",
   eml: "message/rfc822",
+  mdown: "text/markdown",
+  mkd: "text/markdown",
+  mkdn: "text/markdown",
 };
 
 function unsupported(mediaType: string): ConvertError {
@@ -158,6 +161,6 @@ function isZipMime(mime: string): boolean {
     mime === "application/zip" ||
     odf.has(mime) ||
     mime.startsWith("application/vnd.openxmlformats-officedocument.") ||
-    /^application\/vnd\.ms-(word|excel|powerpoint)\..*macroEnabled/.test(mime)
+    /^application\/vnd\.ms-(word|excel|powerpoint)\..*macroEnabled/i.test(mime)
   );
 }
