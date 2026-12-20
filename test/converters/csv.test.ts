@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { defaultLimits } from "../../src/limits.ts";
+import { toCanonical } from "../../src/serialize.ts";
+import { canonicalDocumentSchema } from "../../src/schema.ts";
+import { csvConverter } from "../../src/converters/csv.ts";
+import { validate } from "../support/json-schema.ts";
+
+const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "csv" };
+const fixture = (name: string) =>
+  new Uint8Array(readFileSync(new URL(`../fixtures/csv/${name}`, import.meta.url)));
+const input = (bytes: Uint8Array, mediaType: string, name?: string) => ({
+  bytes,
+  mediaType,
+  name,
+  hints: {},
+  limits: defaultLimits,
+  depth: 0,
+});
+
+test("csv fixture: markdown, anchors, segments, schema", async () => {
+  const mediaType = "text/csv";
+  const result = await csvConverter.convert(
+    input(fixture("regions.csv"), mediaType, "regions.csv"),
+  );
+  const doc = toCanonical(result, mediaType, producer);
+  assert.equal(
+    doc.markdown,
+    [
+      "| Region     | Revenue |",
+      "| ---------- | ------- |",
+      "| North      | 12      |",
+      "| South      | 9       |",
+      "| East, West | 7       |",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "regions", range: "A1:B4" }]);
+  assert.deepEqual(
+    doc.segments.map((s) => [doc.markdown.slice(s.start, s.end), s.anchors]),
+    [[doc.markdown.trimEnd(), ["a1"]]],
+  );
+  assert.deepEqual(doc.warnings, []);
+  assert.deepEqual(doc.metadata, { mediaType });
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});
+
+test("tsv fixture: markdown and anchor", async () => {
+  const mediaType = "text/tab-separated-values";
+  const result = await csvConverter.convert(
+    input(fixture("regions.tsv"), mediaType, "regions.tsv"),
+  );
+  const doc = toCanonical(result, mediaType, { ...producer });
+  assert.equal(
+    doc.markdown,
+    [
+      "| Region | Revenue |",
+      "| ------ | ------- |",
+      "| North  | 12      |",
+      "| South  | 9       |",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "regions", range: "A1:B3" }]);
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});
+
+test("ragged rows are padded, wide ranges use two-letter columns, BOM and missing name", async () => {
+  const wide = Array.from({ length: 27 }, (_, i) => `c${i}`).join(",");
+  const bytes = new TextEncoder().encode(`\uFEFFa\n${wide}\n`);
+  const result = await csvConverter.convert(input(bytes, "text/csv"));
+  assert.deepEqual(result.anchors, [{ id: "a1", sheet: "Sheet1", range: "A1:AA2" }]);
+  const doc = toCanonical(result, "text/csv", producer);
+  assert.ok(doc.markdown.startsWith("| a "));
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});
+
+test("parse errors are warnings", async () => {
+  const result = await csvConverter.convert(
+    input(new TextEncoder().encode('a,b\n"x,1\n'), "text/csv", "bad.csv"),
+  );
+  assert.ok(result.warnings.length > 0);
+  assert.ok(result.warnings.every((w) => w.code === "csv_parse_error"));
+});
+
+test("estimate counts rows", async () => {
+  assert.deepEqual(await csvConverter.estimate(input(fixture("regions.csv"), "text/csv")), {
+    mediaType: "text/csv",
+    bytes: fixture("regions.csv").byteLength,
+    pages: 1,
+    pagesExact: false,
+  });
+});
+
+test("text is decoded as decodeText does: the encoding hint, then UTF-8, then windows-1252", async () => {
+  const bytes = new TextEncoder().encode("name,city\nJos\u00e9,Z\u00fcrich\n");
+  const cp1252 = Uint8Array.from("name,city\nJos\u00e9,Z\u00fcrich\n", (c) => c.charCodeAt(0));
+  for (const [data, hints] of [
+    [bytes, {}],
+    [cp1252, {}],
+    [cp1252, { encoding: "windows-1252" }],
+  ] as const) {
+    const doc = toCanonical(
+      await csvConverter.convert({ ...input(data, "text/csv"), hints }),
+      "text/csv",
+      producer,
+    );
+    assert.match(doc.markdown, /\| Jos\u00e9 \| Z\u00fcrich \|/);
+  }
+  const latin2 = Uint8Array.from([0x61, 0x0a, 0xb1]);
+  const hinted = toCanonical(
+    await csvConverter.convert({ ...input(latin2, "text/csv"), hints: { encoding: "iso-8859-2" } }),
+    "text/csv",
+    producer,
+  );
+  assert.match(hinted.markdown, /\u0105/);
+});

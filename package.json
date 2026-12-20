@@ -1,7 +1,7 @@
 {
   "name": "@clockgrove/groveconvert",
   "version": "0.1.0",
-  "description": "The canonical document format for converted files: Markdown, metadata and source anchors, as TypeScript types and a JSON Schema.",
+  "description": "Convert files to canonical Markdown with metadata and source anchors, locally, in pure JavaScript and WebAssembly.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -39,9 +39,35 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@types/hast": "3.0.5",
+    "@types/mdast": "4.0.4",
     "@types/node": "24.19.5",
+    "@types/papaparse": "5.5.3",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@firecrawl/anydoc-wasm": "0.2.5",
+    "@firecrawl/pdf-inspector-wasm": "1.27.2",
+    "@kenjiuno/msgreader": "1.29.0",
+    "fflate": "0.8.4",
+    "file-type": "22.4.0",
+    "hast-util-from-html": "2.1.0",
+    "hast-util-to-mdast": "10.1.4",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-frontmatter": "2.0.1",
+    "mdast-util-gfm": "3.1.0",
+    "mdast-util-math": "3.0.0",
+    "mdast-util-to-markdown": "2.2.6",
+    "media-captions": "0.0.18",
+    "micromark-extension-frontmatter": "2.0.0",
+    "micromark-extension-gfm": "3.0.0",
+    "micromark-extension-math": "3.1.0",
+    "papaparse": "5.7.2",
+    "postal-mime": "4.2.1",
+    "read-excel-file": "9.3.29",
+    "rtf-stream-parser": "4.0.0",
+    "yaml": "2.9.1"
   }
 }

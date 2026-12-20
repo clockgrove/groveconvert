@@ -25,6 +25,7 @@ function sample(anchor: Anchor, full = false): CanonicalDocument {
           created: "2024-02-29T09:30:00Z",
           modified: "2024-03-01T10:15:30.250+01:00",
           pageCount: 12,
+          properties: { draft: true, version: 3, from: "ada@example.org", to: ["a", "b"] },
         }
       : { mediaType: "text/markdown" },
     anchors: [anchor],
@@ -42,6 +43,7 @@ function sample(anchor: Anchor, full = false): CanonicalDocument {
       { code: "ocr-skipped", message: "Image text was not extracted.", anchor: anchor.id },
     ],
     producer: { name: "converter", version: "1.2.3", converter: "local" },
+    ...(full ? { children: [sample(anchor)] } : {}),
   };
 }
 
@@ -112,6 +114,16 @@ const rejections: Array<[string, (doc: Record<string, unknown>) => unknown]> = [
     "an impossible created date",
     (d) => ({ ...d, metadata: { mediaType: "text/plain", created: "2023-02-29T00:00:00Z" } }),
   ],
+  [
+    "a property value that is an object",
+    (d) => ({ ...d, metadata: { mediaType: "text/plain", properties: { k: { a: 1 } } } }),
+  ],
+  [
+    "a property value that is an array of numbers",
+    (d) => ({ ...d, metadata: { mediaType: "text/plain", properties: { k: [1] } } }),
+  ],
+  ["children that is not an array", (d) => ({ ...d, children: {} })],
+  ["an invalid child document", (d) => ({ ...d, children: [{ markdown: "x" }] })],
 ];
 
 for (const [name, mutate] of rejections) {

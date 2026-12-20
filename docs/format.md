@@ -1,11 +1,72 @@
 # The canonical document format
 
-A canonical document is one JSON object. It carries a converted file's text as Markdown, the file's metadata, and the anchors that map ranges of the Markdown back to places in the source.
+A canonical document is one JSON object: a converted file's text as Markdown, the file's metadata, and the anchors that map ranges of the Markdown back to places in the source. `convert` returns one. Other tools can write one too, and anything that reads it can validate it.
 
-The format has two definitions in the package, and they agree:
+The package defines the format twice, and the two agree:
 
-- TypeScript types in `src/document.ts`, for code that builds or reads documents.
-- A JSON Schema (draft 2020-12) in `src/schema.ts`, exported as `canonicalDocumentSchema`, for run-time validation.
+- TypeScript types, for code that builds or reads documents.
+- A JSON Schema (draft 2020-12), exported as `canonicalDocumentSchema`, for run-time validation.
+
+## Example
+
+`convert` turns this `guide.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Field guide</title>
+  <meta name="author" content="Ada Lovelace">
+</head>
+<body>
+  <h1 id="owls">Owls</h1>
+  <p>Owls hunt at night.</p>
+  <h2 id="barn-owl">Barn owl</h2>
+  <p>The barn owl has a heart-shaped face.</p>
+  <script>track();</script>
+</body>
+</html>
+```
+
+into this document, saved as `guide.json`:
+
+```json
+{
+  "markdown": "# Owls\n\nOwls hunt at night.\n\n## Barn owl\n\nThe barn owl has a heart-shaped face.\n",
+  "metadata": {
+    "mediaType": "text/html",
+    "title": "Field guide",
+    "authors": ["Ada Lovelace"],
+    "language": "en"
+  },
+  "anchors": [
+    { "id": "a1", "section": "Owls" },
+    { "id": "a2", "section": "Owls > Barn owl" },
+    { "id": "a3", "fragment": "owls" },
+    { "id": "a4", "fragment": "barn-owl" }
+  ],
+  "segments": [
+    { "start": 0, "end": 6, "anchors": ["a1", "a3"] },
+    { "start": 8, "end": 27, "anchors": ["a1"] },
+    { "start": 29, "end": 40, "anchors": ["a2", "a4"] },
+    { "start": 42, "end": 79, "anchors": ["a2"] }
+  ],
+  "assets": [],
+  "warnings": [
+    { "code": "script_removed", "message": "Scripts, styles and embedded content were removed." }
+  ],
+  "producer": { "name": "@clockgrove/groveconvert", "version": "0.1.0", "converter": "html@1" }
+}
+```
+
+The segments slice to:
+
+| Segment    | `markdown.slice(start, end)`            | Source                                 |
+| ---------- | --------------------------------------- | -------------------------------------- |
+| `[0, 6)`   | `# Owls`                                | section `Owls`, `#owls`                |
+| `[8, 27)`  | `Owls hunt at night.`                   | section `Owls`                         |
+| `[29, 40)` | `## Barn owl`                           | section `Owls > Barn owl`, `#barn-owl` |
+| `[42, 79)` | `The barn owl has a heart-shaped face.` | section `Owls > Barn owl`              |
 
 ## Exports
 
@@ -30,33 +91,33 @@ The format has two definitions in the package, and they agree:
 
 ## Top level
 
-All seven fields are required. Arrays may be empty. No other key is allowed.
+| Field      | Required | Type                        | Rule                                                                                                       |
+| ---------- | -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `markdown` | yes      | string                      | CommonMark with GFM extensions. May be empty.                                                              |
+| `metadata` | yes      | object                      | See [metadata](#metadata).                                                                                 |
+| `anchors`  | yes      | array of anchor             | See [anchors](#anchors).                                                                                   |
+| `segments` | yes      | array of segment            | See [segments](#segments).                                                                                 |
+| `assets`   | yes      | array of asset              | See [assets](#assets).                                                                                     |
+| `warnings` | yes      | array of warning            | See [warnings](#warnings).                                                                                 |
+| `producer` | yes      | object                      | See [producer](#producer).                                                                                 |
+| `children` | no       | array of canonical document | Documents embedded in the source, such as email attachments. Each is a full document with its own anchors. |
 
-| Field      | Type             | Rule                                          |
-| ---------- | ---------------- | --------------------------------------------- |
-| `markdown` | string           | CommonMark with GFM extensions. May be empty. |
-| `metadata` | object           | See [metadata](#metadata).                    |
-| `anchors`  | array of anchor  | See [anchors](#anchors).                      |
-| `segments` | array of segment | See [segments](#segments).                    |
-| `assets`   | array of asset   | See [assets](#assets).                        |
-| `warnings` | array of warning | See [warnings](#warnings).                    |
-| `producer` | object           | See [producer](#producer).                    |
-
-Every object in the format is closed: a key not listed in this document fails validation.
+Arrays may be empty. Every object in the format is closed: a key not listed here fails validation, except inside `metadata.properties`.
 
 ## metadata
 
 Describes the source file.
 
-| Field       | Required | Type            | Rule                                                           |
-| ----------- | -------- | --------------- | -------------------------------------------------------------- |
-| `mediaType` | yes      | string          | Non-empty. The source's media type, such as `application/pdf`. |
-| `title`     | no       | string          |                                                                |
-| `authors`   | no       | array of string |                                                                |
-| `language`  | no       | string          | A BCP 47 tag, such as `en` or `en-GB`.                         |
-| `created`   | no       | string          | RFC 3339 date-time, such as `2026-10-01T09:30:00Z`.            |
-| `modified`  | no       | string          | RFC 3339 date-time.                                            |
-| `pageCount` | no       | integer         | At least 1.                                                    |
+| Field        | Required | Type            | Rule                                                                                                                          |
+| ------------ | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `mediaType`  | yes      | string          | Non-empty. The source's media type, such as `application/pdf`.                                                                |
+| `title`      | no       | string          |                                                                                                                               |
+| `authors`    | no       | array of string |                                                                                                                               |
+| `language`   | no       | string          | A BCP 47 tag, such as `en` or `en-GB`.                                                                                        |
+| `created`    | no       | string          | RFC 3339 date-time, such as `2026-10-01T09:30:00Z`.                                                                           |
+| `modified`   | no       | string          | RFC 3339 date-time.                                                                                                           |
+| `pageCount`  | no       | integer         | At least 1.                                                                                                                   |
+| `properties` | no       | object          | Source-specific keys, such as frontmatter keys or email headers. Each value is a string, number, boolean or array of strings. |
 
 ## anchors
 
@@ -64,25 +125,14 @@ An anchor names one place in the source. Segments and warnings point at anchors 
 
 Every anchor has `id`, a non-empty string, plus the keys of exactly one kind:
 
-| Kind     | Keys             | Rule                                                                         | Typical source      |
-| -------- | ---------------- | ---------------------------------------------------------------------------- | ------------------- |
-| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF, scanned image  |
-| section  | `section`        | Non-empty string naming the section.                                         | Word file, web page |
-| time     | `startS`, `endS` | Seconds, each at least 0.                                                    | Audio, video        |
-| sheet    | `sheet`, `range` | Non-empty strings. `range` is in A1 notation, such as `A1:C10`.              | Spreadsheet         |
-| slide    | `slide`          | Integer, at least 1.                                                         | Presentation        |
-| fragment | `fragment`       | Non-empty fragment identifier, such as `chapter-1`.                          | HTML, EPUB          |
-
-```json
-[
-  { "id": "a1", "page": 2, "bbox": [10, 20.5, 300, 400] },
-  { "id": "a2", "section": "Introduction" },
-  { "id": "a3", "startS": 0, "endS": 12.5 },
-  { "id": "a4", "sheet": "Budget", "range": "A1:C10" },
-  { "id": "a5", "slide": 3 },
-  { "id": "a6", "fragment": "chapter-1" }
-]
-```
+| Kind     | Keys             | Rule                                                                         | Built-in sources                       |
+| -------- | ---------------- | ---------------------------------------------------------------------------- | -------------------------------------- |
+| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF                                    |
+| section  | `section`        | Non-empty string naming the section.                                         | Word processing, HTML, Markdown, email |
+| time     | `startS`, `endS` | Seconds, each at least 0.                                                    | WebVTT, SRT                            |
+| sheet    | `sheet`, `range` | Non-empty strings. `range` is in A1 notation, such as `A1:C10`.              | Spreadsheets, CSV, TSV                 |
+| slide    | `slide`          | Integer, at least 1.                                                         | Presentations                          |
+| fragment | `fragment`       | Non-empty fragment identifier, such as `chapter-1`.                          | HTML                                   |
 
 An anchor that mixes two kinds, such as `{ "id": "a1", "page": 1, "slide": 2 }`, fails validation. The TypeScript types reject it at compile time too.
 
@@ -98,11 +148,11 @@ A segment ties a range of `markdown` to the anchors it came from.
 
 Offsets count UTF-16 code units, the unit of JavaScript's `String.length` and `String.slice`. So `markdown.slice(start, end)` returns the segment's text. In other languages, convert offsets before slicing: a character outside the Basic Multilingual Plane, such as most emoji, counts as two units.
 
-A segment may name several anchors, for example a paragraph that runs across a page break.
+A segment may name several anchors, as the headings in the example do. Text that no anchor covers, such as text before the first heading, is in no segment.
 
 ## assets
 
-Binary resources taken from the source, such as embedded images.
+Binary resources found in the source, such as embedded images or email attachments.
 
 | Field        | Required | Type    | Rule                                         |
 | ------------ | -------- | ------- | -------------------------------------------- |
@@ -118,29 +168,29 @@ The format lists assets. It does not carry their bytes.
 
 Non-fatal problems the converter met. A document with warnings is still a valid document.
 
-| Field     | Required | Type   | Rule                                                             |
-| --------- | -------- | ------ | ---------------------------------------------------------------- |
-| `code`    | yes      | string | Non-empty. A short machine-readable code, such as `ocr-skipped`. |
-| `message` | yes      | string | Text for a person.                                               |
-| `anchor`  | no       | string | Non-empty id of the anchor the problem concerns.                 |
+| Field     | Required | Type   | Rule                                                           |
+| --------- | -------- | ------ | -------------------------------------------------------------- |
+| `code`    | yes      | string | Non-empty. A short machine-readable code, such as `needs_ocr`. |
+| `message` | yes      | string | Text for a person.                                             |
+| `anchor`  | no       | string | Non-empty id of the anchor the problem concerns.               |
 
-The format fixes no list of codes. Each converter chooses its own.
+The format fixes no list of codes. [formats.md](formats.md) lists the codes the built-in converters write.
 
 ## producer
 
 The tool that made the document.
 
-| Field       | Required | Type   | Rule                                           |
-| ----------- | -------- | ------ | ---------------------------------------------- |
-| `name`      | yes      | string | Non-empty. The tool's name.                    |
-| `version`   | yes      | string | Non-empty. The tool's version.                 |
-| `converter` | yes      | string | Non-empty. Which of the tool's converters ran. |
+| Field       | Required | Type   | Rule                                                                              |
+| ----------- | -------- | ------ | --------------------------------------------------------------------------------- |
+| `name`      | yes      | string | Non-empty. `@clockgrove/groveconvert` for `convert` output.                       |
+| `version`   | yes      | string | Non-empty. The tool's version.                                                    |
+| `converter` | yes      | string | Non-empty. Which converter ran; `convert` writes `id@revision`, such as `html@1`. |
 
 ## What the schema does not check
 
 JSON Schema checks each value on its own. These rules span several values, so the schema cannot check them. Check them in code; [recipes.md](recipes.md#check-what-the-schema-cannot) has a function.
 
-- Every id in `segments[].anchors` and `warnings[].anchor` names an anchor in `anchors`.
+- Every id in `segments[].anchors` and `warnings[].anchor` names an anchor in the same document's `anchors`.
 - Every segment has `start <= end <= markdown.length`.
 - Every time anchor has `endS >= startS`.
 
@@ -152,57 +202,4 @@ The schema declares `"$schema": "https://json-schema.org/draft/2020-12/schema"`.
 
 `metadata.created` and `metadata.modified` use `"format": "date-time"`. Draft 2020-12 treats `format` as a note unless the validator asserts it. With Ajv, add `ajv-formats`. Without it, Ajv in strict mode refuses to compile the schema (`unknown format "date-time"`).
 
-The schema has no `$id`. Give it one if you register it with other schemas.
-
-## Full example
-
-A two-page PDF with a heading, a paragraph, a table and one chart image. It passes the schema and the cross-reference checks.
-
-```json
-{
-  "markdown": "# Quarterly report\n\nRevenue grew by **12%** in Q3.\n\n| Quarter | Revenue |\n| --- | --- |\n| Q2 | 1.0M |\n| Q3 | 1.12M |\n",
-  "metadata": {
-    "mediaType": "application/pdf",
-    "title": "Quarterly report",
-    "authors": ["Ada Lovelace"],
-    "language": "en",
-    "created": "2026-10-01T09:30:00Z",
-    "pageCount": 2
-  },
-  "anchors": [
-    { "id": "p1", "page": 1, "bbox": [72, 72, 540, 110] },
-    { "id": "p2", "page": 2, "bbox": [72, 90, 540, 120] },
-    { "id": "p2-table", "page": 2, "bbox": [72, 140, 540, 260] }
-  ],
-  "segments": [
-    { "start": 0, "end": 18, "anchors": ["p1"] },
-    { "start": 20, "end": 50, "anchors": ["p2"] },
-    { "start": 52, "end": 116, "anchors": ["p2-table"] }
-  ],
-  "assets": [
-    {
-      "id": "img1",
-      "name": "revenue-chart.png",
-      "mediaType": "image/png",
-      "byteLength": 18432,
-      "sha256": "4e3f0b491cce27fb8911f14acd49f917cb11c6a61e53707a7d8efcc0123ddfd2"
-    }
-  ],
-  "warnings": [
-    {
-      "code": "ocr-skipped",
-      "message": "Text inside the chart image was not extracted.",
-      "anchor": "p2"
-    }
-  ],
-  "producer": { "name": "my-converter", "version": "1.0.0", "converter": "pdf-text" }
-}
-```
-
-The three segments slice to:
-
-| Segment     | `markdown.slice(start, end)`     | Source        |
-| ----------- | -------------------------------- | ------------- |
-| `[0, 18)`   | `# Quarterly report`             | page 1        |
-| `[20, 50)`  | `Revenue grew by **12%** in Q3.` | page 2        |
-| `[52, 116)` | the four table lines             | page 2, table |
+`children` refers back to the root with `"$ref": "#"`. The schema has no `$id`. Give it one if you register it with other schemas.

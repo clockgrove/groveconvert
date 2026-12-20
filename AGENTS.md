@@ -1,6 +1,6 @@
 # GroveConvert
 
-Converts files to canonical markdown and metadata for search and agents. Published as `@clockgrove/groveconvert`. The package on main ships the canonical document format: TypeScript types (`src/document.ts`) and a JSON Schema (`src/schema.ts`). User docs: `README.md`, `docs/format.md`, `docs/recipes.md`.
+Converts files to canonical markdown and metadata for search and agents. Published as `@clockgrove/groveconvert`. Entry points: `convert` (`src/convert.ts`), the converters (`src/converters/`), the format's types (`src/document.ts`) and JSON Schema (`src/schema.ts`). User docs: `README.md`, `docs/api.md`, `docs/formats.md`, `docs/format.md`, `docs/recipes.md`.
 
 ## Commands
 
@@ -17,4 +17,4 @@ Converts files to canonical markdown and metadata for search and agents. Publish
 - A converter that sends content off the machine runs only when the caller names it, with its key from a named environment variable.
 - Input is untrusted: limits on bytes, pages and inflated size; no macros, scripts or external references; conversion runs with a timeout.
 - Every issue goes through `pendulum file-issue` with a native type and one priority label; every pull request closes one (`Fixes #N`).
-- Docs state what holds now. A change to the types or schema updates `docs/format.md` and the README example in the same pull request.
+- Docs state what holds now. A change to the API, a converter's output, the types or the schema updates the matching doc and its examples in the same pull request.

@@ -1,0 +1,120 @@
+import { frontmatter } from "micromark-extension-frontmatter";
+import { math } from "micromark-extension-math";
+import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { mathFromMarkdown } from "mdast-util-math";
+import { gfm } from "micromark-extension-gfm";
+import { parse } from "yaml";
+import { AnchorBook } from "../anchors.ts";
+import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
+import type { DocumentMetadata, Warning } from "../document.ts";
+import { ConvertError } from "../errors.ts";
+import { decodeText } from "../text.ts";
+import { anchorSections, plainText, toRfc3339 } from "./html.ts";
+
+const mediaType = "text/markdown";
+
+type Metadata = Omit<DocumentMetadata, "mediaType">;
+
+const strings = (value: unknown): string[] | undefined => {
+  const list = Array.isArray(value) ? value : [value];
+  const out = list.filter((v): v is string => typeof v === "string" && v.trim() !== "");
+  return out.length > 0 && out.length === list.length ? out.map((v) => v.trim()) : undefined;
+};
+
+const dateText = (value: unknown): string | undefined =>
+  value instanceof Date && !Number.isNaN(value.getTime())
+    ? value.toISOString().replace(".000Z", "Z")
+    : typeof value === "string"
+      ? toRfc3339(value)
+      : undefined;
+
+function readFrontmatter(source: string, warnings: Warning[]): Metadata {
+  const metadata: Metadata = {};
+  let data: unknown;
+  try {
+    data = parse(source, { maxAliasCount: 10, customTags: [], schema: "core" });
+  } catch {
+    warnings.push({ code: "frontmatter_invalid", message: "The frontmatter is not valid YAML." });
+    return metadata;
+  }
+  if (data === null || data === undefined) return metadata;
+  if (typeof data !== "object" || Array.isArray(data)) {
+    warnings.push({ code: "frontmatter_invalid", message: "The frontmatter is not a mapping." });
+    return metadata;
+  }
+  const properties: Record<string, string | number | boolean | string[]> = {};
+  for (const [key, value] of Object.entries(data)) {
+    const lower = key.toLowerCase();
+    if (lower === "title" && typeof value === "string" && value.trim()) {
+      metadata.title = value.trim();
+    } else if ((lower === "authors" || lower === "author") && strings(value)) {
+      metadata.authors = [...(metadata.authors ?? []), ...(strings(value) ?? [])];
+    } else if ((lower === "language" || lower === "lang") && typeof value === "string" && value) {
+      metadata.language = value;
+    } else if ((lower === "date" || lower === "created") && dateText(value)) {
+      metadata.created ??= dateText(value);
+    } else if (lower === "modified" && dateText(value)) {
+      metadata.modified = dateText(value);
+    } else if (["string", "number", "boolean"].includes(typeof value)) {
+      properties[key] = value as string | number | boolean;
+    } else if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
+      properties[key] = value as string[];
+    } else if (value instanceof Date) {
+      properties[key] = dateText(value) ?? value.toISOString();
+    } else {
+      warnings.push({
+        code: "frontmatter_value_dropped",
+        message: `The frontmatter key "${key}" has a value that cannot be kept.`,
+      });
+    }
+  }
+  if (Object.keys(properties).length > 0) metadata.properties = properties;
+  return metadata;
+}
+
+export const markdownConverter: Converter = {
+  id: "markdown",
+  revision: "1",
+  accepts: [mediaType],
+  leavesMachine: false,
+  paid: false,
+  deterministic: true,
+  async available() {
+    return true;
+  },
+  async estimate(input: ConverterInput): Promise<Estimate> {
+    const bytes = input.bytes.byteLength;
+    return { mediaType, bytes, pages: Math.max(1, Math.ceil(bytes / 3000)), pagesExact: false };
+  },
+  async convert(input: ConverterInput): Promise<ConverterResult> {
+    try {
+      const text = decodeText(input.bytes, input.hints.encoding);
+      const tree = fromMarkdown(text, {
+        extensions: [gfm(), math(), frontmatter(["yaml"])],
+        mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown(), frontmatterFromMarkdown(["yaml"])],
+      });
+      const warnings: Warning[] = [];
+      let metadata: Metadata = {};
+      const yamlNode = tree.children.find((c) => c.type === "yaml");
+      if (yamlNode) metadata = readFrontmatter(yamlNode.value, warnings);
+      tree.children = tree.children.filter((c) => c.type !== "yaml");
+      if (!metadata.title) {
+        const h1 = tree.children.find((c) => c.type === "heading" && c.depth === 1);
+        const title = h1 ? plainText(h1).replace(/\s+/g, " ").trim() : "";
+        if (title) metadata.title = title;
+      }
+      const book = new AnchorBook();
+      anchorSections(tree, book);
+      return { tree, metadata, anchors: book.list(), warnings, assets: [] };
+    } catch (cause) {
+      throw new ConvertError(
+        "convert_failed",
+        "The markdown could not be converted.",
+        { converter: "markdown" },
+        { cause },
+      );
+    }
+  },
+};

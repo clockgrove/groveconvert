@@ -1,0 +1,305 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { anydocConverter } from "../../src/converters/anydoc.ts";
+import type { CanonicalDocument } from "../../src/document.ts";
+import { ConvertError } from "../../src/errors.ts";
+import { defaultLimits } from "../../src/limits.ts";
+import { canonicalDocumentSchema } from "../../src/schema.ts";
+import { toCanonical } from "../../src/serialize.ts";
+import { validate } from "../support/json-schema.ts";
+
+const types = {
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  docm: "application/vnd.ms-word.document.macroEnabled.12",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  pptm: "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+  odt: "application/vnd.oasis.opendocument.text",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  xlsb: "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+  odp: "application/vnd.oasis.opendocument.presentation",
+  epub: "application/epub+zip",
+  rtf: "application/rtf",
+};
+
+const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "anydoc" };
+
+const bytesOf = (file: string) =>
+  new Uint8Array(readFileSync(new URL(`../fixtures/office/${file}`, import.meta.url)));
+
+async function run(
+  file: string,
+  mediaType: string,
+  limits = defaultLimits,
+): Promise<CanonicalDocument> {
+  const result = await anydocConverter.convert({
+    bytes: bytesOf(file),
+    mediaType,
+    hints: {},
+    limits,
+    depth: 0,
+  });
+  const doc = toCanonical(result, mediaType, producer);
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+  return doc;
+}
+
+/** Each segment's markdown text with the anchors it maps to. */
+const slices = (doc: CanonicalDocument) =>
+  doc.segments.map((s) => ({
+    text: doc.markdown.slice(s.start, s.end),
+    anchors: s.anchors.map((id) => {
+      const { id: _, ...rest } = doc.anchors.find(
+        (a) => a.id === id,
+      ) as (typeof doc.anchors)[number];
+      return rest;
+    }),
+  }));
+
+const docxMarkdown = `# Quarterly report
+
+## Results
+
+Revenue grew, see [the summary](https://example.com/summary).
+
+- North
+- South
+
+| Region | Revenue |
+| ------ | ------- |
+| North  | 12      |
+| South  | 9       |
+`;
+
+const people = {
+  authors: ["Ada Lovelace"],
+  created: "2024-03-01T10:00:00Z",
+  modified: "2024-03-02T11:30:00Z",
+  language: "en-GB",
+};
+
+test("accepts the office, ODF, RTF and EPUB types", () => {
+  assert.equal(anydocConverter.id, "anydoc");
+  assert.deepEqual([...anydocConverter.accepts].sort(), Object.values(types).sort());
+});
+
+test("the wasm loads", async () => {
+  assert.equal(await anydocConverter.available(), true);
+});
+
+for (const [file, mediaType, macros] of [
+  ["report.docx", types.docx, false],
+  ["report.docm", types.docm, true],
+] as const) {
+  test(`${file}: markdown, metadata, section anchors, warnings`, async () => {
+    const doc = await run(file, mediaType);
+    assert.equal(doc.markdown, docxMarkdown);
+    assert.deepEqual(doc.metadata, {
+      mediaType,
+      title: "Quarterly report",
+      pageCount: 2,
+      ...people,
+    });
+    assert.deepEqual(doc.anchors, [
+      { id: "a1", section: "Quarterly report" },
+      { id: "a2", section: "Quarterly report > Results" },
+    ]);
+    assert.deepEqual(slices(doc), [
+      { text: "# Quarterly report", anchors: [{ section: "Quarterly report" }] },
+      {
+        text: docxMarkdown.slice(docxMarkdown.indexOf("## Results"), -1),
+        anchors: [{ section: "Quarterly report > Results" }],
+      },
+    ]);
+    const codes = doc.warnings.map((w) => w.code);
+    assert.deepEqual(
+      codes,
+      macros ? ["macros_ignored", "external_reference_ignored"] : ["external_reference_ignored"],
+    );
+    assert.deepEqual(doc.assets, []);
+  });
+}
+
+for (const [file, mediaType] of [
+  ["update.pptx", types.pptx],
+  ["update.pptm", types.pptm],
+  ["update.odp", types.odp],
+] as const) {
+  test(`${file}: every block anchored by its slide, including the untitled one`, async () => {
+    const doc = await run(file, mediaType);
+    assert.equal(
+      doc.markdown,
+      "## Welcome\n\nOpening remarks\n\nUntitled slide body text\n\n## Wrap up\n\nThank you\n",
+    );
+    assert.deepEqual(doc.anchors, [
+      { id: "a1", slide: 1 },
+      { id: "a2", slide: 2 },
+      { id: "a3", slide: 3 },
+    ]);
+    assert.deepEqual(slices(doc), [
+      { text: "## Welcome\n\nOpening remarks", anchors: [{ slide: 1 }] },
+      { text: "Untitled slide body text", anchors: [{ slide: 2 }] },
+      { text: "## Wrap up\n\nThank you", anchors: [{ slide: 3 }] },
+    ]);
+    assert.deepEqual(doc.metadata, {
+      mediaType,
+      title: "Team update",
+      pageCount: 3,
+      ...people,
+    });
+    const macro = file.endsWith("pptm");
+    assert.deepEqual(
+      doc.warnings.map((w) => w.code),
+      macro ? ["macros_ignored"] : [],
+    );
+  });
+}
+
+test("report.odt: sections from the heading path", async () => {
+  const doc = await run("notes.odt", types.odt);
+  assert.equal(
+    doc.markdown,
+    "# Field notes\n\nSoil samples were taken, see [the log](https://example.com/notes).\n\n## Sites\n\n- Ridge\n- Valley\n",
+  );
+  assert.deepEqual(doc.metadata, {
+    mediaType: types.odt,
+    title: "Field notes",
+    pageCount: 4,
+    ...people,
+  });
+  assert.deepEqual(slices(doc), [
+    {
+      text: "# Field notes\n\nSoil samples were taken, see [the log](https://example.com/notes).",
+      anchors: [{ section: "Field notes" }],
+    },
+    { text: "## Sites\n\n- Ridge\n- Valley", anchors: [{ section: "Field notes > Sites" }] },
+  ]);
+  assert.deepEqual(doc.warnings, []);
+});
+
+test("sales.ods: tables anchored by sheet and range", async () => {
+  const doc = await run("sales.ods", types.ods);
+  assert.equal(
+    doc.markdown,
+    "## Sales\n\n| Region | Revenue |\n| ------ | ------- |\n| North  | 12      |\n\n## Costs\n\n| Item | Cost |\n| ---- | ---- |\n| Rent | 5    |\n",
+  );
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", sheet: "Sales", range: "A1:B2" },
+    { id: "a2", sheet: "Costs", range: "A1:B2" },
+  ]);
+  assert.deepEqual(
+    slices(doc).map((s) => s.anchors),
+    [[{ sheet: "Sales", range: "A1:B2" }], [{ sheet: "Costs", range: "A1:B2" }]],
+  );
+  assert.deepEqual(doc.metadata, { mediaType: types.ods, title: "Sales book", ...people });
+});
+
+test("budget.xlsb: tables anchored by sheet and range", async () => {
+  const doc = await run("budget.xlsb", types.xlsb);
+  assert.equal(
+    doc.markdown,
+    "## Budget\n\n| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n\n## Notes\n\n| Topic  | Owner |\n| ------ | ----- |\n| Review | Ada   |\n",
+  );
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", sheet: "Budget", range: "A1:B3" },
+    { id: "a2", sheet: "Notes", range: "A1:B2" },
+  ]);
+  assert.deepEqual(
+    slices(doc).map((s) => s.anchors),
+    [[{ sheet: "Budget", range: "A1:B3" }], [{ sheet: "Notes", range: "A1:B2" }]],
+  );
+  assert.deepEqual(doc.metadata, { mediaType: types.xlsb });
+});
+
+test("single.xlsb: a lone sheet still anchors by its name", async () => {
+  const doc = await run("single.xlsb", types.xlsb);
+  assert.equal(
+    doc.markdown,
+    "| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n",
+  );
+  assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "Budget", range: "A1:B3" }]);
+  assert.deepEqual(
+    slices(doc).map((s) => s.anchors),
+    [[{ sheet: "Budget", range: "A1:B3" }]],
+  );
+});
+
+test("book.epub: chapters are sections, metadata from the package file", async () => {
+  const doc = await run("book.epub", types.epub);
+  assert.equal(
+    doc.markdown,
+    "# A short book\n\n# Chapter one\n\nIt began quietly.\n\n# Chapter two\n\nIt ended loudly.\n",
+  );
+  assert.deepEqual(doc.metadata, {
+    mediaType: types.epub,
+    title: "A short book",
+    authors: ["Ada Lovelace"],
+    language: "en",
+    created: "2024-03-01T00:00:00Z",
+    modified: "2024-03-02T11:30:00Z",
+  });
+  assert.deepEqual(
+    slices(doc).map((s) => [s.text, s.anchors]),
+    [
+      ["# A short book", [{ section: "A short book" }]],
+      ["# Chapter one\n\nIt began quietly.", [{ section: "Chapter one" }]],
+      ["# Chapter two\n\nIt ended loudly.", [{ section: "Chapter two" }]],
+    ],
+  );
+});
+
+test("plain.rtf: text without headings has no anchors", async () => {
+  const doc = await run("plain.rtf", types.rtf);
+  assert.equal(doc.markdown, "First paragraph of plain text.\n\nSecond paragraph.\n");
+  assert.deepEqual(doc.anchors, []);
+  assert.deepEqual(doc.segments, []);
+  assert.deepEqual(doc.metadata, { mediaType: types.rtf });
+});
+
+test("estimate counts the format's own pages when it has them", async () => {
+  const est = (file: string, mediaType: string) =>
+    anydocConverter.estimate({
+      bytes: bytesOf(file),
+      mediaType,
+      hints: {},
+      limits: defaultLimits,
+      depth: 0,
+    });
+  assert.deepEqual(await est("report.docx", types.docx), {
+    mediaType: types.docx,
+    bytes: bytesOf("report.docx").byteLength,
+    pages: 2,
+    pagesExact: true,
+  });
+  assert.equal((await est("update.pptx", types.pptx)).pages, 3);
+  assert.equal((await est("notes.odt", types.odt)).pages, 4);
+  assert.deepEqual(await est("plain.rtf", types.rtf), {
+    mediaType: types.rtf,
+    bytes: bytesOf("plain.rtf").byteLength,
+    pages: 1,
+    pagesExact: false,
+  });
+});
+
+test("an inflated size over the limit is refused", async () => {
+  await assert.rejects(
+    run("report.docx", types.docx, { ...defaultLimits, maxInflatedBytes: 100 }),
+    (e) =>
+      e instanceof ConvertError &&
+      e.code === "input_refused" &&
+      e.details.limit === "maxInflatedBytes",
+  );
+});
+
+test("bytes that are not the declared format fail as convert_failed", async () => {
+  await assert.rejects(
+    anydocConverter.convert({
+      bytes: new TextEncoder().encode("not a document"),
+      mediaType: types.rtf,
+      hints: {},
+      limits: defaultLimits,
+      depth: 0,
+    }),
+    (e) => e instanceof ConvertError && e.code === "convert_failed",
+  );
+});

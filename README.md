@@ -4,27 +4,13 @@
 [![CI](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-GroveConvert defines the canonical document: one JSON shape for a converted file. It holds the file's text as Markdown, its metadata, and anchors that tie each range of that Markdown back to a page, section, time range, cell range or slide in the source.
+GroveConvert turns a file into one JSON document: its text as Markdown, its metadata, and anchors that tie each range of that Markdown to a page, section, time range, cell range, slide or HTML fragment in the source. Search indexes, retrieval pipelines and agent tools read that one shape for every format, and can cite the exact place behind a hit.
 
-It is for two kinds of code:
+- **Local.** Every built-in converter runs in this process, in pure JavaScript and WebAssembly. Nothing goes over the network.
+- **Bounded.** Each conversion runs in a worker thread with limits on bytes, pages, inflated size, memory and time.
+- **Checkable.** The output has TypeScript types and a JSON Schema.
 
-- **Converters** that turn PDFs, Office files, web pages, audio transcripts and other sources into Markdown. They get one output contract, with TypeScript types.
-- **Consumers** such as search indexes, retrieval pipelines and agent tools. They get one input contract they can validate, and a way to cite the exact page or timestamp behind a hit.
-
-```ts
-import { type CanonicalDocument, canonicalDocumentSchema } from "@clockgrove/groveconvert";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
-
-const ajv = new Ajv2020();
-addFormats.default(ajv); // the schema uses the date-time format
-const validate = ajv.compile<CanonicalDocument>(canonicalDocumentSchema);
-
-const doc: unknown = JSON.parse(json);
-if (validate(doc)) console.log(doc.segments); // doc is a CanonicalDocument here
-```
-
-**Status:** version 0.1.0, pre-1.0. The format may change in any 0.x release. This release ships the format: TypeScript types and a JSON Schema. It has no conversion functions.
+**Status:** 0.x, pre-1.0. The API and format may change in any 0.x release.
 
 ## Install
 
@@ -34,115 +20,101 @@ Requires Node 24 or later. The package is ESM.
 npm install @clockgrove/groveconvert
 ```
 
-The package has no runtime dependencies. To validate documents at run time, add a JSON Schema validator that supports draft 2020-12 and the `date-time` format. The examples use Ajv:
-
-```sh
-npm install ajv ajv-formats
-```
+Pure JavaScript and WebAssembly: no native code and no install scripts. The default install is about 30.2 MB in 131 packages. A test measures this from the packed tarball.
 
 ## Quick start
 
-Save a converted document as `report.json`. This one is a two-page PDF:
+Save this as `notes.md`:
 
-```json
-{
-  "markdown": "# Quarterly report\n\nRevenue grew by **12%** in Q3.\n\n| Quarter | Revenue |\n| --- | --- |\n| Q2 | 1.0M |\n| Q3 | 1.12M |\n",
-  "metadata": {
-    "mediaType": "application/pdf",
-    "title": "Quarterly report",
-    "authors": ["Ada Lovelace"],
-    "language": "en",
-    "created": "2026-10-01T09:30:00Z",
-    "pageCount": 2
-  },
-  "anchors": [
-    { "id": "p1", "page": 1, "bbox": [72, 72, 540, 110] },
-    { "id": "p2", "page": 2, "bbox": [72, 90, 540, 120] },
-    { "id": "p2-table", "page": 2, "bbox": [72, 140, 540, 260] }
-  ],
-  "segments": [
-    { "start": 0, "end": 18, "anchors": ["p1"] },
-    { "start": 20, "end": 50, "anchors": ["p2"] },
-    { "start": 52, "end": 116, "anchors": ["p2-table"] }
-  ],
-  "assets": [
-    {
-      "id": "img1",
-      "name": "revenue-chart.png",
-      "mediaType": "image/png",
-      "byteLength": 18432,
-      "sha256": "4e3f0b491cce27fb8911f14acd49f917cb11c6a61e53707a7d8efcc0123ddfd2"
-    }
-  ],
-  "warnings": [
-    {
-      "code": "ocr-skipped",
-      "message": "Text inside the chart image was not extracted.",
-      "anchor": "p2"
-    }
-  ],
-  "producer": { "name": "my-converter", "version": "1.0.0", "converter": "pdf-text" }
-}
+```markdown
+---
+
+title: Release notes
+author: Ada Lovelace
+---
+
+# Install
+
+Run `npm install`.
+
+# Usage
+
+Call `convert()` on the file's bytes.
 ```
 
-Save this as `validate.mjs`:
+Save this as `convert.mjs`:
 
 ```js
-import { readFileSync } from "node:fs";
-import { canonicalDocumentSchema } from "@clockgrove/groveconvert";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
+import { readFile } from "node:fs/promises";
+import { convert } from "@clockgrove/groveconvert";
 
-const ajv = new Ajv2020({ strict: true, allErrors: true });
-addFormats(ajv);
-const validate = ajv.compile(canonicalDocumentSchema);
+const name = process.argv[2];
+const doc = await convert(await readFile(name), { name });
 
-const doc = JSON.parse(readFileSync(process.argv[2], "utf8"));
-if (validate(doc)) {
-  console.log("valid");
-} else {
-  for (const e of validate.errors) console.log(`${e.instancePath || "/"} ${e.message}`);
-  process.exitCode = 1;
+console.log(doc.metadata);
+const byId = new Map(doc.anchors.map((a) => [a.id, a]));
+for (const s of doc.segments) {
+  const where = s.anchors.map((id) => byId.get(id));
+  console.log(where, JSON.stringify(doc.markdown.slice(s.start, s.end)));
 }
 ```
 
 Run it:
 
 ```console
-$ node validate.mjs report.json
-valid
+$ node convert.mjs notes.md
+{
+  mediaType: 'text/markdown',
+  title: 'Release notes',
+  authors: [ 'Ada Lovelace' ]
+}
+[ { id: 'a1', section: 'Install' } ] "# Install\n\nRun `npm install`."
+[ { id: 'a2', section: 'Usage' } ] "# Usage\n\nCall `convert()` on the file's bytes."
 ```
 
-Remove `producer` and set `metadata.created` to `"yesterday"`, and the same command reports both problems and exits 1:
+The frontmatter became metadata. Each segment is a range of the Markdown with the anchors it came from. Point the same script at a PDF and the anchors are pages; at a spreadsheet, sheets and cell ranges.
 
-```console
-$ node validate.mjs bad.json
-/ must have required property 'producer'
-/metadata/created must match format "date-time"
-```
+## Formats
 
-## The format in one table
+The type comes from the file's bytes. The file name only tells text formats apart.
 
-| Field      | Holds                                                                                                          |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| `markdown` | The document's text as CommonMark with GFM extensions.                                                         |
-| `metadata` | `mediaType` (required), plus optional `title`, `authors`, `language`, `created`, `modified`, `pageCount`.      |
-| `anchors`  | Locations in the source. Each has an `id` and exactly one kind: page, section, time, sheet, slide or fragment. |
-| `segments` | Ranges of `markdown` (`start`, `end` in UTF-16 code units, end exclusive), each tied to anchor ids.            |
-| `assets`   | Binary resources taken from the source, such as images: `id`, `name`, `mediaType`, optional size and SHA-256.  |
-| `warnings` | Non-fatal problems: `code`, `message`, optional anchor id.                                                     |
-| `producer` | The tool that made the document: `name`, `version`, `converter`.                                               |
+| Format                     | Anchors                                      |
+| -------------------------- | -------------------------------------------- |
+| PDF                        | `{ page }`                                   |
+| DOCX, DOCM, ODT, RTF, EPUB | `{ section }`                                |
+| PPTX, PPTM, ODP            | `{ slide }`                                  |
+| XLSX, XLSM, XLSB, ODS      | `{ sheet, range }`                           |
+| CSV, TSV                   | `{ sheet, range }`                           |
+| HTML                       | `{ section }`, `{ fragment }`                |
+| Markdown                   | `{ section }`                                |
+| EML, MSG                   | `{ section }`; attachments become `children` |
+| WebVTT, SRT                | `{ startS, endS }`                           |
 
-All seven fields are required; the arrays may be empty. No object accepts keys beyond the ones listed. The full rules, with every constraint, are in [docs/format.md](docs/format.md).
+Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other type fail with `unsupported_media`. [docs/formats.md](docs/formats.md) lists each format's metadata and warnings.
 
-In the example, the hit `12%` sits at offset 38. Segment `[20, 50)` covers it and names anchor `p2`, so a search result can cite page 2 and draw its box.
+## Errors
+
+`convert` and `estimate` throw `ConvertError`, with a `code` and a `details` object:
+
+| Code                | When                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| `unsupported_media` | No converter handles the detected type                                             |
+| `input_refused`     | The input is encrypted, unsafe, or passes a limit; `details.limit` names the limit |
+| `convert_failed`    | The parser failed on malformed input                                               |
+| `converter_missing` | The converter named in `converter` is not registered or does not accept the type   |
+| `unavailable`       | The converter cannot run here                                                      |
+| `hosted_not_named`  | Only a converter that leaves the machine handles the type, and you did not name it |
+
+A sheet, slide or attachment that fails does not fail the call. It becomes an entry in `warnings`.
 
 ## Docs
 
-| Doc                                | Read it to                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| [docs/format.md](docs/format.md)   | Look up every field, anchor kind and constraint, and what the schema does not check.                    |
-| [docs/recipes.md](docs/recipes.md) | Validate documents, check cross-references, cite a hit, write a converter, export the schema as a file. |
+| Doc                                | Read it to                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [docs/api.md](docs/api.md)         | Look up `convert`, `estimate`, every option and limit with its default, errors and the worker. |
+| [docs/formats.md](docs/formats.md) | See how each format is detected, and the anchors, metadata and warnings it produces.           |
+| [docs/format.md](docs/format.md)   | Look up every field of the canonical document and what its JSON Schema checks.                 |
+| [docs/recipes.md](docs/recipes.md) | Handle errors, convert streams, validate output, cite a hit, add your own converter.           |
 
 ## License
 
