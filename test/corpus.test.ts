@@ -86,6 +86,20 @@ test("validateManifest accepts optional fields and the error expectation", () =>
   );
 });
 
+test("validateManifest checks expectWithPeer as a converting expectation", () => {
+  const unavailable = { converts: false, error: "unavailable" };
+  const converts = { converts: true, text: false, phrases: [], anchors: ["page"] };
+  assert.deepEqual(problems({ expect: unavailable, expectWithPeer: converts }), []);
+  assert.match(
+    problems({ expect: unavailable, expectWithPeer: unavailable }).join("\n"),
+    /expectWithPeer\.converts must be true/,
+  );
+  assert.match(
+    problems({ expectWithPeer: { ...converts, anchors: ["nope"] } }).join("\n"),
+    /expectWithPeer\.anchors must be an array/,
+  );
+});
+
 test("validateManifest rejects duplicate ids", () => {
   assert.match(validateManifest({ files: [entry(), entry()] }).join("\n"), /duplicate id/);
 });
@@ -132,6 +146,21 @@ function check(document: unknown, expect: Record<string, unknown> = {}): string 
 
 test("checkOutcome passes a document that meets the expectation", () => {
   assert.deepEqual(checkOutcome(subject({ pages: 2 }), converted(doc()), 1000), []);
+});
+
+test("checkOutcome holds an entry with expectWithPeer to the outcome for the peers present", () => {
+  const image = entry({
+    expect: { converts: false, error: "unavailable" },
+    expectWithPeer: { converts: true, text: false, phrases: [], anchors: ["page"] },
+  }) as unknown as ManifestEntry;
+  const refused = failed(new ConvertError("unavailable", "no LiteParse peer"));
+  const document = converted(doc({ markdown: "", segments: [] }));
+  assert.deepEqual(checkOutcome(image, refused, 1000, false), []);
+  assert.deepEqual(checkOutcome(image, refused, 1000), []);
+  assert.match(checkOutcome(image, document, 1000, false).join("\n"), /expected unavailable/);
+  assert.deepEqual(checkOutcome(image, document, 1000, true), []);
+  assert.match(checkOutcome(image, refused, 1000, true).join("\n"), /failed with unavailable/);
+  assert.deepEqual(checkOutcome(subject(), converted(doc()), 1000, true), []);
 });
 
 test("checkOutcome reports content misses", () => {
