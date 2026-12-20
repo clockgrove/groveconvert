@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import type { ConverterInput } from "../../src/converter.ts";
+import { csvConverter } from "../../src/converters/csv.ts";
+import { emailConverter } from "../../src/converters/email.ts";
+import type { CanonicalDocument } from "../../src/document.ts";
+import { ConvertError } from "../../src/errors.ts";
+import { defaultLimits } from "../../src/limits.ts";
+import { canonicalDocumentSchema } from "../../src/schema.ts";
+import { toCanonical } from "../../src/serialize.ts";
+import { validate } from "../support/json-schema.ts";
+
+const EML = "message/rfc822";
+const MSG = "application/vnd.ms-outlook";
+const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "email" };
+const fixture = (name: string) =>
+  new Uint8Array(readFileSync(new URL(`../fixtures/email/${name}`, import.meta.url)));
+
+/** A stand-in for the pipeline: csv and email only, one level deeper per call. */
+function input(bytes: Uint8Array, mediaType: string, depth = 0, limits = defaultLimits) {
+  const base: ConverterInput = { bytes, mediaType, hints: {}, limits, depth };
+  base.convertChild = async (child) => {
+    const name = child.name ?? "";
+    if (name.endsWith(".csv")) {
+      const csv: ConverterInput = { ...base, bytes: child.bytes, mediaType: "text/csv", name };
+      delete csv.convertChild;
+      return toCanonical(await csvConverter.convert(csv), "text/csv", {
+        ...producer,
+        converter: "csv",
+      });
+    }
+    if (name.endsWith(".eml")) {
+      const sub = input(child.bytes, EML, depth + 1, limits);
+      return toCanonical(await emailConverter.convert(sub), EML, producer);
+    }
+    throw new ConvertError("unsupported_media", `No converter for ${name}.`);
+  };
+  return base;
+}
+
+const slices = (doc: CanonicalDocument) =>
+  doc.segments.map((s) => [doc.markdown.slice(s.start, s.end), s.anchors]);
+
+function allDocs(doc: CanonicalDocument): CanonicalDocument[] {
+  return [doc, ...(doc.children ?? []).flatMap(allDocs)];
+}
+
+test("note.eml: markdown, metadata, anchors, assets and children", async () => {
+  const result = await emailConverter.convert(input(fixture("note.eml"), EML));
+  const doc = toCanonical(result, EML, producer);
+  assert.equal(
+    doc.markdown,
+    [
+      "# Quarterly note",
+      "",
+      "Totals are **up**.",
+      "",
+      "## Attachments",
+      "",
+      "- regions.csv",
+      "- forward.eml",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(doc.metadata, {
+    mediaType: EML,
+    title: "Quarterly note",
+    authors: ["Ada Lovelace <ada@example.com>"],
+    created: "2024-03-05T09:30:00.000Z",
+    properties: {
+      from: "Ada Lovelace <ada@example.com>",
+      to: ["Grace Hopper <grace@example.com>", "bob@example.com"],
+      cc: ["Alan Turing <alan@example.com>"],
+      subject: "Quarterly note",
+      messageId: "<note-1@example.com>",
+      inReplyTo: "<thread-0@example.com>",
+    },
+  });
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", section: "Quarterly note" },
+    { id: "a2", section: "attachments" },
+  ]);
+  assert.deepEqual(slices(doc), [
+    ["# Quarterly note\n\nTotals are **up**.", ["a1"]],
+    ["## Attachments\n\n- regions.csv\n- forward.eml", ["a2"]],
+  ]);
+  assert.deepEqual(doc.assets, [
+    {
+      id: "att1",
+      name: "regions.csv",
+      mediaType: "text/csv",
+      byteLength: 31,
+      sha256: "01dde74c492a4158818b7ff8e79713e2a91790a086cfd1a09fae1ee6ddb24b22",
+    },
+    {
+      id: "att2",
+      name: "forward.eml",
+      mediaType: "message/rfc822",
+      byteLength: 336,
+      sha256: "552debe2933a3756b22740e9518bf792ebe7589518dbe8b8a21a057e9eebdd3d",
+    },
+  ]);
+  assert.deepEqual(doc.warnings, []);
+  assert.equal(doc.children?.length, 2);
+  assert.equal(
+    doc.children?.[0]?.markdown,
+    [
+      "| Region | Revenue |",
+      "| ------ | ------- |",
+      "| North  | 12      |",
+      "| South  | 9       |",
+      "",
+    ].join("\n"),
+  );
+  const forwarded = doc.children?.[1];
+  assert.equal(forwarded?.metadata.title, "Forwarded");
+  assert.equal(forwarded?.markdown, "See the memo.\n\n## Attachments\n\n- memo.txt\n");
+  assert.deepEqual(forwarded?.anchors, [
+    { id: "a1", section: "body" },
+    { id: "a2", section: "attachments" },
+  ]);
+  assert.deepEqual(forwarded?.warnings, [
+    {
+      code: "attachment_not_converted",
+      message: 'Attachment "memo.txt" was not converted (unsupported_media).',
+    },
+  ]);
+  assert.equal(forwarded?.assets[0]?.name, "memo.txt");
+  for (const d of allDocs(doc)) assert.deepEqual(validate(canonicalDocumentSchema, d), []);
+});
+
+test("nested.eml stops at the attachment depth limit", async () => {
+  const limits = { ...defaultLimits, maxAttachmentDepth: 3 };
+  const result = await emailConverter.convert(input(fixture("nested.eml"), EML, 0, limits));
+  const doc = toCanonical(result, EML, producer);
+  const chain = allDocs(doc);
+  assert.deepEqual(
+    chain.map((d) => d.metadata.title),
+    ["Level 1", "Level 2", "Level 3", "Level 4"],
+  );
+  const last = chain[3];
+  assert.equal(last?.children, undefined);
+  assert.deepEqual(
+    last?.assets.map((a) => a.name),
+    ["level5.eml"],
+  );
+  assert.deepEqual(
+    last?.warnings.map((w) => w.code),
+    ["max_attachment_depth"],
+  );
+  assert.match(last?.warnings[0]?.message ?? "", /limit is 3/);
+  for (const d of chain) assert.deepEqual(validate(canonicalDocumentSchema, d), []);
+});
+
+test("without convertChild attachments stay assets", async () => {
+  const base = input(fixture("note.eml"), EML);
+  delete base.convertChild;
+  const result = await emailConverter.convert(base);
+  assert.equal(result.assets.length, 2);
+  assert.equal(result.children, undefined);
+  assert.deepEqual(result.warnings, []);
+});
+
+test("note.msg: markdown, metadata, anchors", async () => {
+  const result = await emailConverter.convert(input(fixture("note.msg"), MSG));
+  const doc = toCanonical(result, MSG, { ...producer });
+  assert.equal(doc.markdown, "# Quarterly note\n\nTotals are **up**.\n\n- North\n- South\n");
+  assert.deepEqual(doc.metadata, {
+    mediaType: MSG,
+    title: "Quarterly note",
+    authors: ["Ada Lovelace <ada@example.com>"],
+    created: "2024-03-05T09:30:00.000Z",
+    properties: { from: "Ada Lovelace <ada@example.com>", subject: "Quarterly note" },
+  });
+  assert.deepEqual(doc.anchors, [{ id: "a1", section: "Quarterly note" }]);
+  assert.deepEqual(slices(doc), [
+    ["# Quarterly note\n\nTotals are **up**.\n\n- North\n- South", ["a1"]],
+  ]);
+  assert.deepEqual(doc.assets, []);
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});
+
+test("plain-text body becomes paragraphs, not markdown", async () => {
+  const eml = [
+    "From: a@example.com",
+    "Subject: Plain",
+    "Content-Type: text/plain",
+    "",
+    "# not a heading",
+    "second line",
+    "",
+    "- not a list",
+    "",
+  ].join("\r\n");
+  const result = await emailConverter.convert(input(new TextEncoder().encode(eml), EML));
+  const doc = toCanonical(result, EML, producer);
+  assert.deepEqual(doc.anchors, [{ id: "a1", section: "body" }]);
+  assert.equal(doc.markdown, "\\# not a heading\\\nsecond line\n\n\\- not a list\n");
+  assert.deepEqual(doc.metadata.authors, ["a@example.com"]);
+});
+
+test("garbage MSG is a convert_failed error; estimate is cheap", async () => {
+  await assert.rejects(
+    emailConverter.convert(input(new Uint8Array(600), MSG)),
+    (e: unknown) => e instanceof ConvertError && e.code === "convert_failed",
+  );
+  const estimate = await emailConverter.estimate(input(fixture("note.msg"), MSG));
+  assert.deepEqual(estimate, { mediaType: MSG, bytes: 3072, pages: 2, pagesExact: false });
+  assert.equal(await emailConverter.available(), true);
+});

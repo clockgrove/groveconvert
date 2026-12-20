@@ -1,0 +1,82 @@
+From: Chain <chain@example.com>
+To: Reader <reader@example.com>
+Subject: Level 1
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+
+Level 1 body.
+--b1
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="level2.eml"
+
+From: Chain <chain@example.com>
+To: Reader <reader@example.com>
+Subject: Level 2
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b2"
+
+--b2
+Content-Type: text/plain; charset=utf-8
+
+Level 2 body.
+--b2
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="level3.eml"
+
+From: Chain <chain@example.com>
+To: Reader <reader@example.com>
+Subject: Level 3
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b3"
+
+--b3
+Content-Type: text/plain; charset=utf-8
+
+Level 3 body.
+--b3
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="level4.eml"
+
+From: Chain <chain@example.com>
+To: Reader <reader@example.com>
+Subject: Level 4
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b4"
+
+--b4
+Content-Type: text/plain; charset=utf-8
+
+Level 4 body.
+--b4
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="level5.eml"
+
+From: Chain <chain@example.com>
+To: Reader <reader@example.com>
+Subject: Level 5
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b5"
+
+--b5
+Content-Type: text/plain; charset=utf-8
+
+Level 5 body.
+--b5
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="level6.eml"
+
+From: Chain <chain@example.com>
+To: Reader <reader@example.com>
+Subject: Level 6
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Level 6 body.
+--b5--
+--b4--
+--b3--
+--b2--
+--b1--
