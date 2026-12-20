@@ -1,6 +1,6 @@
 {
   "name": "@clockgrove/groveconvert",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Convert files to canonical Markdown with metadata and source anchors, locally, in pure JavaScript and WebAssembly.",
   "license": "MIT",
   "repository": {
