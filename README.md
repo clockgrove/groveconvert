@@ -7,7 +7,7 @@
 GroveConvert turns a file into one JSON document: its text as Markdown, its metadata, and anchors that tie each range of that Markdown to a page, section, time range, cell range, slide or HTML fragment in the source. Search indexes, retrieval pipelines and agent tools read that one shape for every format, and can cite the exact place behind a hit.
 
 - **Local.** Every built-in converter runs in this process, in pure JavaScript and WebAssembly. Nothing goes over the network, unless you allow OCR data downloads with `ocr.allowDownloads`.
-- **Hosted only when named.** `mistralOcrConverter` and `visionConverter` send a file to a service. They run only when you pass them in `converters` and name them in `converter`; see [docs/api.md](docs/api.md#hosted-converters).
+- **Hosted only when named.** `mistralOcrConverter` and `visionConverter` send a file to a service. They run only when you pass them in `converters` and name them in `converter`; see [What leaves the machine](#what-leaves-the-machine).
 - **Bounded.** Each conversion runs in a worker thread with limits on bytes, pages, inflated size, memory and time.
 - **Checkable.** The output has TypeScript types and a JSON Schema.
 
@@ -21,16 +21,9 @@ Requires Node 26 or later, because Node 24's V8 cannot compile the PDF engine. T
 npm install @clockgrove/groveconvert
 ```
 
-Pure JavaScript and WebAssembly: no native code and no install scripts. The default install is about 30.2 MB in 131 packages. A test measures this from the packed tarball.
+Pure JavaScript and WebAssembly: no native code and no install scripts. The default install is about 30.5 MB in 132 packages. A test measures this from the packed tarball.
 
-Two optional peers add the LiteParse converters, both pinned to 2.26.0 exactly:
-
-```sh
-npm install --save-exact @llamaindex/liteparse-wasm@2.26.0   # WebAssembly, no OCR, no assets
-npm install --save-exact @llamaindex/liteparse@2.26.0        # native Node-API, prebuilt binaries per platform
-```
-
-See [Optional peers](#optional-peers).
+The LiteParse and hosted converters need optional peers; see [Converters](#converters).
 
 ## Quick start
 
@@ -84,6 +77,111 @@ $ node convert.mjs notes.md
 
 The frontmatter became metadata. Each segment is a range of the Markdown with the anchors it came from. Point the same script at a PDF and the anchors are pages; at a spreadsheet, sheets and cell ranges.
 
+## The document format
+
+`convert` returns one canonical document, a JSON object with seven fields:
+
+| Field      | Holds                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| `markdown` | The text, as CommonMark with GFM extensions.                                                                    |
+| `metadata` | `mediaType`, and when the file has them `title`, `authors`, `language`, dates and more.                         |
+| `anchors`  | Places in the source: a page, section, time range, cell range, slide or HTML fragment. Each has an `id`.        |
+| `segments` | Ranges `[start, end)` of `markdown`, each listing the anchor ids it came from.                                  |
+| `assets`   | Embedded files and page images, listed by byte length and sha256. The bytes come back only with `assets: true`. |
+| `warnings` | What was skipped or guessed, each with a `code` and a `message`.                                                |
+| `producer` | The package and version, the converter and its revision, and whether content left the machine.                  |
+
+An email also carries `children`: one full document per attachment. Save this as `dump.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { convert } from "@clockgrove/groveconvert";
+
+const name = process.argv[2];
+const doc = await convert(await readFile(name), { name });
+console.log(JSON.stringify(doc, null, 2));
+```
+
+For `notes.md` it prints:
+
+```console
+$ node dump.mjs notes.md
+{
+  "markdown": "# Install\n\nRun `npm install`.\n\n# Usage\n\nCall `convert()` on the file's bytes.\n",
+  "metadata": {
+    "mediaType": "text/markdown",
+    "title": "Release notes",
+    "authors": [
+      "Ada Lovelace"
+    ]
+  },
+  "anchors": [
+    {
+      "id": "a1",
+      "section": "Install"
+    },
+    {
+      "id": "a2",
+      "section": "Usage"
+    }
+  ],
+  "segments": [
+    {
+      "start": 0,
+      "end": 29,
+      "anchors": [
+        "a1"
+      ]
+    },
+    {
+      "start": 31,
+      "end": 77,
+      "anchors": [
+        "a2"
+      ]
+    }
+  ],
+  "assets": [],
+  "warnings": [],
+  "producer": {
+    "name": "@clockgrove/groveconvert",
+    "version": "0.1.0",
+    "converter": "markdown@1",
+    "leavesMachine": false
+  }
+}
+```
+
+The package exports the format as TypeScript types (`CanonicalDocument`, `Anchor`, `Segment` and more) and as a JSON Schema, draft 2020-12, named `canonicalDocumentSchema`. Any validator can check a document that comes from a store, a queue or another tool. Install one with `date-time` support:
+
+```sh
+npm install ajv ajv-formats
+```
+
+Save this as `validate.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { canonicalDocumentSchema, convert } from "@clockgrove/groveconvert";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+
+const ajv = new Ajv2020({ strict: true });
+addFormats(ajv);
+const validate = ajv.compile(canonicalDocumentSchema);
+
+const name = process.argv[2];
+const doc = await convert(await readFile(name), { name });
+console.log(validate(doc) ? "valid" : validate.errors);
+```
+
+```console
+$ node validate.mjs notes.md
+valid
+```
+
+The schema checks shape, not meaning: it cannot tell that a segment ends inside the Markdown or that an anchor id exists. [docs/format.md](docs/format.md) lists every field, what the schema does not check and how to check it.
+
 ## Formats
 
 The type comes from the file's bytes. The file name only tells text formats apart.
@@ -103,37 +201,218 @@ The type comes from the file's bytes. The file name only tells text formats apar
 
 Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other type fail with `unsupported_media`. [docs/formats.md](docs/formats.md) lists each format's metadata and warnings.
 
-## Optional peers
+## Converters
 
-`available()` returns `{ converters, missing }`: the ids of the default converters that can run here, and each peer that is absent, not at the pinned version or failing to load, with `name`, `version`, `install`, `converter`, `found` (the installed version, when it differs) and `error` (why an installed peer failed to load). `describe()` returns each media type with `converter` (what `convert()` picks) and `candidates` (every converter that accepts it).
+One row per converter id. Every default converter is in the default install. A peer or hosted converter needs the package named in Built on, installed at the pinned version.
 
-```ts
-import { available, describe } from "@clockgrove/groveconvert";
+| Converter        | Kind          | Formats                                                | Built on                                                  | Licence                | Install size                        |
+| ---------------- | ------------- | ------------------------------------------------------ | --------------------------------------------------------- | ---------------------- | ----------------------------------- |
+| `pdf`            | default       | PDF                                                    | `@firecrawl/pdf-inspector-wasm`                           | MIT                    | 6.0 MB                              |
+| `anydoc`         | default       | DOCX, DOCM, ODT, RTF, EPUB, PPTX, PPTM, ODP, XLSB, ODS | `@firecrawl/anydoc-wasm`                                  | MIT                    | 6.7 MB                              |
+| `xlsx`           | default       | XLSX, XLSM                                             | `read-excel-file`                                         | MIT                    | 2.9 MB                              |
+| `csv`            | default       | CSV, TSV                                               | `papaparse`, `chardet`                                    | MIT                    | 0.7 MB                              |
+| `html`           | default       | HTML                                                   | `hast-util-from-html`, `hast-util-to-mdast`               | MIT                    | 0.2 MB                              |
+| `markdown`       | default       | Markdown                                               | `mdast-util-*`, `micromark-extension-*`, `yaml`           | MIT; ISC for `yaml`    | 1.2 MB                              |
+| `email`          | default       | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser` | MIT-0; Apache-2.0; MIT | 1.8 MB                              |
+| `captions`       | default       | WebVTT, SRT                                            | `media-captions`                                          | MIT                    | 0.2 MB                              |
+| `liteparse-wasm` | optional peer | PDF, images                                            | `@llamaindex/liteparse-wasm@2.26.0`                       | Apache-2.0             | 23.6 MB                             |
+| `liteparse`      | optional peer | PDF, images                                            | `@llamaindex/liteparse@2.26.0`                            | Apache-2.0             | 71.2 MB (with the linux-x64 binary) |
+| `mistral-ocr`    | hosted        | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                              | Apache-2.0             | 44.0 MB                             |
+| `vision`         | hosted        | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`          | Apache-2.0             | 21.0 MB                             |
 
-const { missing } = await available();
-// [{ name: "@llamaindex/liteparse", version: "2.26.0", install: "npm install --save-exact @llamaindex/liteparse@2.26.0", converter: "liteparse" }, ...]
-const routes = await describe();
-// [{ mediaType: "application/pdf", converter: "pdf", candidates: ["liteparse", "liteparse-wasm", "pdf"] }, ...]
+Licence is the `license` field of each package. GroveConvert itself is MIT.
+
+Install sizes are the bytes of the package files on disk. For a default converter that is its own packages, a part of the default install above: shared dependencies are counted once there. For a peer or hosted SDK it is the whole `node_modules` of a fresh `npm install --ignore-scripts` of the pinned versions, measured on linux-x64, 2026-12-20. `liteparse` adds a prebuilt binary per platform, so its size depends on the platform.
+
+### Optional peers
+
+Install a peer to add its converter. Each is pinned to the exact version:
+
+```sh
+npm install --save-exact @llamaindex/liteparse-wasm@2.26.0   # WebAssembly, no OCR, no assets
+npm install --save-exact @llamaindex/liteparse@2.26.0        # native Node-API, prebuilt binaries per platform
+npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrConverter
+npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```
 
-**LiteParse.** For PDF the preference order is `liteparse`, `liteparse-wasm`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by the LiteParse peers only; they are detected from their bytes, SVG from its text or a `.svg` name. An SVG with a reference that leaves the file (a path or URL in `href` or `url()`, `@import`, an entity) is refused with `input_refused`, `reason: "external_reference"`, before LiteParse sees it. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. The native peer adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets, listed by byte length and sha256 like every asset, each with its `anchor` id. The wasm peer has no OCR and no assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converters).
+`available()` returns `{ converters, missing }`: the ids of the default converters that can run here, and each peer that is absent, not at the pinned version or failing to load, with `name`, `version`, `install`, `converter`, `found` (the installed version, when it differs) and `error` (why an installed peer failed to load). `describe()` returns each media type with `converter` (what `convert()` picks), `candidates` (every converter that accepts it) and `hosted` (the ones that would send it away). Save this as `peers.mjs`:
 
-**OCR.** The `ocr` option, `{ tessdataPath, language, allowDownloads }`, applies only to the native LiteParse peer, with Tesseract. OCR data loads only from `tessdataPath`: each `<lang>.traineddata` must exist there, else the call fails with `unavailable`. With `allowDownloads: ["tessdata"]`, LiteParse downloads the data instead; this is the only network access, and only when named. Without `ocr`, no OCR data is loaded or fetched, and pages without text get the warning `needs_ocr`.
+```js
+import { available, describe } from "@clockgrove/groveconvert";
+
+const { converters, missing } = await available();
+console.log(converters.join(", "));
+for (const peer of missing) console.log(peer.install);
+
+const pdf = (await describe()).find((route) => route.mediaType === "application/pdf");
+console.log(pdf);
+```
+
+With neither LiteParse peer installed it prints:
+
+```console
+$ node peers.mjs
+markdown, html, csv, xlsx, captions, pdf, anydoc, email
+npm install --save-exact @llamaindex/liteparse@2.26.0
+npm install --save-exact @llamaindex/liteparse-wasm@2.26.0
+{
+  mediaType: 'application/pdf',
+  converter: 'pdf',
+  candidates: [ 'liteparse', 'liteparse-wasm', 'pdf' ],
+  hosted: []
+}
+```
+
+**LiteParse.** For PDF the preference order is `liteparse`, `liteparse-wasm`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by the LiteParse peers only; they are detected from their bytes, SVG from its text or a `.svg` name. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. The native peer adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets. The wasm peer has no OCR and no assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converters).
+
+**OCR.** The `ocr` option, `{ tessdataPath, language, allowDownloads }`, applies only to the native LiteParse peer, with Tesseract. OCR data loads only from `tessdataPath`: each `<lang>.traineddata` must exist there, else the call fails with `unavailable`. Without `ocr`, no OCR data is loaded or fetched, and pages without text get the warning `needs_ocr`.
+
+## What leaves the machine
+
+Built-in converters never open a connection, and the LiteParse peers run in this process.
+
+| What                                                | When                                                                                   | Where it goes                                                                                                                 |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Tesseract language data (a download, not your file) | Only with `ocr: { allowDownloads: ["tessdata"] }` and the native LiteParse peer        | The host LiteParse downloads Tesseract data from, when no `tessdataPath` is given. Without the option nothing is fetched.     |
+| The file, or its pages as images, for `mistral-ocr` | Only when `mistralOcrConverter(...)` is in `converters` and `converter: "mistral-ocr"` | The Mistral API, at the SDK's default URL or your `serverURL`.                                                                |
+| The file, or its pages as images, for `vision`      | Only when `visionConverter(...)` is in `converters` and `converter: "vision"`          | `https://ai-gateway.vercel.sh/v1` for `route: "vercel-ai-gateway"`, `https://openrouter.ai/api/v1` for `route: "openrouter"`. |
+
+A hosted converter is never picked for you. If only a hosted one accepts the type, the call fails with `hosted_not_named`. Its key is read at convert time from the environment variable you name in `keyEnv`; if that is unset or empty the call fails with `credential_missing` before any request, and the key never appears in an error. A result converted this way has `producer.leavesMachine: true`. Both are paid, so `estimate()` makes no request and reports `calls` and `price` first. Pass `fetch` to route or fake the requests. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed (`npm install --save-exact @mistralai/mistralai@4.2.0`; without it `estimate()` fails with `unavailable`), a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
+
+```js
+import { readFile } from "node:fs/promises";
+import { convert, estimate, mistralOcrConverter } from "@clockgrove/groveconvert";
+
+const bytes = await readFile(process.argv[2]);
+const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY" });
+const options = { converters: [mistral], converter: "mistral-ocr" };
+
+const plan = await estimate(bytes, options);
+console.log(plan.calls, plan.price.usd);
+try {
+  await convert(bytes, options);
+} catch (error) {
+  console.log(error.code, error.details.keyEnv);
+}
+```
+
+```console
+$ node hosted.mjs scan.pdf
+1 0.004
+credential_missing MISTRAL_API_KEY
+```
+
+No request was made. [docs/api.md](docs/api.md#hosted-converters) covers the options, the price table and caching.
+
+## Limits and untrusted input
+
+Input is untrusted, so every conversion is bounded. Pass `limits` to change a bound for one call:
+
+| Limit                | Default             | Bounds                                                                            |
+| -------------------- | ------------------- | --------------------------------------------------------------------------------- |
+| `maxBytes`           | 104857600 (100 MiB) | Input size. Also each attachment's size.                                          |
+| `maxZipEntries`      | 10000               | Entries in a zip container (Office Open XML, OpenDocument, EPUB).                 |
+| `maxInflatedBytes`   | 536870912 (512 MiB) | Total size after inflating a container, and total size of an email's attachments. |
+| `maxAttachmentDepth` | 3                   | Attachments inside attachments. The top-level file is depth 0.                    |
+| `maxPages`           | 10000               | Counted pages, slides or sheets.                                                  |
+| `timeoutMs`          | 60000               | Time for one call, in milliseconds.                                               |
+| `maxMemoryMb`        | 1024                | Heap for the worker, in MiB.                                                      |
+
+A call that passes a limit fails with `input_refused`, and `details.limit` names it. Each call runs in its own worker thread: running out of memory or time ends the worker, not your process, and a crash in a parser fails the call with `convert_failed`. A converter you pass in `converters` runs in the calling thread instead, under the timeout but without the memory cap.
+
+Also refused with `input_refused`, before any parser runs: encrypted files and encrypted zip entries, entry paths that contain `..`, and a zip whose inflated size passes the limit (inflated size is measured, not read from the headers). Macros and scripts are never run. External references are never fetched, and an SVG with a reference that leaves the file (a path or URL in `href` or `url()`, `@import`, an entity) is refused with `reason: "external_reference"`. [docs/api.md](docs/api.md#limits) says how each limit applies.
 
 ## Errors
 
 `convert` and `estimate` throw `ConvertError`, with a `code` and a `details` object:
 
-| Code                | When                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `unsupported_media` | No converter handles the detected type                                                                             |
-| `input_refused`     | The input is encrypted, unsafe, or passes a limit, or a `limits` value is invalid; `details.limit` names the limit |
-| `convert_failed`    | The parser failed on malformed input                                                                               |
-| `converter_missing` | The converter named in `converter` is not registered or does not accept the type                                   |
-| `unavailable`       | The converter cannot run here                                                                                      |
-| `hosted_not_named`  | Only a converter that leaves the machine handles the type, and you did not name it                                 |
+| Code                 | When                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `unsupported_media`  | No converter handles the detected type                                                                             |
+| `input_refused`      | The input is encrypted, unsafe, or passes a limit, or a `limits` value is invalid; `details.limit` names the limit |
+| `convert_failed`     | The parser failed on malformed input                                                                               |
+| `converter_missing`  | The converter named in `converter` is not registered or does not accept the type                                   |
+| `unavailable`        | The converter cannot run here                                                                                      |
+| `hosted_not_named`   | Only a converter that leaves the machine handles the type, and you did not name it                                 |
+| `credential_missing` | A hosted converter's `keyEnv` variable is unset or empty                                                           |
 
 A sheet, slide or attachment that fails does not fail the call. It becomes an entry in `warnings`.
+
+## Write your own converter
+
+A `Converter` is an object. Pass it in `converters`, and name it in `converter` when a built-in also accepts the type. It runs in the calling thread.
+
+| Member                | Meaning                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `id`                  | Stable name, recorded in `producer.converter`.                                                        |
+| `revision`            | Changes whenever the output for the same input may change.                                            |
+| `accepts`             | The media types it handles.                                                                           |
+| `leavesMachine`       | True when content leaves the machine.                                                                 |
+| `paid`                | True when using it costs money.                                                                       |
+| `deterministic`       | True when the same input and revision always give the same output. A converter that is not is cached. |
+| `options`             | Optional. Settings that shape the output; never a credential.                                         |
+| `available()`         | Whether it can run here.                                                                              |
+| `unavailableReason()` | Optional. Why `available()` is false.                                                                 |
+| `estimate(input)`     | Forecasts bytes and pages without converting.                                                         |
+| `convert(input)`      | Returns `{ tree, anchors, warnings, assets }`, or throws `ConvertError`.                              |
+
+`convert` returns an mdast tree whose top-level blocks carry anchor ids in `data.anchors`. The package writes the Markdown and the segments. This converter keeps a CSV file verbatim in a code block instead of a table. Save the input as `prices.csv`:
+
+```csv
+item,price
+apple,1.20
+pear,0.95
+```
+
+Save this as `mine.mts`:
+
+```ts
+import { readFile } from "node:fs/promises";
+import { type Converter, convert } from "@clockgrove/groveconvert";
+
+const csvVerbatim: Converter = {
+  id: "csv-verbatim",
+  revision: "1",
+  accepts: ["text/csv"],
+  leavesMachine: false,
+  paid: false,
+  deterministic: true,
+  available: async () => true,
+  estimate: async (input) => ({
+    mediaType: input.mediaType,
+    bytes: input.bytes.byteLength,
+    pages: 1,
+    pagesExact: false,
+  }),
+  async convert(input) {
+    const value = new TextDecoder().decode(input.bytes).trimEnd();
+    const anchor = { id: "a1", section: input.name ?? "data" };
+    const code = { type: "code" as const, lang: "csv", value, data: { anchors: [anchor.id] } };
+    return {
+      tree: { type: "root", children: [code] },
+      anchors: [anchor],
+      warnings: [],
+      assets: [],
+    };
+  },
+};
+
+const doc = await convert(await readFile("prices.csv"), {
+  name: "prices.csv",
+  converters: [csvVerbatim],
+  converter: "csv-verbatim",
+});
+console.log(JSON.stringify(doc.markdown));
+console.log(doc.segments, doc.producer.converter);
+```
+
+````console
+$ node mine.mts
+"```csv\nitem,price\napple,1.20\npear,0.95\n```\n"
+[ { start: 0, end: 42, anchors: [ 'a1' ] } ] csv-verbatim@1
+````
+
+Add `@types/mdast` to type the tree. [docs/recipes.md](docs/recipes.md#add-your-own-converter) has more.
 
 ## Docs
 
@@ -146,11 +425,7 @@ A sheet, slide or attachment that fails does not fail the call. It becomes an en
 
 ## Real-world corpus
 
-`corpus/manifest.json` lists real files from open projects, each pinned to a commit with its open licence, sha256 and size, plus what converting it must produce. `pnpm corpus` downloads the files on demand into a cache outside the repository (`GROVECONVERT_CORPUS_CACHE`, else `$XDG_CACHE_HOME/groveconvert/corpus`, else `~/.cache/groveconvert/corpus`), verifies each sha256, converts each locally and checks it against its expectation: no crash or hang, valid against the JSON Schema, expected text and phrases, anchors inside the document, or the expected typed error. A file only LiteParse converts (an image) states both outcomes: `expect` without a LiteParse peer, `expectWithPeer` when either peer is installed, and the run checks the one that matches what `available()` finds, so it passes with or without the peers. It lists every file that misses with the reason. `--timeout <ms>` sets the default time limit (a file's own `timeoutMs` wins) and `--only <id>` (repeatable) runs chosen files. Exit code 0 means every file met its expectation, 1 that some missed, 2 a bad manifest, argument or cache directory. The release suite runs it; per-change CI does not.
-
-```sh
-corepack pnpm corpus
-```
+`corpus/manifest.json` lists real files from open projects, each pinned to a commit with its open licence, sha256 and size, plus what converting it must produce. `corepack pnpm corpus` downloads the files on demand into a cache outside the repository (`GROVECONVERT_CORPUS_CACHE`, else `$XDG_CACHE_HOME/groveconvert/corpus`, else `~/.cache/groveconvert/corpus`), verifies each sha256, converts each locally and checks it against its expectation: no crash or hang, valid against the JSON Schema, expected text and phrases, anchors inside the document, or the expected typed error. A file only LiteParse converts (an image) states both outcomes: `expect` without a LiteParse peer, `expectWithPeer` when either peer is installed, and the run checks the one that matches what `available()` finds, so it passes with or without the peers. It lists every file that misses with the reason. `--timeout <ms>` sets the default time limit (a file's own `timeoutMs` wins) and `--only <id>` (repeatable) runs chosen files. Exit code 0 means every file met its expectation, 1 that some missed, 2 a bad manifest, argument or cache directory. The release suite runs it; per-change CI does not.
 
 ## License
 
