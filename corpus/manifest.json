@@ -535,7 +535,39 @@
           "FORMAT TO BE USED IS DD/MM/YYYY",
           "ALL INTERMEDIARIES TO ENTER THEIR OWN POS CODE"
         ],
-        "anchors": ["sheet"]
+        "anchors": ["sheet"],
+        "sheets": [
+          "KYC HEADER",
+          "KYC",
+          "ADDL INFO",
+          "KYC TRAILER",
+          "KYC Update Type",
+          "Addtl KYC Update Type",
+          "Entity Type",
+          "Document & EXEMPTED &  PAN COPY",
+          "IPV Status",
+          "Identity Proof",
+          "Address Proof",
+          "Gender",
+          "Marital Status",
+          "Exempt Category",
+          "Company Type",
+          "Nationality",
+          "Residential Status",
+          "NRI Residential Status Proof",
+          "Occupation",
+          "Income Slab",
+          "PEP Status",
+          "KYC Status",
+          "Rejection Reasons",
+          "Relationship Status",
+          "Document submission Details",
+          "State Master",
+          "Country Master",
+          "Country Master (2)",
+          "Dump Type",
+          "KYC_MODE"
+        ]
       }
     },
     {
@@ -650,7 +682,8 @@
       "expect": {
         "converts": true,
         "phrases": ["This is an example spreadsheet created with Microsoft Excel 2007 Beta 2"],
-        "anchors": ["sheet"]
+        "anchors": ["sheet"],
+        "sheets": ["Sheet1", "Sheet2", "Sheet3"]
       }
     },
     {
@@ -728,7 +761,8 @@
       "expect": {
         "converts": true,
         "phrases": ["spreadsheet"],
-        "anchors": ["sheet"]
+        "anchors": ["sheet"],
+        "sheets": ["Sheet1"]
       }
     },
     {
@@ -953,7 +987,8 @@
       "expect": {
         "converts": true,
         "phrases": ["Sample CSV File - Numbers and their Squares"],
-        "anchors": ["sheet"]
+        "anchors": ["sheet"],
+        "sheets": ["testCSV"]
       }
     },
     {
@@ -970,7 +1005,8 @@
       "expect": {
         "converts": true,
         "phrases": ["BARKSDALE AIR FORCE BASE ARPT", "Turkey vulture"],
-        "anchors": ["sheet"]
+        "anchors": ["sheet"],
+        "sheets": ["birdstrikes"]
       }
     },
     {
@@ -986,7 +1022,8 @@
       "expect": {
         "converts": true,
         "phrases": ["rate"],
-        "anchors": ["sheet"]
+        "anchors": ["sheet"],
+        "sheets": ["unemployment"]
       }
     },
     {

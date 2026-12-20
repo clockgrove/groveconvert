@@ -1,9 +1,8 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
 import { builtinConverters } from "../src/converters/index.ts";
 import { type ErrorCode, ConvertError, errorCodes } from "../src/errors.ts";
 import { defaultLimits, type Limits } from "../src/limits.ts";
 import { canonicalDocumentSchema } from "../src/schema.ts";
+import { compileValidator } from "../test/support/json-schema.ts";
 
 /** A property of a real-world file that the corpus must cover. */
 export type Variant =
@@ -211,6 +210,12 @@ function validateExpect(expect: unknown, where: string, out: string[]): void {
     !(Array.isArray(expect.sheets) && expect.sheets.every((s) => typeof s === "string"))
   ) {
     out.push(`${where}: expect.sheets must be an array of strings`);
+  } else if (
+    Array.isArray(expect.anchors) &&
+    expect.anchors.includes("sheet") &&
+    expect.sheets === undefined
+  ) {
+    out.push(`${where}: expect.sheets is required when sheet anchors are expected`);
   }
   if (
     expect.durationS !== undefined &&
@@ -315,19 +320,13 @@ export function coverageProblems(manifest: Manifest): string[] {
   return out;
 }
 
-let schemaCheck: ReturnType<Ajv2020["compile"]> | undefined;
+let schemaCheck: ((value: unknown) => string[]) | undefined;
 
 function schemaProblems(document: unknown): string[] {
-  if (!schemaCheck) {
-    const ajv = new Ajv2020({ strict: true, allErrors: true });
-    addFormats.default(ajv);
-    schemaCheck = ajv.compile(canonicalDocumentSchema);
-  }
-  if (schemaCheck(document)) return [];
-  const errors = (schemaCheck.errors ?? []).map(
-    (e) => `invalid against the schema: ${e.instancePath || "/"}: ${e.message ?? e.keyword}`,
-  );
-  return errors.slice(0, 5);
+  schemaCheck ??= compileValidator(canonicalDocumentSchema);
+  return schemaCheck(document)
+    .slice(0, 5)
+    .map((e) => `invalid against the schema: ${e}`);
 }
 
 function collapse(s: string): string {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { test } from "node:test";
 import {
   acceptedMediaTypes,
@@ -60,6 +61,10 @@ test("validateManifest names each kind of bad entry", () => {
     [{ expect: { converts: true, phrases: [], anchors: [] } }, /phrases/],
     [{ expect: { converts: true, phrases: ["a"], anchors: ["bogus"] } }, /anchors/],
     [{ expect: { converts: true, phrases: ["a"], anchors: [], pages: 0 } }, /pages/],
+    [
+      { expect: { converts: true, phrases: ["a"], anchors: ["sheet"] } },
+      /expect.sheets is required/,
+    ],
     [{ expect: { converts: false, error: "nope" } }, /expect.error/],
     [{ expect: { converts: false, error: "input_refused", limit: "nope" } }, /expect.limit/],
     [{ expect: { converts: false, error: "input_refused", phrases: [] } }, /unknown key/],
@@ -237,8 +242,8 @@ test("corpus/manifest.json is valid and covers every media type and variant", ()
 });
 
 test("the corpus cache lies outside the repository and files are verified by sha256 and size", () => {
-  assert.equal(cacheDir({ GROVECONVERT_CORPUS_CACHE: "/c/corpus" }), "/c/corpus");
-  assert.equal(cacheDir({ XDG_CACHE_HOME: "/x" }), "/x/groveconvert/corpus");
+  assert.equal(cacheDir({ GROVECONVERT_CORPUS_CACHE: "/c/corpus" }), resolve("/c/corpus"));
+  assert.equal(cacheDir({ XDG_CACHE_HOME: "/x" }), resolve("/x", "groveconvert", "corpus"));
   assert.equal(insideRepository("/repo/corpus/cache", "/repo"), true);
   assert.equal(insideRepository("/repo", "/repo"), true);
   assert.equal(insideRepository("/repo-cache", "/repo"), false);
