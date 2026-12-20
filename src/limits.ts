@@ -1,3 +1,5 @@
+import { refuse } from "./errors.ts";
+
 /** Caller-tunable bounds on untrusted input; see `defaultLimits` for the defaults. */
 export interface Limits {
   /** Largest accepted input in bytes. Default 104857600 (100 MiB). */
@@ -28,15 +30,17 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
 
 const positive: ReadonlySet<keyof Limits> = new Set(["timeoutMs", "maxMemoryMb"]);
 
-/** Merges `partial` over the defaults; throws `TypeError` for a value that is not a non-negative integer (positive for time and memory). */
+/** Merges `partial` over the defaults; throws an `input_refused` `ConvertError` naming the limit, with `details.reason: "invalid_limit"`, for a value that is not a non-negative integer (positive for time and memory). */
 export function resolveLimits(partial: Partial<Limits> = {}): Limits {
   const limits: Limits = { ...defaultLimits };
   for (const key of Object.keys(defaultLimits) as Array<keyof Limits>) {
     const value = partial[key];
     if (value === undefined) continue;
     if (!Number.isInteger(value) || value < 0 || (positive.has(key) && value === 0)) {
-      throw new TypeError(
+      throw refuse(
+        key,
         `limit ${key} must be ${positive.has(key) ? "a positive" : "a non-negative"} integer, got ${String(value)}`,
+        { reason: "invalid_limit" },
       );
     }
     limits[key] = value;

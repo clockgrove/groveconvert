@@ -62,14 +62,14 @@ A `Converter` has `id`, `revision`, `accepts` (media types), `leavesMachine`, `p
 
 `convert` throws `ConvertError` with a `code` and `details`:
 
-| Code                | When                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `unsupported_media` | No converter accepts the type; `details.mediaType`                                          |
-| `converter_missing` | The named converter is not registered                                                       |
-| `input_refused`     | Encrypted (`details.reason: "encrypted"`) or over a limit (`details.limit` names the limit) |
-| `hosted_not_named`  | Only a converter that leaves the machine could convert, and it was not named                |
-| `convert_failed`    | The parser failed on malformed input                                                        |
-| `unavailable`       | The converter cannot run here                                                               |
+| Code                | When                                                                                                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unsupported_media` | No converter accepts the type; `details.mediaType`                                                                                                                            |
+| `converter_missing` | The named converter is not registered                                                                                                                                         |
+| `input_refused`     | Encrypted (`details.reason: "encrypted"`), over a limit, or a `limits` value that is not a valid integer (`details.reason: "invalid_limit"`); `details.limit` names the limit |
+| `hosted_not_named`  | Only a converter that leaves the machine could convert, and it was not named                                                                                                  |
+| `convert_failed`    | The parser failed on malformed input                                                                                                                                          |
+| `unavailable`       | The converter cannot run here                                                                                                                                                 |
 
 A failure of one page, sheet or attachment is not an error: it becomes an entry in `warnings`.
 
