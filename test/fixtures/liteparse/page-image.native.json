@@ -1,0 +1,48 @@
+{
+  "totalPages": 1,
+  "pages": [
+    {
+      "pageNum": 1,
+      "width": 612,
+      "height": 792,
+      "text": "Quarterly report\n\nRevenue grew steadily across all regions.",
+      "markdown": "",
+      "textItems": [],
+      "blocks": [
+        {
+          "kind": "heading",
+          "text": "Quarterly report",
+          "level": 1,
+          "bold": false,
+          "italic": false,
+          "bbox": {
+            "x": 72.47999572753906,
+            "y": 62.87999725341797,
+            "width": 83.80000305175781,
+            "height": 12
+          },
+          "textItemIndices": [0]
+        },
+        {
+          "kind": "paragraph",
+          "text": "Revenue grew steadily across all regions.",
+          "bold": false,
+          "italic": false,
+          "bbox": {
+            "x": 72.95999908447266,
+            "y": 87.36000061035156,
+            "width": 219.55999755859375,
+            "height": 12
+          },
+          "textItemIndices": [1, 2, 3, 4, 5, 6]
+        }
+      ]
+    }
+  ],
+  "outline": [],
+  "pageErrors": [],
+  "text": "Quarterly report\n\nRevenue grew steadily across all regions.",
+  "images": [],
+  "screenshots": [],
+  "imageErrorCount": 0
+}
