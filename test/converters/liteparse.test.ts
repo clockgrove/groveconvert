@@ -254,7 +254,9 @@ test("native peer: estimate flags the scanned page and convert reads it with no 
   const e = await estimate(scanned.slice());
   assert.equal(e.pagesNeedingOcr, 1);
   const doc = await convert(scanned.slice());
-  assert.ok(doc.markdown.length > 0 || doc.warnings.some((w) => w.code === "needs_ocr"));
+  // The page is a blank grey box: OCR finds no words, so the page keeps its warning.
+  assert.equal(doc.markdown, "");
+  assert.ok(doc.warnings.some((w) => w.code === "needs_ocr"));
 });
 
 test("native peer: OCR reads a rendered page with the bundled English data", {
