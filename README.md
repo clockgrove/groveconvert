@@ -145,7 +145,7 @@ $ node dump.mjs notes.md
   "warnings": [],
   "producer": {
     "name": "@clockgrove/groveconvert",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "converter": "markdown@1",
     "leavesMachine": false
   }
