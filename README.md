@@ -2,6 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
 [![CI](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml)
+[![Node](https://img.shields.io/node/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 GroveConvert turns a file into one JSON document: its text as Markdown, its metadata, and anchors that tie each range of that Markdown to a page, section, time range, cell range, slide or HTML fragment in the source. Search indexes, retrieval pipelines and agent tools read that one shape for every format, and can cite the exact place behind a hit.
