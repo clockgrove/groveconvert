@@ -1,6 +1,6 @@
 # API
 
-Every export comes from `@clockgrove/groveconvert`. The package is ESM and needs Node 24 or later.
+Every export comes from `@clockgrove/groveconvert`. The package is ESM and needs Node 26 or later.
 
 - [convert](#convert)
 - [estimate](#estimate)

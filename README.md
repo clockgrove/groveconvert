@@ -14,7 +14,7 @@ GroveConvert turns a file into one JSON document: its text as Markdown, its meta
 
 ## Install
 
-Requires Node 24 or later. The package is ESM.
+Requires Node 26 or later, because Node 24's V8 cannot compile the PDF engine. The package is ESM.
 
 ```sh
 npm install @clockgrove/groveconvert
