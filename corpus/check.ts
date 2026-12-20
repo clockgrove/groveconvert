@@ -59,10 +59,7 @@ export interface ManifestEntry {
   variants: Variant[];
   truncateTo?: number;
   timeoutMs?: number;
-  /** The outcome when no LiteParse peer is installed, or always when `expectWithPeer` is absent. */
   expect: Expectation;
-  /** The outcome when a LiteParse peer is installed, for a file only LiteParse converts. */
-  expectWithPeer?: ConvertExpectation;
 }
 
 /** The corpus manifest. */
@@ -249,7 +246,6 @@ function validateEntry(entry: unknown, index: number, ids: Set<string>, out: str
       "truncateTo",
       "timeoutMs",
       "expect",
-      "expectWithPeer",
     ],
     where,
     out,
@@ -295,13 +291,6 @@ function validateEntry(entry: unknown, index: number, ids: Set<string>, out: str
     }
   }
   validateExpect(entry.expect, where, out);
-  if (entry.expectWithPeer !== undefined) {
-    if (isObj(entry.expectWithPeer) && entry.expectWithPeer.converts !== true) {
-      out.push(`${where}: expectWithPeer.converts must be true`);
-    } else {
-      validateExpect(entry.expectWithPeer, where, out, "expectWithPeer");
-    }
-  }
 }
 
 /** Every problem with a manifest value, `[]` when it is valid. */
@@ -450,14 +439,9 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** The reasons an outcome misses the entry's expectation, `[]` when it meets it; `peer` says whether a LiteParse peer is installed. */
-export function checkOutcome(
-  entry: ManifestEntry,
-  outcome: Outcome,
-  timeoutMs: number,
-  peer = false,
-): string[] {
-  const expect = (peer ? entry.expectWithPeer : undefined) ?? entry.expect;
+/** The reasons an outcome misses the entry's expectation, `[]` when it meets it. */
+export function checkOutcome(entry: ManifestEntry, outcome: Outcome, timeoutMs: number): string[] {
+  const expect = entry.expect;
   if (outcome.ok) {
     if (!expect.converts) return [`converted, expected ${expect.error}`];
     return documentProblems(outcome.document, expect);

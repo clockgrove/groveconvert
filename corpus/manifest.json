@@ -14,7 +14,7 @@
         "converts": true,
         "phrases": [
           "Apache Tika is a toolkit for detecting and extracting metadata",
-          "Tika-Content Analysis Toolkit"
+          "Tika - Content Analysis Toolkit"
         ],
         "anchors": ["page"],
         "pages": 1
@@ -49,7 +49,7 @@
       "variants": ["born-digital-pdf"],
       "expect": {
         "converts": true,
-        "phrases": ["This is the header text", "Here is a list"],
+        "phrases": ["Footnote appears here", "Here is a list"],
         "anchors": ["page"],
         "pages": 2
       }
@@ -168,8 +168,7 @@
       "variants": ["scanned-pdf"],
       "expect": {
         "converts": true,
-        "text": false,
-        "phrases": [],
+        "phrases": ["Happy New Year 2003"],
         "anchors": ["page"]
       }
     },
@@ -185,8 +184,7 @@
       "variants": ["scanned-pdf"],
       "expect": {
         "converts": true,
-        "text": false,
-        "phrases": [],
+        "phrases": ["pdf.js"],
         "anchors": ["page"]
       }
     },
@@ -202,8 +200,7 @@
       "variants": ["scanned-pdf"],
       "expect": {
         "converts": true,
-        "text": false,
-        "phrases": [],
+        "phrases": ["dalovi"],
         "anchors": ["page"]
       }
     },
@@ -1061,6 +1058,38 @@
       }
     },
     {
+      "id": "image-png-printed-text",
+      "name": "testOCR_spacing.png",
+      "mediaType": "image/png",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-ocr-module/src/test/resources/test-documents/testOCR_spacing.png",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "17abe1efa2ac03d6ad7de3ebebf25e101866b434e7058ea4aaec16a514b84848",
+      "size": 7232,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["The quick brown fox"],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-jpeg-printed-text",
+      "name": "testOCR.jpg",
+      "mediaType": "image/jpeg",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-ocr-module/src/test/resources/test-documents/testOCR.jpg",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "4663ae52f0508d4ea47736459672b974493ea494a3cacdc6746ac7278dd5c5d0",
+      "size": 3408,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Apache Tika", "OCR Testing"],
+        "anchors": ["page"]
+      }
+    },
+    {
       "id": "image-png",
       "name": "testPNG.png",
       "mediaType": "image/png",
@@ -1071,10 +1100,6 @@
       "size": 17041,
       "variants": [],
       "expect": {
-        "converts": false,
-        "error": "unavailable"
-      },
-      "expectWithPeer": {
         "converts": true,
         "text": false,
         "phrases": [],
@@ -1092,10 +1117,6 @@
       "size": 7686,
       "variants": [],
       "expect": {
-        "converts": false,
-        "error": "unavailable"
-      },
-      "expectWithPeer": {
         "converts": true,
         "text": false,
         "phrases": [],
@@ -1113,10 +1134,6 @@
       "size": 25584,
       "variants": [],
       "expect": {
-        "converts": false,
-        "error": "unavailable"
-      },
-      "expectWithPeer": {
         "converts": true,
         "text": false,
         "phrases": [],
@@ -1134,10 +1151,6 @@
       "size": 3442,
       "variants": [],
       "expect": {
-        "converts": false,
-        "error": "unavailable"
-      },
-      "expectWithPeer": {
         "converts": true,
         "text": false,
         "phrases": [],
@@ -1155,10 +1168,6 @@
       "size": 22554,
       "variants": [],
       "expect": {
-        "converts": false,
-        "error": "unavailable"
-      },
-      "expectWithPeer": {
         "converts": true,
         "text": false,
         "phrases": [],
@@ -1176,10 +1185,6 @@
       "size": 8495,
       "variants": [],
       "expect": {
-        "converts": false,
-        "error": "unavailable"
-      },
-      "expectWithPeer": {
         "converts": true,
         "text": false,
         "phrases": [],
@@ -1197,10 +1202,6 @@
       "size": 308,
       "variants": [],
       "expect": {
-        "converts": false,
-        "error": "unavailable"
-      },
-      "expectWithPeer": {
         "converts": true,
         "text": false,
         "phrases": [],
