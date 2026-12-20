@@ -1,0 +1,359 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
+import { mathFromMarkdown } from "mdast-util-math";
+import { toMarkdown } from "mdast-util-to-markdown";
+import { gfm } from "micromark-extension-gfm";
+import { math } from "micromark-extension-math";
+import type { ConverterInput } from "../../src/converter.ts";
+import { mapLiteParse } from "../../src/converters/liteparse-map.ts";
+import { pdfConverter } from "../../src/converters/pdf.ts";
+import { canonicalDocumentSchema } from "../../src/index.ts";
+import { defaultLimits } from "../../src/limits.ts";
+import type { LayoutBlock, LiteParseResult } from "../../src/liteparse-types.ts";
+import { serialize, toCanonical, toMarkdownOptions } from "../../src/serialize.ts";
+import { load } from "../fixtures/liteparse/record.ts";
+import { validate } from "../support/json-schema.ts";
+
+const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "liteparse" };
+const canonical = (r: LiteParseResult, needsOcr?: ReadonlySet<number>) =>
+  toCanonical(mapLiteParse(r, needsOcr ? { needsOcr } : {}), "application/pdf", producer);
+const slices = (doc: ReturnType<typeof canonical>) =>
+  doc.segments.map((s) => [s.anchors, doc.markdown.slice(s.start, s.end)]);
+
+const roundTrip = (md: string) =>
+  toMarkdown(
+    fromMarkdown(md, {
+      extensions: [gfm(), math()],
+      mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
+    }),
+    toMarkdownOptions,
+  );
+
+test("the recorded report maps to anchored markdown and screenshot assets", () => {
+  const recorded = load("report");
+  const doc = canonical(recorded);
+  assert.equal(
+    doc.markdown,
+    "Quarterly report Revenue grew steadily across all regions.\n\nCosts stayed flat while headcount held steady.\n",
+  );
+  assert.deepEqual(doc.anchors.slice(0, 2), [
+    { id: "a1", page: 1, bbox: [72, 60.66, 293, 98.66] },
+    { id: "a2", page: 2, bbox: [72, 60.66, 319, 74.66] },
+  ]);
+  assert.deepEqual(
+    slices(doc).map(([a]) => a),
+    [["a1"], ["a2"]],
+  );
+  assert.deepEqual(
+    doc.assets.map((a) => [a.id, a.name, a.mediaType, a.anchor]),
+    [
+      ["page1", "page-1.png", "image/png", "a3"],
+      ["page2", "page-2.png", "image/png", "a4"],
+    ],
+  );
+  assert.deepEqual(doc.anchors.slice(2), [
+    { id: "a3", page: 1 },
+    { id: "a4", page: 2 },
+  ]);
+  recorded.screenshots.forEach((shot, i) => {
+    const bytes = shot.imageBuffer as Uint8Array;
+    assert.equal(doc.assets[i]?.byteLength, bytes.byteLength);
+    assert.equal(doc.assets[i]?.sha256, createHash("sha256").update(bytes).digest("hex"));
+  });
+  assert.equal(doc.metadata.pageCount, 2);
+  assert.deepEqual(doc.metadata.properties, { creator: "make.ts" });
+  assert.deepEqual(doc.warnings, []);
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});
+
+test("a recorded OCR of a page image maps to a heading and a paragraph", () => {
+  const doc = canonical(load("page-image"));
+  assert.equal(doc.markdown, "# Quarterly report\n\nRevenue grew steadily across all regions.\n");
+  assert.equal(doc.anchors.length, 2);
+  for (const a of doc.anchors) assert.ok("bbox" in a && a.bbox?.length === 4);
+  assert.deepEqual(
+    slices(doc).map(([, text]) => text),
+    ["# Quarterly report", "Revenue grew steadily across all regions."],
+  );
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});
+
+test("LiteParse and the text-layer PDF converter share the serializer's shape", async () => {
+  const bytes = new Uint8Array(
+    readFileSync(new URL("../fixtures/pdf/report.pdf", import.meta.url)),
+  );
+  const input: ConverterInput = {
+    bytes,
+    mediaType: "application/pdf",
+    hints: {},
+    limits: defaultLimits,
+    depth: 0,
+  };
+  const viaPdf = toCanonical(await pdfConverter.convert(input), "application/pdf", producer);
+  for (const doc of [viaPdf, canonical(load("report")), canonical(load("page-image"))]) {
+    assert.equal(roundTrip(doc.markdown), doc.markdown);
+    assert.ok(doc.markdown.endsWith("\n") && !doc.markdown.endsWith("\n\n"));
+    assert.ok(!doc.markdown.includes("\n\n\n"));
+  }
+  const mapped = mapLiteParse(load("report"));
+  assert.equal(serialize(mapped.tree).markdown, canonical(load("report")).markdown);
+});
+
+const rect = (x: number, y: number, width = 10, height = 5) => ({ x, y, width, height });
+const b = (block: LayoutBlock): LayoutBlock => block;
+const cellOf = (text: string, extra: object = {}) => ({ text, ...extra });
+
+const everything: LiteParseResult = {
+  totalPages: 4,
+  creator: "c",
+  producer: "p",
+  pages: [
+    {
+      pageNum: 1,
+      width: 612,
+      height: 792,
+      text: "x",
+      markdown: "",
+      blocks: [
+        b({ kind: "heading", text: "One", level: 1, bbox: rect(1, 2) }),
+        b({ kind: "heading", text: "Deep", level: 9, bbox: rect(1, 3) }),
+        b({ kind: "heading", text: "Flat", level: 0, bbox: rect(1, 4) }),
+        b({ kind: "paragraph", text: "plain *star*", bbox: rect(1, 5) }),
+        b({ kind: "paragraph", text: "bold", bold: true, bbox: rect(1, 6) }),
+        b({ kind: "paragraph", text: "both", bold: true, italic: true }),
+        b({ kind: "list_item", text: "first", ordered: false, bbox: rect(1, 7) }),
+        b({
+          kind: "list_item",
+          text: "nested",
+          ordered: true,
+          level: 2,
+          marker: "3.",
+          bbox: rect(1, 8),
+        }),
+        b({ kind: "list_item", text: "nested two", ordered: true, level: 2, bbox: rect(1, 9) }),
+        b({ kind: "list_item", text: "second", ordered: false, bbox: rect(1, 10) }),
+        b({ kind: "list_item", text: "num", ordered: true, marker: "4)", bbox: rect(1, 11) }),
+        b({ kind: "list_item", text: "num next", ordered: true, bbox: rect(1, 12) }),
+        b({ kind: "code", lines: ["a", "b"], lang: "ts", bbox: rect(1, 13) }),
+        b({ kind: "grid_fallback", lines: ["x  y"], bbox: rect(1, 14) }),
+        b({ kind: "rule", bbox: rect(1, 15) }),
+        b({ kind: "figure", id: "f", bbox: rect(1, 16) }),
+        b({ kind: "callout", text: "unknown", bbox: rect(1, 17) }),
+        b({ kind: "mystery", bbox: rect(1, 18) }),
+      ],
+    },
+    {
+      pageNum: 2,
+      width: 612,
+      height: 792,
+      text: "y",
+      markdown: "",
+      blocks: [
+        b({
+          kind: "table",
+          header: [cellOf("H1"), cellOf("H2")],
+          rows: [[cellOf("a"), cellOf("b")], [cellOf("c")]],
+          bbox: rect(2, 2),
+        }),
+        b({
+          kind: "table",
+          rows: [
+            [cellOf("T1"), cellOf("T2"), cellOf("T3")],
+            [cellOf("d"), cellOf("e")],
+          ],
+          bbox: rect(2, 3),
+        }),
+        b({
+          kind: "merged_table",
+          headerRows: 2,
+          rows: [
+            [cellOf("Wide", { colspan: 2 }), cellOf("Tall", { rowspan: 2 })],
+            [cellOf("l"), cellOf("r")],
+            [cellOf("x"), cellOf("y"), cellOf("z")],
+          ],
+          bbox: rect(2, 4),
+        }),
+      ],
+    },
+    {
+      pageNum: 3,
+      width: 612,
+      height: 792,
+      text: "",
+      markdown: "## From markdown\n\n- one\n- two\n",
+    },
+    { pageNum: 4, width: 612, height: 792, text: "  ", markdown: "" },
+  ],
+  images: [
+    {
+      id: "im 1",
+      name: "n",
+      page: 1,
+      bbox: rect(5, 5),
+      width: 1,
+      height: 1,
+      format: "png",
+      bytes: [1, 2, 3],
+    },
+    {
+      id: "im1",
+      name: "n",
+      page: 1,
+      bbox: rect(5, 5),
+      width: 1,
+      height: 1,
+      format: "png",
+      duplicateOf: "im 1",
+      bytes: [1],
+    },
+    {
+      id: "j",
+      name: "n",
+      page: 2,
+      bbox: rect(6.126, 6),
+      width: 1,
+      height: 1,
+      format: "jpg",
+      bytes: [4, 5],
+    },
+    {
+      id: "w",
+      name: "n",
+      page: 2,
+      bbox: rect(7, 7),
+      width: 1,
+      height: 1,
+      format: "webp",
+      bytes: [6],
+    },
+  ],
+  screenshots: [{ pageNum: 1, width: 1, height: 1, imageBytes: [9, 9] }],
+  pageErrors: [{ pageNum: 2, message: "boom" }],
+};
+
+test("every block kind maps to its markdown and anchors", () => {
+  const doc = canonical(everything, new Set([4, 1]));
+  assert.equal(
+    doc.markdown,
+    [
+      "# One",
+      "###### Deep",
+      "# Flat",
+      "plain \\*star\\*",
+      "**bold**",
+      "**_both_**",
+      "- first\n\n  3. nested\n  4. nested two\n- second",
+      "4. num\n5. num next",
+      "```ts\na\nb\n```",
+      "```\nx  y\n```",
+      "---",
+      "unknown",
+      "| H1 | H2 |\n| -- | -- |\n| a  | b  |\n| c  |    |",
+      "| T1 | T2 | T3 |\n| -- | -- | -- |\n| d  | e  |    |",
+      "| Wide |   | Tall |\n| ---- | - | ---- |\n| l    | r |      |\n| x    | y | z    |",
+      "## From markdown\n\n- one\n- two",
+    ].join("\n\n") + "\n",
+  );
+  assert.deepEqual(
+    doc.anchors.map((a) => ("bbox" in a ? [a.page, a.bbox] : [a.page])),
+    [
+      [1, [1, 2, 11, 7]],
+      [1, [1, 3, 11, 8]],
+      [1, [1, 4, 11, 9]],
+      [1, [1, 5, 11, 10]],
+      [1, [1, 6, 11, 11]],
+      [1],
+      [1, [1, 7, 11, 12]],
+      [1, [1, 8, 11, 13]],
+      [1, [1, 9, 11, 14]],
+      [1, [1, 10, 11, 15]],
+      [1, [1, 11, 11, 16]],
+      [1, [1, 12, 11, 17]],
+      [1, [1, 13, 11, 18]],
+      [1, [1, 14, 11, 19]],
+      [1, [1, 15, 11, 20]],
+      [1, [1, 17, 11, 22]],
+      [2, [2, 2, 12, 7]],
+      [2, [2, 3, 12, 8]],
+      [2, [2, 4, 12, 9]],
+      [3],
+      [4],
+      [2],
+      [1, [5, 5, 15, 10]],
+      [2, [6.13, 6, 16.13, 11]],
+      [2, [7, 7, 17, 12]],
+    ],
+  );
+  assert.deepEqual(
+    slices(doc).map(([anchors]) => anchors),
+    [
+      ["a1"],
+      ["a2"],
+      ["a3"],
+      ["a4"],
+      ["a5"],
+      ["a6"],
+      ["a7", "a8", "a9", "a10"],
+      ["a11", "a12"],
+      ["a13"],
+      ["a14"],
+      ["a15"],
+      ["a16"],
+      ["a17"],
+      ["a18"],
+      ["a19"],
+      ["a20"],
+    ],
+  );
+  assert.equal(slices(doc)[6]?.[1], "- first\n\n  3. nested\n  4. nested two\n- second");
+  assert.deepEqual(doc.warnings, [
+    { code: "needs_ocr", message: "page 4 has no text layer; its text needs OCR", anchor: "a21" },
+    { code: "page_failed", message: "page 2 could not be read: boom", anchor: "a22" },
+  ]);
+  const sha = (...bytes: number[]) =>
+    createHash("sha256").update(Uint8Array.from(bytes)).digest("hex");
+  assert.deepEqual(doc.assets, [
+    {
+      id: "page1",
+      name: "page-1.png",
+      mediaType: "image/png",
+      byteLength: 2,
+      sha256: sha(9, 9),
+      anchor: "a6",
+    },
+    {
+      id: "image1",
+      name: "page-1-im_1.png",
+      mediaType: "image/png",
+      byteLength: 3,
+      sha256: sha(1, 2, 3),
+      anchor: "a23",
+    },
+    {
+      id: "image2",
+      name: "page-2-j.jpg",
+      mediaType: "image/jpeg",
+      byteLength: 2,
+      sha256: sha(4, 5),
+      anchor: "a24",
+    },
+    {
+      id: "image3",
+      name: "page-2-w.webp",
+      mediaType: "image/webp",
+      byteLength: 1,
+      sha256: sha(6),
+      anchor: "a25",
+    },
+  ]);
+  assert.deepEqual(doc.metadata, {
+    mediaType: "application/pdf",
+    pageCount: 4,
+    properties: { creator: "c", producer: "p" },
+  });
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+});

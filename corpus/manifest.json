@@ -1059,6 +1059,153 @@
         "anchors": ["time"],
         "durationS": 105.72
       }
+    },
+    {
+      "id": "image-png",
+      "name": "testPNG.png",
+      "mediaType": "image/png",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testPNG.png",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "2c2e204a9e7434d22d906e5b82b9ee93a1f2480b87f9be572fcd7adb0cb59244",
+      "size": 17041,
+      "variants": [],
+      "expect": {
+        "converts": false,
+        "error": "unavailable"
+      },
+      "expectWithPeer": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-jpeg",
+      "name": "testJPEG.jpg",
+      "mediaType": "image/jpeg",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testJPEG.jpg",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "643dbb91a62b47947d320a588aa9d837640cc9baf3fe00010c9fe52b3fef8a1a",
+      "size": 7686,
+      "variants": [],
+      "expect": {
+        "converts": false,
+        "error": "unavailable"
+      },
+      "expectWithPeer": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-tiff",
+      "name": "testTIFF.tif",
+      "mediaType": "image/tiff",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testTIFF.tif",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "04c72da5af0ec9e3f2e96d70cf674f0c42255aeacd3fd23243010a7c208d11bc",
+      "size": 25584,
+      "variants": [],
+      "expect": {
+        "converts": false,
+        "error": "unavailable"
+      },
+      "expectWithPeer": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-webp",
+      "name": "testWEBP.webp",
+      "mediaType": "image/webp",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testWEBP.webp",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "e554463b318059f0ab529b4f23a36106e71a34b8dc490d5b6de00dc3e6268d24",
+      "size": 3442,
+      "variants": [],
+      "expect": {
+        "converts": false,
+        "error": "unavailable"
+      },
+      "expectWithPeer": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-bmp",
+      "name": "testBMP.bmp",
+      "mediaType": "image/bmp",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testBMP.bmp",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "38cf86894695693e9b2aef817ea0abc74b7e605f0c1d3993b07725838c840c67",
+      "size": 22554,
+      "variants": [],
+      "expect": {
+        "converts": false,
+        "error": "unavailable"
+      },
+      "expectWithPeer": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-gif",
+      "name": "testGIF.gif",
+      "mediaType": "image/gif",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testGIF.gif",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "be7640cdd892bd7b00e1627a8149fc72e7b46bd196802f5938ebe7773c61fa3a",
+      "size": 8495,
+      "variants": [],
+      "expect": {
+        "converts": false,
+        "error": "unavailable"
+      },
+      "expectWithPeer": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-svg",
+      "name": "testSVG.svg",
+      "mediaType": "image/svg+xml",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pkg-module/src/test/resources/test-documents/testSVG.svg",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "dcec12bfcf033616c9c87de1b1a7a3bf2c9c94cd447ba932200436f5f523e7e7",
+      "size": 308,
+      "variants": [],
+      "expect": {
+        "converts": false,
+        "error": "unavailable"
+      },
+      "expectWithPeer": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
     }
   ]
 }

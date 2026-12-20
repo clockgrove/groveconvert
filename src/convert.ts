@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
-import type { Converter, ConverterInput, ConverterResult, Estimate, Hints } from "./converter.ts";
+import type {
+  Converter,
+  ConverterInput,
+  ConverterResult,
+  Estimate,
+  Hints,
+  OcrOptions,
+} from "./converter.ts";
 import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
@@ -20,6 +27,8 @@ export interface ConvertOptions {
   /** File name; its extension helps tell text formats apart. */
   name?: string;
   hints?: Hints;
+  /** OCR data the caller allows converters to load; without it no OCR data is loaded or downloaded. */
+  ocr?: OcrOptions;
   /** Overrides of `defaultLimits`. */
   limits?: Partial<Limits>;
   /** Id of the converter to use; required for one that leaves the machine. */
@@ -129,6 +138,7 @@ export interface AssetStore {
 export interface PipelineOptions {
   name?: string;
   hints?: Hints;
+  ocr?: OcrOptions;
   limits: Limits;
   converter?: string;
   registry: Registry;
@@ -148,6 +158,7 @@ async function prepare(
   const converter = await options.registry.select(mediaType, options.converter);
   const input: ConverterInput = { bytes, mediaType, hints, limits, depth: options.depth };
   if (name !== undefined) input.name = name;
+  if (options.ocr !== undefined) input.ocr = options.ocr;
   return { converter, input };
 }
 
@@ -217,6 +228,7 @@ export async function runPipeline(
     return runPipeline(child.bytes, {
       name: child.name,
       hints: child.hints,
+      ocr: options.ocr,
       limits,
       registry,
       depth: depth + 1,
@@ -289,6 +301,7 @@ function runInWorker<T>(
     bytes,
     name: options.name,
     hints: options.hints,
+    ocr: options.ocr,
     limits,
     converter: options.converter,
     depth: 0,
@@ -356,6 +369,7 @@ export async function dispatch<T>(
   const pipeline = {
     name: options.name,
     hints: options.hints,
+    ocr: options.ocr,
     limits,
     converter: options.converter,
     registry,

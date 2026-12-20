@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ConvertError, convert, defaultLimits } from "../src/index.ts";
+import { ConvertError, available, convert, defaultLimits } from "../src/index.ts";
 import {
   checkOutcome,
   coverageProblems,
@@ -140,6 +140,7 @@ export async function runEntry(
   entry: ManifestEntry,
   cache: string,
   defaultTimeout: number,
+  peer = false,
 ): Promise<{ reasons: string[]; elapsedMs: number }> {
   const timeoutMs = entry.timeoutMs ?? defaultTimeout;
   let bytes: Uint8Array;
@@ -150,7 +151,16 @@ export async function runEntry(
   }
   if (entry.truncateTo !== undefined) bytes = bytes.subarray(0, entry.truncateTo);
   const outcome = await runConvert(entry, bytes, timeoutMs);
-  return { reasons: checkOutcome(entry, outcome, timeoutMs), elapsedMs: outcome.elapsedMs };
+  return {
+    reasons: checkOutcome(entry, outcome, timeoutMs, peer),
+    elapsedMs: outcome.elapsedMs,
+  };
+}
+
+/** Whether either LiteParse peer can run here, which decides the expectation of an entry with `expectWithPeer`. */
+export async function liteparseInstalled(): Promise<boolean> {
+  const { converters } = await available();
+  return converters.includes("liteparse") || converters.includes("liteparse-wasm");
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -186,11 +196,18 @@ async function main(argv: string[]): Promise<number> {
   }
   const selected =
     options.only.length > 0 ? files.filter((f) => options.only.includes(f.id)) : files;
+  const peer = await liteparseInstalled();
+  console.log(
+    peer
+      ? "LiteParse peer installed: entries with expectWithPeer must convert"
+      : "no LiteParse peer installed: entries with expectWithPeer must meet expect",
+  );
   for (const entry of selected) {
     const { reasons, elapsedMs } = await runEntry(
       entry,
       cache,
       options.timeout ?? defaultLimits.timeoutMs,
+      peer,
     );
     if (reasons.length === 0) console.log(`ok   ${entry.id} (${elapsedMs} ms)`);
     for (const reason of reasons) {

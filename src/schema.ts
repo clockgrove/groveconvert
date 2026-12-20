@@ -125,6 +125,7 @@ export const canonicalDocumentSchema = {
         mediaType: text,
         byteLength: { type: "integer", minimum: 0 },
         sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+        anchor: id,
       },
     },
     warning: {

@@ -41,10 +41,12 @@ export class Registry {
         );
       }
       if (!(await c.available())) {
-        throw new ConvertError("unavailable", `Converter ${named} is not available`, {
-          converter: named,
-          mediaType,
-        });
+        const reason = await c.unavailableReason?.();
+        throw new ConvertError(
+          "unavailable",
+          `Converter ${named} is not available${reason === undefined ? "" : `: ${reason}`}`,
+          { converter: named, mediaType, ...(reason === undefined ? {} : { reasons: [reason] }) },
+        );
       }
       return c;
     }
@@ -52,9 +54,17 @@ export class Registry {
     const local = candidates.filter((c) => !c.leavesMachine);
     for (const c of local) if (await c.available()) return c;
     if (local.length > 0) {
-      throw new ConvertError("unavailable", `No local converter for ${mediaType} is available`, {
-        mediaType,
-      });
+      const reasons: string[] = [];
+      for (const c of local) {
+        const reason = await c.unavailableReason?.();
+        if (reason !== undefined) reasons.push(reason);
+      }
+      const why = reasons.length === 0 ? "" : `: ${reasons.join("; ")}`;
+      throw new ConvertError(
+        "unavailable",
+        `No local converter for ${mediaType} is available${why}`,
+        reasons.length === 0 ? { mediaType } : { mediaType, reasons },
+      );
     }
     if (candidates.length > 0) {
       throw new ConvertError(

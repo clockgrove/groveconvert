@@ -71,5 +71,17 @@
     "read-excel-file": "9.3.29",
     "rtf-stream-parser": "4.0.0",
     "yaml": "2.9.1"
+  },
+  "peerDependencies": {
+    "@llamaindex/liteparse": "2.26.0",
+    "@llamaindex/liteparse-wasm": "2.26.0"
+  },
+  "peerDependenciesMeta": {
+    "@llamaindex/liteparse": {
+      "optional": true
+    },
+    "@llamaindex/liteparse-wasm": {
+      "optional": true
+    }
   }
 }

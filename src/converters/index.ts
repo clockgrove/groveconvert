@@ -4,6 +4,7 @@ import { captionsConverter } from "./captions.ts";
 import { csvConverter } from "./csv.ts";
 import { emailConverter } from "./email.ts";
 import { htmlConverter } from "./html.ts";
+import { liteparseConverter, liteparseWasmConverter } from "./liteparse.ts";
 import { markdownConverter } from "./markdown.ts";
 import { pdfConverter } from "./pdf.ts";
 import { xlsxConverter } from "./xlsx.ts";
@@ -14,6 +15,8 @@ export const builtinConverters = [
   csvConverter,
   xlsxConverter,
   captionsConverter,
+  liteparseConverter,
+  liteparseWasmConverter,
   pdfConverter,
   anydocConverter,
   emailConverter,
@@ -30,6 +33,8 @@ export {
   csvConverter,
   emailConverter,
   htmlConverter,
+  liteparseConverter,
+  liteparseWasmConverter,
   markdownConverter,
   pdfConverter,
   xlsxConverter,

@@ -52,7 +52,7 @@ const encrypted = (message: string) =>
  */
 const activeContent = /\/(JavaScript|JS|OpenAction|AA|Launch|EmbeddedFile)(?![A-Za-z0-9])/g;
 
-function activeNames(bytes: Uint8Array): string[] {
+export function activeNames(bytes: Uint8Array): string[] {
   const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
   return [...new Set([...text.matchAll(activeContent)].map((m) => m[1] as string))].sort();
 }
@@ -91,7 +91,7 @@ function dictionaryAt(text: string, start: number): string | undefined {
  * has an `/Encrypt` entry: where the PDF format records encryption. The engine cannot say,
  * since an encrypted file only reads to it as having no readable pages.
  */
-function hasEncrypt(bytes: Uint8Array): boolean {
+export function hasEncrypt(bytes: Uint8Array): boolean {
   const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
   const key = /\/Encrypt(?![A-Za-z0-9])/;
   for (const m of text.matchAll(/\btrailer\s*<</g)) {

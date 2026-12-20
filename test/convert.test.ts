@@ -33,6 +33,23 @@ const hang = (over: Partial<Converter> = {}): Converter => ({
   ...over,
 });
 
+test("a caller's own converter receives the ocr options exactly as given, and none otherwise", async () => {
+  const seen: Array<Record<string, unknown>> = [];
+  const spy = hang({
+    id: "spy",
+    convert: async (input) => {
+      seen.push(input as unknown as Record<string, unknown>);
+      return { tree: { type: "root", children: [] }, anchors: [], warnings: [], assets: [] };
+    },
+  });
+  const csv = () => new TextEncoder().encode("a,b\n1,2\n");
+  const ocr = { tessdataPath: "/data/tess", language: "eng+deu", allowDownloads: ["tessdata"] };
+  await convert(csv(), { name: "x.csv", ocr, converters: [spy], converter: "spy" });
+  await convert(csv(), { name: "x.csv", converters: [spy], converter: "spy" });
+  assert.deepEqual(seen[0]?.ocr, ocr);
+  assert.equal("ocr" in (seen[1] ?? {}), false);
+});
+
 test("every input shape converts to a schema-valid document", async () => {
   const file = new Uint8Array(await readFile(fixture("csv/regions.csv")));
   const web = () =>
@@ -162,7 +179,7 @@ test("a hosted converter is used only when named", async () => {
   });
   const pdf = new Uint8Array(await readFile(fixture("pdf/report.pdf")));
   const local = await convert(pdf, { converters: [hosted] });
-  assert.match(local.producer.converter, /^pdf/);
+  assert.match(local.producer.converter, /^(pdf|liteparse)/);
   assert.equal(calls, 0);
   const named = await convert(pdf, { converters: [hosted], converter: "hosted" });
   assert.equal(named.producer.converter, "hosted@1");
@@ -190,7 +207,7 @@ test("a converter that throws a plain error becomes convert_failed", async () =>
 test("estimate reports pages and bytes without converting", async () => {
   const path = fixture("pdf/report.pdf");
   const bytes = new Uint8Array(await readFile(path));
-  assert.deepEqual(await estimate(bytes), {
+  assert.deepEqual(await estimate(bytes, { converter: "pdf" }), {
     mediaType: "application/pdf",
     bytes: (await stat(path)).size,
     pages: 2,

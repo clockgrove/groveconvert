@@ -1,0 +1,79 @@
+{
+  "totalPages": 2,
+  "pages": [
+    {
+      "pageNum": 1,
+      "width": 612,
+      "height": 792,
+      "text": "Quarterly report\nRevenue grew steadily across all regions.",
+      "markdown": "",
+      "textItems": [],
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "Quarterly report Revenue grew steadily across all regions.",
+          "bold": false,
+          "italic": false,
+          "bbox": {
+            "x": 72,
+            "y": 60.65997314453125,
+            "width": 221,
+            "height": 38
+          },
+          "textItemIndices": [0, 1]
+        }
+      ]
+    },
+    {
+      "pageNum": 2,
+      "width": 612,
+      "height": 792,
+      "text": "Costs stayed flat while headcount held steady.",
+      "markdown": "",
+      "textItems": [],
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "Costs stayed flat while headcount held steady.",
+          "bold": false,
+          "italic": false,
+          "bbox": {
+            "x": 72,
+            "y": 60.65997314453125,
+            "width": 247,
+            "height": 14
+          },
+          "textItemIndices": [0]
+        }
+      ]
+    }
+  ],
+  "outline": [],
+  "pageErrors": [],
+  "text": "Quarterly report\nRevenue grew steadily across all regions.\n\nCosts stayed flat while headcount held steady.",
+  "images": [],
+  "screenshots": [
+    {
+      "pageNum": 1,
+      "width": 85,
+      "height": 110,
+      "imageBuffer": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAFUAAABuCAYAAABWSF80AAADsUlEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/aNlf9RwEguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAAQvgszk3nvvZRgGADITgKOjI56fzOT/KQAqL4K9vT3+6I/+iPPnzwOwsbHB/v4+W1tbXHfddazXa3Z3d5nNZly4cIFXfuVX5sVf/MX5fwgA2TYvoswkIrjfNE0cHh5y7NgxDg4O6Puevu/5fwyA4EUwTRO33347mckD1Vo5duwYAFtbW/R9z/0yE4BhGLjvvvt4YS5evMj9WmsMw8D/UgBUXgSXLl3id37ndxjHkb7v6fuejY0NDg8POXnyJBcvXuTcuXMcO3aMa6+9lt3dXS5dusRisWB/f5/M5NGPfjR33XUXi8WC1WpFKYW+77nmmmv43d/9Xd7xHd+RP/7jP2Z/f5/t7W02NjYYx5FXfuVX5uabb+Z/CQBk2/w7tNY4d+4cp0+fppTC8zNNE4eHhxw7dowXprXGuXPnOH36NKUU/hcCQLbNVf9RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgD/CDOwn+waXZVXAAAAAElFTkSuQmCC"
+      },
+      "isSolidFill": false,
+      "rects": []
+    },
+    {
+      "pageNum": 2,
+      "width": 85,
+      "height": 110,
+      "imageBuffer": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAFUAAABuCAYAAABWSF80AAADVUlEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/aNlf9RwEguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAAQvgszknnvuYRgGMpP7tdZ4oMPDQ86ePUtmAjAMAwcHB6zXa1prDMPA/VarFQ80DAPDMNBa4+joiGEYyEzuNwwDrTX+hwOg8iLY39/n7/7u79jf3+e+++7jmmuu4cyZMzzlKU9hHEdOnjxJRABw8eJF+r7nkY98JH/2Z3/GyZMnkcSLv/iL89d//dfYppRCZlJKYbFYYJvMpOs6Ll26hCROnz7NpUuXODo6ous6Dg4OeMmXfEle7dVejf/BAJBt8+9weHhIKYX5fM5/psPDQ0opzOdz/gcDQLbNVf9RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgDBVf+RAAiu+o8EQHDVfyQAgqv+IwEQXPUfCYDgqv9IAARX/UcCILjqPxIAwVX/kQAIrvqPBEBw1X8kAIKr/iMBEFz1HwmA4Kr/SAAEV/1HAiC46j8SAMFV/5EACK76jwRAcNV/JACCq/4jARBc9R8JgOCq/0gABFf9RwIguOo/EgDBVf+RAAiu+o8EQHDVfyQA/hERo4YjKJ0IQgAAAABJRU5ErkJggg=="
+      },
+      "isSolidFill": false,
+      "rects": []
+    }
+  ],
+  "imageErrorCount": 0,
+  "creator": "make.ts"
+}

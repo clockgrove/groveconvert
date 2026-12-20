@@ -19,6 +19,8 @@ export interface ConverterInput {
   limits: Limits;
   /** Attachment nesting depth; 0 for the top-level file. */
   depth: number;
+  /** OCR the caller allows; absent means no OCR data is loaded or fetched. */
+  ocr?: OcrOptions;
   /** When true, return the bytes of each listed asset in `ConverterResult.assetBytes`. */
   keepAssets?: boolean;
   /** Converts an embedded file through the same pipeline, one level deeper. */
@@ -51,6 +53,17 @@ export interface Estimate {
   pages: number;
   /** Whether `pages` is counted rather than guessed. */
   pagesExact: boolean;
+  /** Pages with no usable text layer, when the converter can tell. */
+  pagesNeedingOcr?: number;
+}
+
+export interface OcrOptions {
+  /** Directory holding Tesseract `<language>.traineddata` files; OCR data loads only from here unless a download is allowed. */
+  tessdataPath?: string;
+  /** Tesseract language codes joined by `+`; default `eng`. */
+  language?: string;
+  /** Downloads the caller allows by name; `"tessdata"` lets a converter fetch Tesseract data for `language`. Nothing is downloaded otherwise. */
+  allowDownloads?: string[];
 }
 
 export interface Converter {
@@ -68,6 +81,8 @@ export interface Converter {
   readonly deterministic: boolean;
   /** Whether the converter can run here (tool on PATH, key present). */
   available(): Promise<boolean>;
+  /** Why `available()` is false, when the converter can say: a missing peer and its install command, or the error that stopped it loading. */
+  unavailableReason?(): Promise<string | undefined>;
   /** Forecasts size and pages without converting. */
   estimate(input: ConverterInput): Promise<Estimate>;
   /** Converts the input; throws `ConvertError` on failure. */

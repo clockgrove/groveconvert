@@ -4,22 +4,26 @@ What each built-in converter reads, and the anchors, metadata and warnings it wr
 
 Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`, `a2`, … in order of first use, and identical anchors share one id. A block before the first anchor point, such as text before the first heading, has no segment.
 
-| Format                     | Media types                                                                                                                                                            | Converter  | Library                                                              |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------- |
-| PDF                        | `application/pdf`                                                                                                                                                      | `pdf`      | `@firecrawl/pdf-inspector-wasm`                                      |
-| DOCX, DOCM, ODT, RTF, EPUB | `…wordprocessingml.document`, `application/vnd.ms-word.document.macroEnabled.12`, `application/vnd.oasis.opendocument.text`, `application/rtf`, `application/epub+zip` | `anydoc`   | `@firecrawl/anydoc-wasm`                                             |
-| PPTX, PPTM, ODP            | `…presentationml.presentation`, `application/vnd.ms-powerpoint.presentation.macroEnabled.12`, `application/vnd.oasis.opendocument.presentation`                        | `anydoc`   | `@firecrawl/anydoc-wasm`                                             |
-| XLSB, ODS                  | `application/vnd.ms-excel.sheet.binary.macroEnabled.12`, `application/vnd.oasis.opendocument.spreadsheet`                                                              | `anydoc`   | `@firecrawl/anydoc-wasm`                                             |
-| XLSX, XLSM                 | `…spreadsheetml.sheet`, `application/vnd.ms-excel.sheet.macroEnabled.12`                                                                                               | `xlsx`     | `read-excel-file`                                                    |
-| CSV, TSV                   | `text/csv`, `text/tab-separated-values`                                                                                                                                | `csv`      | `papaparse`                                                          |
-| HTML                       | `text/html`                                                                                                                                                            | `html`     | `hast-util-from-html`, `hast-util-to-mdast`                          |
-| Markdown                   | `text/markdown`                                                                                                                                                        | `markdown` | `mdast-util-from-markdown` with GFM, math, YAML frontmatter          |
-| EML, MSG                   | `message/rfc822`, `application/vnd.ms-outlook`                                                                                                                         | `email`    | `postal-mime`; `@kenjiuno/msgreader` and `rtf-stream-parser` for MSG |
-| WebVTT, SRT                | `text/vtt`, `application/x-subrip`                                                                                                                                     | `captions` | `media-captions`                                                     |
+| Format                               | Media types                                                                                                                                                            | Converter                     | Library                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------- |
+| PDF                                  | `application/pdf`                                                                                                                                                      | `pdf`                         | `@firecrawl/pdf-inspector-wasm`                                        |
+| PDF, with a LiteParse peer           | `application/pdf`                                                                                                                                                      | `liteparse`, `liteparse-wasm` | `@llamaindex/liteparse`, `@llamaindex/liteparse-wasm` (optional peers) |
+| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `image/png`, `image/jpeg`, `image/tiff`, `image/webp`, `image/bmp`, `image/gif`, `image/svg+xml`                                                                       | `liteparse`, `liteparse-wasm` | `@llamaindex/liteparse`, `@llamaindex/liteparse-wasm` (optional peers) |
+| DOCX, DOCM, ODT, RTF, EPUB           | `…wordprocessingml.document`, `application/vnd.ms-word.document.macroEnabled.12`, `application/vnd.oasis.opendocument.text`, `application/rtf`, `application/epub+zip` | `anydoc`                      | `@firecrawl/anydoc-wasm`                                               |
+| PPTX, PPTM, ODP                      | `…presentationml.presentation`, `application/vnd.ms-powerpoint.presentation.macroEnabled.12`, `application/vnd.oasis.opendocument.presentation`                        | `anydoc`                      | `@firecrawl/anydoc-wasm`                                               |
+| XLSB, ODS                            | `application/vnd.ms-excel.sheet.binary.macroEnabled.12`, `application/vnd.oasis.opendocument.spreadsheet`                                                              | `anydoc`                      | `@firecrawl/anydoc-wasm`                                               |
+| XLSX, XLSM                           | `…spreadsheetml.sheet`, `application/vnd.ms-excel.sheet.macroEnabled.12`                                                                                               | `xlsx`                        | `read-excel-file`                                                      |
+| CSV, TSV                             | `text/csv`, `text/tab-separated-values`                                                                                                                                | `csv`                         | `papaparse`                                                            |
+| HTML                                 | `text/html`                                                                                                                                                            | `html`                        | `hast-util-from-html`, `hast-util-to-mdast`                            |
+| Markdown                             | `text/markdown`                                                                                                                                                        | `markdown`                    | `mdast-util-from-markdown` with GFM, math, YAML frontmatter            |
+| EML, MSG                             | `message/rfc822`, `application/vnd.ms-outlook`                                                                                                                         | `email`                       | `postal-mime`; `@kenjiuno/msgreader` and `rtf-stream-parser` for MSG   |
+| WebVTT, SRT                          | `text/vtt`, `application/x-subrip`                                                                                                                                     | `captions`                    | `media-captions`                                                       |
 
 `…` stands for `application/vnd.openxmlformats-officedocument.`.
 
 ## PDF
+
+This is the `pdf` converter, the text-layer engine. With a LiteParse peer installed, PDFs go to LiteParse unless you name `pdf`; see [PDF and images with LiteParse](#pdf-and-images-with-liteparse).
 
 - **Anchors:** `{ page }`, 1-based, one per page with text. No `bbox`.
 - **Metadata:** `title`, `authors`, `created`, `modified`, `pageCount`; `properties.subject`, `keywords`, `creator`, `producer` when present.
@@ -27,6 +31,20 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 - **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`.
 
 The page count is exact, so `maxPages` applies.
+
+## PDF and images with LiteParse
+
+Two optional peers, pinned to `2.26.0` exactly, add the converters `liteparse` (native, `npm install --save-exact @llamaindex/liteparse@2.26.0`) and `liteparse-wasm` (WebAssembly, `npm install --save-exact @llamaindex/liteparse-wasm@2.26.0`). For PDF the order is `liteparse`, `liteparse-wasm`, `pdf`. Images convert only through these peers; without one they fail with `unavailable`, naming the peers and their install commands. The Markdown goes through the same serializer as every converter, so a PDF has the same Markdown shape with or without LiteParse.
+
+- **Anchors:** `{ page, bbox }` on every block, `bbox` being `[x0, y0, x1, y1]` in PDF points with a top-left origin, rounded to two decimals. An image is page 1. A page with no blocks gets `{ page }` for its warnings.
+- **Blocks:** headings, paragraphs, lists, code, tables and rules, as LiteParse lays them out.
+- **Assets** (native only): page screenshots `page-<n>.png` anchored to `{ page }`, and embedded images anchored to `{ page, bbox }`. Like all assets, they are listed by name, media type, byte length and sha256; the bytes are not in the document, and figures do not appear in the Markdown.
+- **OCR** (native only): with `ocr.tessdataPath` or `ocr.allowDownloads: ["tessdata"]`, Tesseract reads pages that need it. Without either, OCR is off and nothing is loaded or downloaded. See [api.md](api.md#ocr).
+- **Metadata:** `pageCount`; `properties.creator` and `producer` when present.
+- **Warnings:** `needs_ocr`, anchored to the page, for a page still without text (always, on the wasm peer, for an image). `page_failed` for a page LiteParse could not read; the others are still converted. `active_content_ignored` as for `pdf`.
+- **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`. An SVG with a reference that leaves the file (an `href` or CSS `url()` naming a path or URL, `@import`, an entity declaration) fails with `input_refused`, `reason: "external_reference"`, before LiteParse sees it; fragment references (`#id`) and embedded PNG, JPEG, GIF or WebP data are kept. Missing OCR data in `tessdataPath` fails with `unavailable`.
+
+`estimate()` counts pages exactly and adds `pagesNeedingOcr`, the pages with no usable text layer.
 
 ## Word processing: DOCX, DOCM, ODT, RTF, EPUB
 

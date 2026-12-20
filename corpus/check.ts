@@ -59,7 +59,10 @@ export interface ManifestEntry {
   variants: Variant[];
   truncateTo?: number;
   timeoutMs?: number;
+  /** The outcome when no LiteParse peer is installed, or always when `expectWithPeer` is absent. */
   expect: Expectation;
+  /** The outcome when a LiteParse peer is installed, for a file only LiteParse converts. */
+  expectWithPeer?: ConvertExpectation;
 }
 
 /** The corpus manifest. */
@@ -155,73 +158,73 @@ function validateUrl(url: unknown, where: string, out: string[]): void {
   }
 }
 
-function validateExpect(expect: unknown, where: string, out: string[]): void {
+function validateExpect(expect: unknown, where: string, out: string[], key = "expect"): void {
   if (!isObj(expect)) {
-    out.push(`${where}: expect must be an object`);
+    out.push(`${where}: ${key} must be an object`);
     return;
   }
   if (expect.converts === false) {
-    unknownKeys(expect, ["converts", "error", "limit"], `${where}.expect`, out);
+    unknownKeys(expect, ["converts", "error", "limit"], `${where}.${key}`, out);
     if (
       typeof expect.error !== "string" ||
       !(errorCodes as readonly string[]).includes(expect.error)
     ) {
-      out.push(`${where}: expect.error must be one of ${errorCodes.join(", ")}`);
+      out.push(`${where}: ${key}.error must be one of ${errorCodes.join(", ")}`);
     }
     if (
       expect.limit !== undefined &&
       !(typeof expect.limit === "string" && Object.hasOwn(defaultLimits, expect.limit))
     ) {
-      out.push(`${where}: expect.limit must be a key of the limits`);
+      out.push(`${where}: ${key}.limit must be a key of the limits`);
     }
     return;
   }
   if (expect.converts !== true) {
-    out.push(`${where}: expect.converts must be true or false`);
+    out.push(`${where}: ${key}.converts must be true or false`);
     return;
   }
   unknownKeys(
     expect,
     ["converts", "text", "phrases", "anchors", "pages", "slides", "sheets", "durationS"],
-    `${where}.expect`,
+    `${where}.${key}`,
     out,
   );
   if (expect.text !== undefined && typeof expect.text !== "boolean") {
-    out.push(`${where}: expect.text must be a boolean`);
+    out.push(`${where}: ${key}.text must be a boolean`);
   }
   if (!Array.isArray(expect.phrases) || !expect.phrases.every(isStr)) {
-    out.push(`${where}: expect.phrases must be an array of non-empty strings`);
+    out.push(`${where}: ${key}.phrases must be an array of non-empty strings`);
   } else if (expect.phrases.length === 0 && expect.text !== false) {
-    out.push(`${where}: expect.phrases may be empty only when text is false`);
+    out.push(`${where}: ${key}.phrases may be empty only when text is false`);
   }
   if (
     !Array.isArray(expect.anchors) ||
     !expect.anchors.every((k) => anchorKinds.includes(k as AnchorKind))
   ) {
-    out.push(`${where}: expect.anchors must be an array of ${anchorKinds.join(", ")}`);
+    out.push(`${where}: ${key}.anchors must be an array of ${anchorKinds.join(", ")}`);
   }
-  for (const key of ["pages", "slides"]) {
-    if (expect[key] !== undefined && !isPosInt(expect[key])) {
-      out.push(`${where}: expect.${key} must be a positive integer`);
+  for (const count of ["pages", "slides"]) {
+    if (expect[count] !== undefined && !isPosInt(expect[count])) {
+      out.push(`${where}: ${key}.${count} must be a positive integer`);
     }
   }
   if (
     expect.sheets !== undefined &&
     !(Array.isArray(expect.sheets) && expect.sheets.every((s) => typeof s === "string"))
   ) {
-    out.push(`${where}: expect.sheets must be an array of strings`);
+    out.push(`${where}: ${key}.sheets must be an array of strings`);
   } else if (
     Array.isArray(expect.anchors) &&
     expect.anchors.includes("sheet") &&
     expect.sheets === undefined
   ) {
-    out.push(`${where}: expect.sheets is required when sheet anchors are expected`);
+    out.push(`${where}: ${key}.sheets is required when sheet anchors are expected`);
   }
   if (
     expect.durationS !== undefined &&
     !(typeof expect.durationS === "number" && expect.durationS > 0)
   ) {
-    out.push(`${where}: expect.durationS must be a positive number`);
+    out.push(`${where}: ${key}.durationS must be a positive number`);
   }
 }
 
@@ -246,6 +249,7 @@ function validateEntry(entry: unknown, index: number, ids: Set<string>, out: str
       "truncateTo",
       "timeoutMs",
       "expect",
+      "expectWithPeer",
     ],
     where,
     out,
@@ -291,6 +295,13 @@ function validateEntry(entry: unknown, index: number, ids: Set<string>, out: str
     }
   }
   validateExpect(entry.expect, where, out);
+  if (entry.expectWithPeer !== undefined) {
+    if (isObj(entry.expectWithPeer) && entry.expectWithPeer.converts !== true) {
+      out.push(`${where}: expectWithPeer.converts must be true`);
+    } else {
+      validateExpect(entry.expectWithPeer, where, out, "expectWithPeer");
+    }
+  }
 }
 
 /** Every problem with a manifest value, `[]` when it is valid. */
@@ -439,9 +450,14 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** The reasons an outcome misses the entry's expectation, `[]` when it meets it. */
-export function checkOutcome(entry: ManifestEntry, outcome: Outcome, timeoutMs: number): string[] {
-  const { expect } = entry;
+/** The reasons an outcome misses the entry's expectation, `[]` when it meets it; `peer` says whether a LiteParse peer is installed. */
+export function checkOutcome(
+  entry: ManifestEntry,
+  outcome: Outcome,
+  timeoutMs: number,
+  peer = false,
+): string[] {
+  const expect = (peer ? entry.expectWithPeer : undefined) ?? entry.expect;
   if (outcome.ok) {
     if (!expect.converts) return [`converted, expected ${expect.error}`];
     return documentProblems(outcome.document, expect);
