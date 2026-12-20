@@ -38,14 +38,21 @@ function findScript(tool: string, relative: string[]): string {
   if (tool === "npm" && process.env.npm_execpath?.endsWith("npm-cli.js")) {
     candidates.unshift(process.env.npm_execpath);
   }
+  // A launcher on PATH is a symlink to the script (Unix) or an npm shim (tool.cmd on Windows) whose
+  // package sits in node_modules beside it, or in ../lib/node_modules for a Unix prefix.
   for (const directory of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (directory !== "") candidates.push(path.join(directory, tool));
+    if (directory === "") continue;
+    candidates.push(
+      path.join(directory, tool),
+      path.join(directory, "node_modules", tool, ...relative),
+      path.join(directory, "..", "lib", "node_modules", tool, ...relative),
+    );
   }
   for (const candidate of candidates) {
     const resolved = realOrNull(candidate);
     if (resolved?.endsWith(".js")) return resolved;
   }
-  throw new Error(`cannot locate the ${tool} script`);
+  throw new Error(`cannot locate the ${tool} script; looked in:\n${candidates.join("\n")}`);
 }
 
 function run(tool: "npm" | "corepack", args: string[], cwd: string): string {
