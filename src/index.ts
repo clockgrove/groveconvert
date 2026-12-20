@@ -8,7 +8,12 @@ export type {
 } from "./converter.ts";
 export type { Availability, MediaTypeRoute, MissingPeer } from "./describe.ts";
 export { available, describe } from "./describe.ts";
-export type { ConvertInput, ConvertOptions } from "./convert.ts";
+export type {
+  ConvertAssetsOptions,
+  ConvertInput,
+  ConvertOptions,
+  DocumentWithAssets,
+} from "./convert.ts";
 export { convert } from "./convert.ts";
 export {
   anydocConverter,

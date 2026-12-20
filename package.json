@@ -35,7 +35,8 @@
     "build": "tsc -p tsconfig.build.json",
     "prepack": "tsc -p tsconfig.build.json",
     "format": "biome format --write .",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "corpus": "node corpus/run.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -51,6 +52,7 @@
     "@firecrawl/anydoc-wasm": "0.2.5",
     "@firecrawl/pdf-inspector-wasm": "1.27.2",
     "@kenjiuno/msgreader": "1.29.0",
+    "chardet": "2.2.0",
     "fflate": "0.8.4",
     "file-type": "22.4.0",
     "hast-util-from-html": "2.1.0",

@@ -31,6 +31,23 @@ The whole input is read into memory first. A stream is cancelled as soon as it p
 
 The input is copied before conversion. Your buffer is never changed or detached.
 
+With `assets: true` it resolves to the document and the bytes of its assets:
+
+```ts
+convert(input: ConvertInput, options: ConvertAssetsOptions): Promise<DocumentWithAssets>
+
+interface DocumentWithAssets {
+  document: CanonicalDocument;
+  assets: Map<string, Uint8Array>; // sha256 -> bytes
+}
+```
+
+`ConvertAssetsOptions` is `ConvertOptions` plus `assets: true`. Without `assets: true`, `convert` resolves to the bare `CanonicalDocument` and keeps no asset bytes.
+
+The keys are 64 lowercase hex characters, the `sha256` listed on each asset. The map covers the assets of the document and of its `children`, the converted email attachments. Assets with the same hash share one entry. An asset with no `sha256`, or whose converter returned no bytes, has no entry. The pipeline checks each entry's SHA-256 against the listed `sha256` before returning it. The [recipe](recipes.md#save-a-documents-assets) saves them to disk.
+
+The document format is unchanged: the bytes travel beside the document, not in it.
+
 ## estimate
 
 ```ts
@@ -53,7 +70,7 @@ interface Estimate {
 
 ## Options
 
-`convert` and `estimate` take the same options. All are optional.
+`convert` and `estimate` take the same options. All are optional. `estimate` ignores `assets`.
 
 | Option       | Type              | Meaning                                                                                              |
 | ------------ | ----------------- | ---------------------------------------------------------------------------------------------------- |
@@ -63,6 +80,7 @@ interface Estimate {
 | `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                |
 | `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry). |
 | `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                       |
+| `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).          |
 
 `Hints`:
 
@@ -72,7 +90,7 @@ interface Estimate {
 | `encoding`  | Text encoding of a text file, such as `windows-1252`. A byte order mark still wins.        |
 | `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.                   |
 
-Without an `encoding` hint, text is read as UTF-8 if it decodes cleanly, and as windows-1252 otherwise.
+Without an `encoding` hint, text is read as UTF-8 if it decodes cleanly, and otherwise in the legacy encoding that `chardet` (ICU's detector) ranks first, or windows-1252 when it names none the Encoding Standard decodes. HTML first follows a `<meta>` charset in its first 1024 bytes, unless it declares UTF-8 and the bytes are not UTF-8.
 
 ### OCR
 
@@ -113,6 +131,7 @@ How each limit applies:
 - `maxZipEntries` and `maxInflatedBytes` are checked by scanning the zip directory before any parser runs. The scan also refuses encrypted entries and entry paths that contain `..`. Inflated size is measured, not taken from the headers.
 - `maxPages` is checked only when the page count is exact (`pagesExact`). A guess never refuses a file.
 - `maxAttachmentDepth` is not an error. An email at the limit keeps its attachments in `assets` but does not convert them, and gets a `max_attachment_depth` warning.
+- With `assets: true`, `maxBytes` also bounds each returned asset, and `maxInflatedBytes` bounds the bytes returned in total, document and children. An asset past either is not an error. It is left out of the map, stays listed in `document.assets`, and the document that lists it gets an `asset_over_limit` warning. The warning appears only when the caller asked for assets.
 
 ## Isolation
 
@@ -180,6 +199,8 @@ A `Converter` turns bytes of the media types it accepts into a Markdown tree wit
 | `estimate(input)`     | Returns an `Estimate` without converting.                                                                                                    |
 | `convert(input)`      | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children.                                    |
 
+When `ConverterInput.keepAssets` is true, return the bytes of each listed asset in `ConverterResult.assetBytes`, a `Map<string, Uint8Array>` keyed by `sha256`. A converter that ignores `keepAssets` is allowed: its assets have no entry. The built-in `anydoc` (office and EPUB images) and `email` (attachments) converters return their bytes.
+
 A converter returns a tree, not a string. Each top-level block carries its anchor ids in `data.anchors`. The package writes the Markdown with one serializer and fixed options (`-` bullets, `*` emphasis, fenced code, ATX headings) and computes the segments, so every converter's output has the same style and exact offsets. Adjacent blocks with the same anchors share one segment.
 
 Selection, for the detected type:
@@ -238,11 +259,11 @@ const routes = await describe();
 
 ## Other exports
 
-| Export                                                                                                                                                                                          | What it is                                                                                                                                                                                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canonicalDocumentSchema`                                                                                                                                                                       | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                                                                                        |
-| `serialize(tree)`                                                                                                                                                                               | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                            |
-| `toMarkdownOptions`                                                                                                                                                                             | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                      |
-| `AnchorBook`                                                                                                                                                                                    | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                      |
-| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `liteparseWasmConverter` | The built-in converters.                                                                                                                                                                                                                          |
-| Types                                                                                                                                                                                           | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`. |
+| Export                                                                                                                                                                                          | What it is                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canonicalDocumentSchema`                                                                                                                                                                       | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                                                                                                                                      |
+| `serialize(tree)`                                                                                                                                                                               | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                                                                          |
+| `toMarkdownOptions`                                                                                                                                                                             | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                                                                    |
+| `AnchorBook`                                                                                                                                                                                    | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                    |
+| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `liteparseWasmConverter` | The built-in converters.                                                                                                                                                                                                                                                                        |
+| Types                                                                                                                                                                                           | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`. |

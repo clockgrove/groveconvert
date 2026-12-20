@@ -11,7 +11,7 @@ import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
-import { decodeText } from "../text.ts";
+import { decodeHtml } from "../text.ts";
 
 export const htmlMediaType = "text/html";
 
@@ -275,7 +275,7 @@ export const htmlConverter: Converter = {
   async convert(input: ConverterInput): Promise<ConverterResult> {
     const book = new AnchorBook();
     try {
-      const text = decodeText(input.bytes, input.hints.encoding);
+      const text = decodeHtml(input.bytes, input.hints.encoding);
       const out = htmlToMdast(text, book);
       const metadata: NonNullable<ConverterResult["metadata"]> = {};
       if (out.title) metadata.title = out.title;

@@ -163,7 +163,9 @@ Binary resources found in the source, such as embedded images or email attachmen
 | `sha256`     | no       | string  | 64 lowercase hex characters.                                                                  |
 | `anchor`     | no       | string  | Non-empty id of the anchor where the asset sits in the source, such as a page or a box on it. |
 
-The format lists assets. It does not carry their bytes. The native LiteParse converter anchors page screenshots to `{ page }` and embedded images to `{ page, bbox }`:
+The format lists assets. It does not carry their bytes. To get them, pass `assets: true` to `convert`; the bytes come beside the document. See [convert](api.md#convert).
+
+The native LiteParse converter anchors page screenshots to `{ page }` and embedded images to `{ page, bbox }`:
 
 ```json
 {

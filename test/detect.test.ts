@@ -139,13 +139,15 @@ test("an unrecognised zip is unsupported", async () => {
   assert.equal(e.details.mediaType, "application/zip");
 });
 
-test("decodeText honours BOM, hint, UTF-8 and the windows-1252 fallback", () => {
+test("decodeText honours BOM, hint, UTF-8, then the detected legacy encoding", () => {
   assert.equal(decodeText(Uint8Array.of(0xef, 0xbb, 0xbf, 0x68, 0x69)), "hi");
   assert.equal(decodeText(Uint8Array.of(0xff, 0xfe, 0x68, 0x00)), "h");
   assert.equal(decodeText(Uint8Array.of(0xfe, 0xff, 0x00, 0x68)), "h");
   assert.equal(decodeText(Uint8Array.of(0xe9), "latin1"), "é");
   assert.equal(decodeText(enc("é")), "é");
-  assert.equal(decodeText(Uint8Array.of(0x80, 0xe9)), "€é");
+  const cp1252 = "Café prices rose to 5 € at the église in Zürich.";
+  const bytes = Uint8Array.from(cp1252, (c) => (c === "€" ? 0x80 : c.charCodeAt(0)));
+  assert.equal(decodeText(bytes), cp1252);
 });
 
 const bytesOf = (...parts: Array<number[] | string>) =>

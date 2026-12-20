@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { native, peerState, wasm } from "../src/peers.ts";
 
-const trap = fileURLToPath(new URL("./support/no-network.ts", import.meta.url));
+// `--import` takes a module specifier, so a file URL: a bare Windows path (D:\...) reads as scheme "d:".
+const trap = new URL("./support/no-network.ts", import.meta.url).href;
 const indexUrl = new URL("../src/index.ts", import.meta.url).href;
 const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
 

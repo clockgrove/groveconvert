@@ -21,6 +21,8 @@ export interface ConverterInput {
   depth: number;
   /** OCR the caller allows; absent means no OCR data is loaded or fetched. */
   ocr?: OcrOptions;
+  /** When true, return the bytes of each listed asset in `ConverterResult.assetBytes`. */
+  keepAssets?: boolean;
   /** Converts an embedded file through the same pipeline, one level deeper. */
   convertChild?: (child: {
     bytes: Uint8Array;
@@ -40,6 +42,8 @@ export interface ConverterResult {
   assets: Asset[];
   /** Documents embedded in the source. */
   children?: CanonicalDocument[];
+  /** Bytes of listed assets keyed by their `sha256`; only read when `keepAssets` was set. */
+  assetBytes?: Map<string, Uint8Array>;
 }
 
 /** Cheap forecast of a conversion. */

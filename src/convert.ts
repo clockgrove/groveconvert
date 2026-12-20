@@ -1,6 +1,14 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
-import type { Converter, ConverterInput, Estimate, Hints, OcrOptions } from "./converter.ts";
+import type {
+  Converter,
+  ConverterInput,
+  ConverterResult,
+  Estimate,
+  Hints,
+  OcrOptions,
+} from "./converter.ts";
 import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
@@ -27,6 +35,17 @@ export interface ConvertOptions {
   converter?: string;
   /** Extra converters registered after the built-ins; one of these, when selected, runs in the calling thread. */
   converters?: Converter[];
+}
+
+export interface ConvertAssetsOptions extends ConvertOptions {
+  /** Also return the bytes of every listed asset. */
+  assets: true;
+}
+
+export interface DocumentWithAssets {
+  document: CanonicalDocument;
+  /** Bytes of each listed asset, keyed by its sha256. */
+  assets: Map<string, Uint8Array>;
 }
 
 const zipTypes = new Set([
@@ -111,6 +130,11 @@ export async function readInput(input: ConvertInput, limits: Limits): Promise<Ui
   return out;
 }
 
+export interface AssetStore {
+  bytes: Map<string, Uint8Array>;
+  total: number;
+}
+
 export interface PipelineOptions {
   name?: string;
   hints?: Hints;
@@ -119,6 +143,7 @@ export interface PipelineOptions {
   converter?: string;
   registry: Registry;
   depth: number;
+  assets?: AssetStore;
 }
 
 /** Detects the type, pre-scans a zip container and selects the converter. */
@@ -157,6 +182,31 @@ export async function runEstimate(bytes: Uint8Array, options: PipelineOptions): 
   }
 }
 
+/** Moves the verified bytes of the listed assets into `store`, warning about those over a limit. */
+function keepAssetBytes(result: ConverterResult, store: AssetStore, limits: Limits): void {
+  for (const asset of result.assets) {
+    if (!asset.sha256 || store.bytes.has(asset.sha256)) continue;
+    const b = result.assetBytes?.get(asset.sha256);
+    if (b === undefined) continue;
+    if (createHash("sha256").update(b).digest("hex") !== asset.sha256) continue;
+    const which =
+      b.byteLength > limits.maxBytes
+        ? "maxBytes"
+        : store.total + b.byteLength > limits.maxInflatedBytes
+          ? "maxInflatedBytes"
+          : undefined;
+    if (which) {
+      result.warnings.push({
+        code: "asset_over_limit",
+        message: `Asset "${asset.name}" (${b.byteLength} bytes) was left out: it would pass the ${which} limit of ${limits[which]} bytes.`,
+      });
+      continue;
+    }
+    store.bytes.set(asset.sha256, new Uint8Array(b));
+    store.total += b.byteLength;
+  }
+}
+
 /** Detects, pre-scans containers, selects a converter and builds the canonical document. */
 export async function runPipeline(
   bytes: Uint8Array,
@@ -165,6 +215,8 @@ export async function runPipeline(
   const { limits, registry, depth } = options;
   const { converter, input } = await prepare(bytes, options);
   const { mediaType } = input;
+  const store = options.assets;
+  if (store) input.keepAssets = true;
   input.convertChild = async (child) => {
     if (depth + 1 > limits.maxAttachmentDepth) {
       throw refuse(
@@ -180,6 +232,7 @@ export async function runPipeline(
       limits,
       registry,
       depth: depth + 1,
+      assets: store,
     });
   };
   try {
@@ -191,6 +244,8 @@ export async function runPipeline(
       );
     }
     const result = await converter.convert(input);
+    if (store) keepAssetBytes(result, store, limits);
+    delete result.assetBytes;
     const language = input.hints.language;
     if (language && !result.metadata?.language) {
       result.metadata = { ...result.metadata, language };
@@ -222,7 +277,7 @@ export async function withTimeout<T>(work: Promise<T>, limits: Limits): Promise<
   }
 }
 
-type Task = "convert" | "estimate";
+type Task = "convert" | "convertAssets" | "estimate";
 type WorkerReply = { ok: true; result: unknown } | { ok: false; error: ErrorRecord };
 
 export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints"> {
@@ -320,6 +375,14 @@ export async function dispatch<T>(
     registry,
     depth: 0,
   };
+  if (task === "convertAssets") {
+    const assets: AssetStore = { bytes: new Map(), total: 0 };
+    const work = runPipeline(bytes, { ...pipeline, assets }).then((document) => ({
+      document,
+      assets: assets.bytes,
+    }));
+    return withTimeout(work as Promise<T>, limits);
+  }
   const work = task === "estimate" ? runEstimate(bytes, pipeline) : runPipeline(bytes, pipeline);
   return withTimeout(work as Promise<T>, limits);
 }
@@ -327,7 +390,13 @@ export async function dispatch<T>(
 /** Converts a file to a canonical document. */
 export function convert(
   input: ConvertInput,
-  options: ConvertOptions = {},
-): Promise<CanonicalDocument> {
-  return dispatch<CanonicalDocument>("convert", input, options);
+  options: ConvertAssetsOptions,
+): Promise<DocumentWithAssets>;
+export function convert(input: ConvertInput, options?: ConvertOptions): Promise<CanonicalDocument>;
+export function convert(
+  input: ConvertInput,
+  options: ConvertOptions | ConvertAssetsOptions = {},
+): Promise<CanonicalDocument | DocumentWithAssets> {
+  const withAssets = (options as { assets?: unknown }).assets === true;
+  return dispatch(withAssets ? "convertAssets" : "convert", input, options);
 }
