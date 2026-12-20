@@ -1,0 +1,688 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { Format } from "@firecrawl/anydoc-wasm";
+import { strFromU8, unzipSync, zipSync } from "fflate";
+import type {
+  BlockContent,
+  FootnoteDefinition,
+  ListItem as MdListItem,
+  PhrasingContent,
+  Root,
+  RootContent,
+  TableCell,
+  TableRow,
+} from "mdast";
+import type { InlineMath, Math as MathBlock } from "mdast-util-math";
+import { AnchorBook, anchorBlock } from "../anchors.ts";
+import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
+import type { Asset, DocumentMetadata, Warning } from "../document.ts";
+import { ConvertError, refuse } from "../errors.ts";
+import { scanZip, zipEntryNames } from "../zip.ts";
+
+type Anydoc = typeof import("@firecrawl/anydoc-wasm");
+type Doc = ReturnType<Anydoc["toDocument"]>;
+type Blk = Doc["blocks"][number];
+type Inl = NonNullable<Blk["content"]>[number];
+
+const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const DOCM = "application/vnd.ms-word.document.macroEnabled.12";
+const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const PPTM = "application/vnd.ms-powerpoint.presentation.macroEnabled.12";
+const ODT = "application/vnd.oasis.opendocument.text";
+const ODS = "application/vnd.oasis.opendocument.spreadsheet";
+const ODP = "application/vnd.oasis.opendocument.presentation";
+const RTF = "application/rtf";
+const EPUB = "application/epub+zip";
+
+/** Macro-enabled variants are read by the parser of their macro-free sibling. */
+const formats: Record<string, Format> = {
+  [DOCX]: "docx",
+  [DOCM]: "docx",
+  [PPTX]: "pptx",
+  [PPTM]: "pptx",
+  [ODT]: "odt",
+  [ODS]: "ods",
+  [ODP]: "odp",
+  [RTF]: "rtf",
+  [EPUB]: "epub",
+};
+
+let loading: Promise<Anydoc> | undefined;
+
+/** Loads the package and instantiates its wasm once. */
+function load(): Promise<Anydoc> {
+  loading ??= (async () => {
+    const mod = await import("@firecrawl/anydoc-wasm");
+    const wasm = readFileSync(
+      fileURLToPath(import.meta.resolve("@firecrawl/anydoc-wasm/anydoc_wasm_bg.wasm")),
+    );
+    mod.initSync({ module: wasm });
+    return mod;
+  })().catch((error) => {
+    loading = undefined;
+    throw error;
+  });
+  return loading;
+}
+
+const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function unescapeXml(s: string): string {
+  return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi, (m, dec, hex, name) => {
+    if (name) return entities[name.toLowerCase()] ?? m;
+    const cp = dec ? Number(dec) : Number.parseInt(hex, 16);
+    return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+  });
+}
+
+function tagTexts(xml: string, name: string): string[] {
+  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "g");
+  return [...xml.matchAll(re)].map((m) => unescapeXml((m[1] ?? "").trim())).filter((t) => t !== "");
+}
+
+/** RFC 3339 from the date forms found in package metadata, or undefined. */
+function rfc3339(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  if (/^\d{4}-\d\d-\d\d$/.test(value)) return `${value}T00:00:00Z`;
+  const m = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)(Z|[+-]\d\d:\d\d)?$/.exec(value);
+  if (!m) return undefined;
+  const out = `${m[1]}${m[2] ?? "Z"}`;
+  return Number.isNaN(Date.parse(out)) ? undefined : out;
+}
+
+const isZip = (mediaType: string) => mediaType !== RTF;
+const isOoxml = (mediaType: string) => [DOCX, DOCM, PPTX, PPTM].includes(mediaType);
+const isOdf = (mediaType: string) => [ODT, ODS, ODP].includes(mediaType);
+
+const MAX_META_PART = 16 * 1024 * 1024;
+
+/** Inflates only the parts `wanted` selects. */
+function readParts(bytes: Uint8Array, wanted: (name: string) => boolean): Record<string, string> {
+  const raw = unzipSync(bytes, {
+    filter: (f) => wanted(f.name) && f.originalSize <= MAX_META_PART,
+  });
+  const out: Record<string, string> = {};
+  for (const [name, data] of Object.entries(raw)) out[name] = strFromU8(data);
+  return out;
+}
+
+interface PackageInfo {
+  metadata: Omit<DocumentMetadata, "mediaType">;
+  /** Source's own page or slide count. */
+  pages?: number;
+  macros: boolean;
+  /** Count of external references that nothing fetches. */
+  external: number;
+}
+
+function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
+  const info: PackageInfo = { metadata: {}, macros: false, external: 0 };
+  if (!isZip(mediaType)) return info;
+  const parts = readParts(bytes, (n) => {
+    const lower = n.toLowerCase();
+    return (
+      lower.endsWith(".rels") ||
+      lower === "docprops/core.xml" ||
+      lower === "docprops/app.xml" ||
+      lower === "meta.xml" ||
+      lower === "content.xml" ||
+      lower === "meta-inf/container.xml" ||
+      lower.endsWith(".opf")
+    );
+  });
+  info.macros = zipEntryNames(bytes).some(
+    (n) => /(^|\/)vbaProject\.bin$/i.test(n) || /^(Basic|Scripts)\//.test(n),
+  );
+  const md = info.metadata;
+
+  if (isOoxml(mediaType)) {
+    for (const [name, xml] of Object.entries(parts)) {
+      if (name.endsWith(".rels"))
+        info.external += (xml.match(/TargetMode\s*=\s*["']External["']/g) ?? []).length;
+    }
+    const core = parts["docProps/core.xml"] ?? "";
+    const title = tagTexts(core, "dc:title")[0];
+    if (title) md.title = title;
+    const creators = tagTexts(core, "dc:creator");
+    if (creators.length > 0) md.authors = creators;
+    const language = tagTexts(core, "dc:language")[0];
+    if (language) md.language = language;
+    const created = rfc3339(tagTexts(core, "dcterms:created")[0]);
+    if (created) md.created = created;
+    const modified = rfc3339(tagTexts(core, "dcterms:modified")[0]);
+    if (modified) md.modified = modified;
+    const app = parts["docProps/app.xml"] ?? "";
+    const count = Number(
+      tagTexts(app, mediaType === DOCX || mediaType === DOCM ? "Pages" : "Slides")[0],
+    );
+    if (Number.isInteger(count) && count >= 1) info.pages = count;
+  } else if (isOdf(mediaType)) {
+    const meta = parts["meta.xml"] ?? "";
+    const title = tagTexts(meta, "dc:title")[0];
+    if (title) md.title = title;
+    const author = tagTexts(meta, "meta:initial-creator")[0] ?? tagTexts(meta, "dc:creator")[0];
+    if (author) md.authors = [author];
+    const language = tagTexts(meta, "dc:language")[0];
+    if (language) md.language = language;
+    const created = rfc3339(tagTexts(meta, "meta:creation-date")[0]);
+    if (created) md.created = created;
+    const modified = rfc3339(tagTexts(meta, "dc:date")[0]);
+    if (modified) md.modified = modified;
+    const count = Number(/meta:page-count="(\d+)"/.exec(meta)?.[1]);
+    if (Number.isInteger(count) && count >= 1) info.pages = count;
+    const content = parts["content.xml"] ?? "";
+    info.external = (
+      content.match(
+        /<draw:(?:object|object-ole|image|plugin|floating-frame)\b[^>]*xlink:href="(?:https?|ftp|file):/gi,
+      ) ?? []
+    ).length;
+  } else if (mediaType === EPUB) {
+    const root = /full-path="([^"]+)"/.exec(parts["META-INF/container.xml"] ?? "")?.[1];
+    const opf =
+      (root && parts[root]) || Object.entries(parts).find(([n]) => n.endsWith(".opf"))?.[1] || "";
+    const title = tagTexts(opf, "dc:title")[0];
+    if (title) md.title = title;
+    const creators = tagTexts(opf, "dc:creator");
+    if (creators.length > 0) md.authors = creators;
+    const language = tagTexts(opf, "dc:language")[0];
+    if (language) md.language = language;
+    const created = rfc3339(tagTexts(opf, "dc:date")[0]);
+    if (created) md.created = created;
+    const modified = rfc3339(
+      [...opf.matchAll(/<meta\b[^>]*property="dcterms:modified"[^>]*>([^<]*)</g)].map((m) =>
+        (m[1] ?? "").trim(),
+      )[0],
+    );
+    if (modified) md.modified = modified;
+  }
+  return info;
+}
+
+const fallbackPages = (bytes: number) => Math.max(1, Math.ceil(bytes / 3000));
+
+const plain = (inlines: readonly Inl[] | undefined): string =>
+  (inlines ?? [])
+    .map((i) => {
+      if (i.kind === "text" || i.kind === "math") return i.text ?? "";
+      if (i.kind === "link") return plain(i.content);
+      if (i.kind === "image") return i.alt ?? "";
+      if (i.kind === "lineBreak") return " ";
+      return "";
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+
+interface Ctx {
+  /** Asset names by anydoc asset id. */
+  assetNames: Map<number, string>;
+  notePrefix: string;
+  droppedImages: number;
+  noteRefs: Map<string, string[]>;
+  /** Anchor ids of the top-level block being mapped. */
+  current: string[];
+}
+
+function styled(text: string, style: Inl["style"]): PhrasingContent[] {
+  if (!style || !(style.bold || style.italic || style.strike || style.code))
+    return [{ type: "text", value: text }];
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+  const lead = m?.[1] ?? "";
+  const core = m?.[2] ?? text;
+  const trail = m?.[3] ?? "";
+  if (core === "") return [{ type: "text", value: text }];
+  let node: PhrasingContent = style.code
+    ? { type: "inlineCode", value: core }
+    : { type: "text", value: core };
+  if (style.strike) node = { type: "delete", children: [node] };
+  if (style.italic) node = { type: "emphasis", children: [node] };
+  if (style.bold) node = { type: "strong", children: [node] };
+  const out: PhrasingContent[] = [];
+  if (lead) out.push({ type: "text", value: lead });
+  out.push(node);
+  if (trail) out.push({ type: "text", value: trail });
+  return out;
+}
+
+const sameStyle = (a: Inl["style"], b: Inl["style"]) =>
+  a?.bold === b?.bold && a?.italic === b?.italic && a?.strike === b?.strike && a?.code === b?.code;
+
+function phrasing(inlines: readonly Inl[] | undefined, ctx: Ctx): PhrasingContent[] {
+  const out: PhrasingContent[] = [];
+  const list = inlines ?? [];
+  for (let i = 0; i < list.length; i++) {
+    const inl = list[i] as Inl;
+    switch (inl.kind) {
+      case "text": {
+        let text = inl.text ?? "";
+        while (list[i + 1]?.kind === "text" && sameStyle(inl.style, list[i + 1]?.style)) {
+          i++;
+          text += list[i]?.text ?? "";
+        }
+        if (text !== "") out.push(...styled(text, inl.style));
+        break;
+      }
+      case "link": {
+        const children = phrasing(inl.content, ctx);
+        const value = inl.target?.value ?? "";
+        const url = inl.target?.kind === "anchor" ? `#${value}` : value;
+        if (children.length === 0) children.push({ type: "text", value });
+        out.push({ type: "link", url, children });
+        break;
+      }
+      case "image": {
+        const alt = inl.alt ?? "";
+        const source = inl.source;
+        if (
+          source?.kind === "asset" &&
+          source.assetId !== undefined &&
+          ctx.assetNames.has(source.assetId)
+        ) {
+          out.push({ type: "image", url: ctx.assetNames.get(source.assetId) as string, alt });
+        } else {
+          if (source?.kind === "external") ctx.droppedImages++;
+          if (alt) out.push({ type: "text", value: alt });
+        }
+        break;
+      }
+      case "noteRef": {
+        const id = `${ctx.notePrefix}${inl.noteId ?? ""}`;
+        const refs = ctx.noteRefs.get(id) ?? [];
+        for (const a of ctx.current) if (!refs.includes(a)) refs.push(a);
+        ctx.noteRefs.set(id, refs);
+        out.push({ type: "footnoteReference", identifier: id, label: id });
+        break;
+      }
+      case "lineBreak":
+        out.push({ type: "break" });
+        break;
+      case "math":
+        out.push({ type: "inlineMath", value: inl.text ?? "" } satisfies InlineMath);
+        break;
+      case "checkbox":
+        out.push({ type: "text", value: inl.checked ? "[x] " : "[ ] " });
+        break;
+      default:
+        break;
+    }
+  }
+  return out;
+}
+
+/** The inline content of a block, flattened for a table cell. */
+function cellContent(blocks: readonly Blk[], ctx: Ctx): PhrasingContent[] {
+  const out: PhrasingContent[] = [];
+  const add = (nodes: PhrasingContent[]) => {
+    if (nodes.length === 0) return;
+    if (out.length > 0) out.push({ type: "break" });
+    out.push(...nodes);
+  };
+  for (const b of blocks) {
+    if (b.content) add(phrasing(b.content, ctx));
+    else if (b.text !== undefined) add([{ type: "text", value: b.text }]);
+    else if (b.list) for (const item of b.list.items) add(cellContent(item.blocks, ctx));
+    else if (b.blocks) add(cellContent(b.blocks, ctx));
+    else if (b.table) {
+      for (const row of b.table.grid)
+        for (const slot of row) if (slot.cell) add(cellContent(slot.cell.blocks, ctx));
+    }
+  }
+  return out;
+}
+
+function block(b: Blk, ctx: Ctx): RootContent[] {
+  switch (b.kind) {
+    case "heading": {
+      const children = phrasing(b.content, ctx);
+      if (children.length === 0) return [];
+      const depth = Math.min(6, Math.max(1, b.level ?? 1)) as 1 | 2 | 3 | 4 | 5 | 6;
+      return [{ type: "heading", depth, children }];
+    }
+    case "paragraph": {
+      const children = phrasing(b.content, ctx);
+      return children.length === 0 ? [] : [{ type: "paragraph", children }];
+    }
+    case "list": {
+      const list = b.list;
+      if (!list) return [];
+      const items: MdListItem[] = list.items.map((item) => ({
+        type: "listItem",
+        spread: false,
+        children: item.blocks.flatMap((x) => block(x, ctx)) as BlockContent[],
+      }));
+      const ordered = list.marker !== "bullet";
+      return [
+        {
+          type: "list",
+          ordered,
+          start: ordered ? list.start : null,
+          spread: false,
+          children: items,
+        },
+      ];
+    }
+    case "table": {
+      const table = b.table;
+      if (!table || table.grid.length === 0) return [];
+      if (table.kind === "layout") {
+        return table.grid.flatMap((row) =>
+          row.flatMap((slot) => (slot.cell ? slot.cell.blocks.flatMap((x) => block(x, ctx)) : [])),
+        );
+      }
+      const columns = Math.max(...table.grid.map((r) => r.length));
+      const rows: TableRow[] = table.grid.map((row) => {
+        const cells: TableCell[] = [];
+        for (let c = 0; c < columns; c++) {
+          const slot = row[c];
+          cells.push({
+            type: "tableCell",
+            children: slot?.cell ? cellContent(slot.cell.blocks, ctx) : [],
+          });
+        }
+        return { type: "tableRow", children: cells };
+      });
+      return [
+        { type: "table", align: Array.from({ length: columns }, () => null), children: rows },
+      ];
+    }
+    case "blockQuote":
+      return [
+        {
+          type: "blockquote",
+          children: (b.blocks ?? []).flatMap((x) => block(x, ctx)) as BlockContent[],
+        },
+      ];
+    case "codeBlock":
+      return [{ type: "code", lang: b.lang || null, value: b.text ?? "" }];
+    case "rule":
+      return [{ type: "thematicBreak" }];
+    case "math":
+      return [{ type: "math", value: b.text ?? "" } satisfies MathBlock];
+    default:
+      return [];
+  }
+}
+
+function cellCount(b: Blk): number {
+  return b.table ? Math.max(1, ...b.table.grid.map((r) => r.length)) : 0;
+}
+
+const columnName = (n: number): string => {
+  let s = "";
+  for (let i = n; i > 0; i = Math.floor((i - 1) / 26))
+    s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+};
+
+type Placement = { kind: "section" } | { kind: "slide"; slide: number } | { kind: "sheet" };
+
+class Mapper {
+  readonly book = new AnchorBook();
+  readonly tree: Root = { type: "root", children: [] };
+  readonly assets: Asset[] = [];
+  readonly warnings: Warning[] = [];
+  droppedImages = 0;
+  readonly #names = new Set<string>();
+  readonly #stack: Array<{ level: number; text: string }> = [];
+
+  #addAssets(doc: Doc): Map<number, string> {
+    const names = new Map<number, string>();
+    for (const a of doc.assets) {
+      let name = a.originPart.split("/").pop() || `asset-${a.id}`;
+      if (this.#names.has(name)) name = `${this.assets.length + 1}-${name}`;
+      this.#names.add(name);
+      names.set(a.id, name);
+      this.assets.push({
+        id: `asset${this.assets.length + 1}`,
+        name,
+        mediaType: a.mediaType,
+        byteLength: a.data.byteLength,
+        sha256: createHash("sha256").update(a.data).digest("hex"),
+      });
+    }
+    return names;
+  }
+
+  #section(): string | undefined {
+    return this.#stack.length > 0 ? this.#stack.map((s) => s.text).join(" > ") : undefined;
+  }
+
+  /** Maps a document's blocks into the tree and anchors them. */
+  add(doc: Doc, place: Placement, notePrefix = ""): void {
+    const ctx: Ctx = {
+      assetNames: this.#addAssets(doc),
+      notePrefix,
+      droppedImages: 0,
+      noteRefs: new Map(),
+      current: [],
+    };
+    const blocks = doc.blocks;
+    const sheetOf = (index: number): { sheet: string; range: string } | undefined => {
+      if (place.kind !== "sheet") return undefined;
+      const b = blocks[index];
+      if (b?.kind === "heading") {
+        const next = blocks[index + 1];
+        const sheet = plain(b.content);
+        if (!sheet) return undefined;
+        const rows = next?.table?.grid.length ?? 1;
+        const cols = next ? cellCount(next) || 1 : 1;
+        return { sheet, range: `A1:${columnName(cols)}${rows}` };
+      }
+      return undefined;
+    };
+    let sheetAnchor: string | undefined;
+    blocks.forEach((b, index) => {
+      let anchorId: string | undefined;
+      if (place.kind === "slide") {
+        anchorId = this.book.add({ slide: place.slide });
+      } else if (place.kind === "sheet") {
+        const sheet = sheetOf(index);
+        if (sheet) sheetAnchor = this.book.add(sheet);
+        anchorId = sheetAnchor;
+      } else if (b.kind === "heading") {
+        const text = plain(b.content);
+        if (text) {
+          const level = b.level ?? 1;
+          while (this.#stack.length > 0 && (this.#stack.at(-1)?.level ?? 0) >= level)
+            this.#stack.pop();
+          this.#stack.push({ level, text });
+        }
+        const section = this.#section();
+        if (section) anchorId = this.book.add({ section });
+      } else {
+        const section = this.#section();
+        if (section) anchorId = this.book.add({ section });
+      }
+      ctx.current = anchorId ? [anchorId] : [];
+      for (const node of block(b, ctx)) {
+        if (anchorId) anchorBlock(node, anchorId);
+        this.tree.children.push(node);
+      }
+    });
+    for (const note of doc.notes) {
+      const id = `${notePrefix}${note.id}`;
+      const refs = ctx.noteRefs.get(id);
+      if (!refs) continue;
+      const def: FootnoteDefinition = {
+        type: "footnoteDefinition",
+        identifier: id,
+        label: id,
+        children: note.blocks.flatMap((x) => block(x, ctx)) as BlockContent[],
+      };
+      if (def.children.length === 0) continue;
+      anchorBlock(def, ...refs);
+      this.tree.children.push(def);
+    }
+    this.droppedImages += ctx.droppedImages;
+  }
+}
+
+/** Slide parts in presentation order, or undefined when the order cannot be read. */
+function ooxmlSlideVariants(bytes: Uint8Array): Uint8Array[] | undefined {
+  const files = unzipSync(bytes);
+  const presentation = files["ppt/presentation.xml"];
+  if (!presentation) return undefined;
+  const xml = strFromU8(presentation);
+  const list = /<(?:\w+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sldIdLst>/.exec(xml);
+  if (!list) return undefined;
+  const items = [...(list[1] ?? "").matchAll(/<(?:\w+:)?sldId\b[^>]*\/>/g)].map((m) => m[0]);
+  if (items.length === 0) return undefined;
+  return items.map((keep) => {
+    const only = (list[1] ?? "").replace(/<(?:\w+:)?sldId\b[^>]*\/>/g, (m) =>
+      m === keep ? m : "",
+    );
+    const kept = xml.replace(list[1] ?? "", only);
+    return zipSync(
+      { ...files, "ppt/presentation.xml": new TextEncoder().encode(kept) },
+      { level: 0 },
+    );
+  });
+}
+
+function odpSlideVariants(bytes: Uint8Array): Uint8Array[] | undefined {
+  const files = unzipSync(bytes);
+  const content = files["content.xml"];
+  if (!content) return undefined;
+  const xml = strFromU8(content);
+  const pages = [...xml.matchAll(/<draw:page\b[\s\S]*?<\/draw:page>/g)];
+  if (pages.length === 0) return undefined;
+  return pages.map((_, keep) => {
+    let i = -1;
+    const only = xml.replace(/<draw:page\b[\s\S]*?<\/draw:page>/g, (m) => (++i === keep ? m : ""));
+    return zipSync({ ...files, "content.xml": new TextEncoder().encode(only) }, { level: 0 });
+  });
+}
+
+function failure(error: unknown, id: string): ConvertError {
+  if (error instanceof ConvertError) return error;
+  const code = (error as { code?: unknown } | null)?.code;
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === "encrypted")
+    return new ConvertError("input_refused", message, { reason: "encrypted" }, { cause: error });
+  if (code === "resourceLimit") return refuse("maxInflatedBytes", message);
+  return new ConvertError("convert_failed", message, { converter: id }, { cause: error });
+}
+
+export const anydocConverter: Converter = {
+  id: "anydoc",
+  revision: "1",
+  accepts: Object.keys(formats),
+  leavesMachine: false,
+  paid: false,
+  deterministic: true,
+  async available() {
+    try {
+      await load();
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  async estimate(input: ConverterInput): Promise<Estimate> {
+    let pages: number | undefined;
+    try {
+      pages = readPackage(input.bytes, input.mediaType).pages;
+    } catch {}
+    return {
+      mediaType: input.mediaType,
+      bytes: input.bytes.byteLength,
+      pages: pages ?? fallbackPages(input.bytes.byteLength),
+      pagesExact: pages !== undefined,
+    };
+  },
+  async convert(input: ConverterInput): Promise<ConverterResult> {
+    const format = formats[input.mediaType];
+    if (!format)
+      throw new ConvertError("unsupported_media", `anydoc does not accept ${input.mediaType}`, {
+        mediaType: input.mediaType,
+      });
+    if (isZip(input.mediaType)) scanZip(input.bytes, input.limits);
+    let anydoc: Anydoc;
+    try {
+      anydoc = await load();
+    } catch (cause) {
+      throw new ConvertError(
+        "unavailable",
+        "anydoc wasm could not be loaded",
+        { converter: "anydoc" },
+        { cause },
+      );
+    }
+    let info: PackageInfo;
+    try {
+      info = readPackage(input.bytes, input.mediaType);
+    } catch (cause) {
+      throw failure(cause, "anydoc");
+    }
+    const mapper = new Mapper();
+    const warnings = mapper.warnings;
+    const parse = (bytes: Uint8Array): Doc => anydoc.toDocument(bytes, format);
+
+    try {
+      let variants: Uint8Array[] | undefined;
+      if (input.mediaType === PPTX || input.mediaType === PPTM)
+        variants = ooxmlSlideVariants(input.bytes);
+      else if (input.mediaType === ODP) variants = odpSlideVariants(input.bytes);
+
+      if (variants) {
+        let failed = 0;
+        variants.forEach((variant, i) => {
+          const slide = i + 1;
+          try {
+            mapper.add(parse(variant), { kind: "slide", slide }, `s${slide}-`);
+          } catch (error) {
+            const code = (error as { code?: unknown } | null)?.code;
+            if (code === "encrypted" || code === "resourceLimit") throw error;
+            failed++;
+            warnings.push({
+              code: "slide_failed",
+              message: `Slide ${slide} could not be converted: ${error instanceof Error ? error.message : String(error)}`,
+              anchor: mapper.book.add({ slide }),
+            });
+          }
+        });
+        if (failed === variants.length)
+          throw new ConvertError("convert_failed", "No slide could be converted", {
+            converter: "anydoc",
+          });
+      } else {
+        const place: Placement = input.mediaType === ODS ? { kind: "sheet" } : { kind: "section" };
+        mapper.add(parse(input.bytes), place);
+      }
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === "needsOcr") {
+        warnings.push({
+          code: "needs_ocr",
+          message: error instanceof Error ? error.message : "Pages need OCR",
+        });
+      } else {
+        throw failure(error, "anydoc");
+      }
+    }
+
+    if (info.macros) {
+      warnings.push({
+        code: "macros_ignored",
+        message: "The document contains macros; they were not read or run.",
+      });
+    }
+    const external = info.external > 0 ? info.external : mapper.droppedImages;
+    if (external > 0) {
+      warnings.push({
+        code: "external_reference_ignored",
+        message: `${external} external reference(s) were not fetched.`,
+      });
+    }
+    const metadata: ConverterResult["metadata"] = { ...info.metadata };
+    if (info.pages !== undefined) metadata.pageCount = info.pages;
+    return {
+      tree: mapper.tree,
+      metadata,
+      anchors: mapper.book.list(),
+      warnings,
+      assets: mapper.assets,
+    };
+  },
+};
