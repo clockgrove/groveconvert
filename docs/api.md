@@ -98,17 +98,16 @@ Without an `encoding` hint, text is read as UTF-8 if it decodes cleanly, and oth
 
 ### OCR
 
-`OcrOptions` applies only to the LiteParse converter (`liteparse`), which runs Tesseract. Without `ocr`, no OCR data is loaded or downloaded, and a page with no text layer gets the warning `needs_ocr`.
+OCR is on by default, in English, with no option, peer or network: `OcrOptions` applies only to the LiteParse converter (`liteparse`), which runs Tesseract. The English data ships in the install (`@tesseract.js-data/eng`, checked against a SHA-256 in the code) and is decompressed once, on first OCR use, into `<user cache>/groveconvert/tessdata/<sha256>/` (`XDG_CACHE_HOME`, else `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, `~/.cache` elsewhere), or into a private temporary folder for the process when that cannot be written. `estimate()` never prepares it. A page that still has no text gets the warning `needs_ocr`.
 
-| Field            | Type       | Meaning                                                                                                                                             |
-| ---------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tessdataPath`   | `string`   | Directory with Tesseract `<language>.traineddata` files. Each language's file must exist there, else the call fails with `unavailable`.             |
-| `language`       | `string`   | Tesseract language codes joined by `+`, such as `eng+deu`. Default `eng`.                                                                           |
-| `allowDownloads` | `string[]` | Downloads you allow by name. `"tessdata"` lets LiteParse fetch the data for `language` when no `tessdataPath` is given. Nothing else is downloaded. |
+| Field          | Type     | Meaning                                                                                                                                                                                               |
+| -------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tessdataPath` | `string` | Directory with Tesseract `<language>.traineddata` files, such as from tesseract-ocr's `tessdata_best` or `tessdata_fast`. Every language named must be there, else the call fails with `unavailable`. |
+| `language`     | `string` | Tesseract language codes joined by `+`, such as `eng+deu`. Default `eng`. Without `tessdataPath` only `eng` is available; any other fails with `unavailable` before parsing.                          |
 
 ```ts
-await convert(scan, { ocr: { tessdataPath: "/opt/tessdata", language: "eng" } });
-await convert(scan, { ocr: { allowDownloads: ["tessdata"] } }); // the one network access, named by you
+await convert(scan); // English, no option
+await convert(scan, { ocr: { tessdataPath: "/opt/tessdata", language: "eng+deu" } }); // needs eng.traineddata and deu.traineddata there
 ```
 
 ## Limits
@@ -147,7 +146,7 @@ Each `convert` and `estimate` call runs in its own worker thread.
 
 One case runs in the calling thread: when the selected converter is one you passed in `converters`. A function cannot cross a thread boundary. The timeout still applies, but the work is abandoned, not killed, and the memory cap does not apply.
 
-No built-in converter opens a network connection, runs a macro or script, or fetches an external reference. The one exception is a Tesseract data download you allow with `ocr.allowDownloads`.
+No built-in converter opens a network connection, runs a macro or script, or fetches an external reference. OCR data comes from the install or your `tessdataPath`, on local disk.
 
 ## Detection
 
@@ -158,7 +157,7 @@ The media type comes from the bytes. The file name and `hints.mediaType` matter 
 3. Zip files by their entries: DOCX, DOCM, PPTX, PPTM, XLSX, XLSM, XLSB, ODT, ODS, ODP, EPUB. A macro-enabled file is told apart by its macro part. Any other zip fails with `unsupported_media`.
 4. Text, by file extension first, then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, email headers).
 
-Anything else, including plain text and other image types, fails with `unsupported_media`. An image is detected even without the LiteParse peer; converting it then fails with `unavailable`, whose message and `details.reasons` name the peer and its install command. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts AVIF it fails with `converter_missing`.
+Anything else, including plain text and other image types, fails with `unsupported_media`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts AVIF it fails with `converter_missing`.
 
 `detectMediaType(bytes, name?, hints?)` exports this step on its own.
 
@@ -173,15 +172,15 @@ class ConvertError extends Error {
 }
 ```
 
-| Code                 | When                                                                                                                                                                                                         | `details`                                                                                                                                                                                                                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `unsupported_media`  | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                                                                                                                        | `mediaType`                                                                                                                                                                                                                                                                                                                    |
-| `input_refused`      | The input is encrypted, holds a zip entry with a `..` path, is an SVG with an external reference, passes a limit, or a `limits` value is invalid                                                             | `reason` (`"encrypted"`, `"path_traversal"`, `"external_reference"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"`                                                                                                                                                                      |
-| `convert_failed`     | The parser failed on malformed input, every slide of a presentation failed, or a hosted service failed or refused the key (HTTP 401 or 403)                                                                  | `converter`, `mediaType`; from a hosted service, `status`, and for a refused key `reason: "credential_rejected"` and `keyEnv`                                                                                                                                                                                                  |
-| `converter_missing`  | No converter has the id in `converter`, or that converter does not accept the type                                                                                                                           | `converter`, `mediaType`                                                                                                                                                                                                                                                                                                       |
-| `unavailable`        | The chosen converter reports it cannot run here, such as a missing LiteParse peer, a peer that fails to load, or OCR data missing from `ocr.tessdataPath`; or a vision model has no zero-data-retention host | `converter` or `mediaType`; for a vision model `reason` (`"no_zdr_host"`), `route` and `model`; `reasons`, each converter's own explanation (a missing peer with its install command, or its load error); with `mediaType`, when hosted converters also accept the type, `hint` (how to name one) and `converters` (their ids) |
-| `hosted_not_named`   | Only converters that leave the machine accept the type, and `converter` names none of them                                                                                                                   | `mediaType`, `hint` and `converters`: the hosted converters that accept the type, and how to name one                                                                                                                                                                                                                          |
-| `credential_missing` | A hosted converter's key is not set in the environment variable named by its `keyEnv`; no request was made                                                                                                   | `converter`; `keyEnv` (the name, never the value) when it is a conventional name                                                                                                                                                                                                                                               |
+| Code                 | When                                                                                                                                                                                                                                                    | `details`                                                                                                                                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unsupported_media`  | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                                                                                                                                                                   | `mediaType`                                                                                                                                                                                                                                                                                                                         |
+| `input_refused`      | The input is encrypted, holds a zip entry with a `..` path, is an SVG with an external reference, passes a limit, or a `limits` value is invalid                                                                                                        | `reason` (`"encrypted"`, `"path_traversal"`, `"external_reference"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"`                                                                                                                                                                           |
+| `convert_failed`     | The parser failed on malformed input, every slide of a presentation failed, or a hosted service failed or refused the key (HTTP 401 or 403)                                                                                                             | `converter`, `mediaType`; from a hosted service, `status`, and for a refused key `reason: "credential_rejected"` and `keyEnv`                                                                                                                                                                                                       |
+| `converter_missing`  | No converter has the id in `converter`, or that converter does not accept the type                                                                                                                                                                      | `converter`, `mediaType`                                                                                                                                                                                                                                                                                                            |
+| `unavailable`        | The chosen converter reports it cannot run here, such as LiteParse or a hosted SDK peer that is missing or fails to load, or an OCR language missing from `ocr.tessdataPath` or not `eng` without it; or a vision model has no zero-data-retention host | `converter` or `mediaType`; for a vision model `reason` (`"no_zdr_host"`), `route` and `model`; `reasons`, each converter's own explanation (a missing hosted peer with its install command, or a load error); with `mediaType`, when hosted converters also accept the type, `hint` (how to name one) and `converters` (their ids) |
+| `hosted_not_named`   | Only converters that leave the machine accept the type, and `converter` names none of them                                                                                                                                                              | `mediaType`, `hint` and `converters`: the hosted converters that accept the type, and how to name one                                                                                                                                                                                                                               |
+| `credential_missing` | A hosted converter's key is not set in the environment variable named by its `keyEnv`; no request was made                                                                                                                                              | `converter`; `keyEnv` (the name, never the value) when it is a conventional name                                                                                                                                                                                                                                                    |
 
 A hosted converter turns a failure of its SDK into `convert_failed` with the key removed from the message. When the service refuses the key (HTTP 401 or 403), the message names the variable in your `keyEnv`, not the service's own text. [Hosted converters](#hosted-converters) covers `hosted_not_named` and `credential_missing`.
 
@@ -219,19 +218,19 @@ Selection, for the detected type:
 
 The built-in converters are all local, free and deterministic:
 
-| Id          | Accepts                                                                           |
-| ----------- | --------------------------------------------------------------------------------- |
-| `markdown`  | Markdown                                                                          |
-| `html`      | HTML                                                                              |
-| `csv`       | CSV, TSV                                                                          |
-| `xlsx`      | XLSX, XLSM                                                                        |
-| `captions`  | WebVTT, SRT                                                                       |
-| `liteparse` | PDF, PNG, JPEG, TIFF, WebP, BMP, GIF, SVG, with `@llamaindex/liteparse` installed |
-| `pdf`       | PDF                                                                               |
-| `anydoc`    | DOCX, DOCM, PPTX, PPTM, XLSB, ODT, ODS, ODP, RTF, EPUB                            |
-| `email`     | EML, MSG                                                                          |
+| Id          | Accepts                                                |
+| ----------- | ------------------------------------------------------ |
+| `markdown`  | Markdown                                               |
+| `html`      | HTML                                                   |
+| `csv`       | CSV, TSV                                               |
+| `xlsx`      | XLSX, XLSM                                             |
+| `captions`  | WebVTT, SRT                                            |
+| `liteparse` | PDF, PNG, JPEG, TIFF, WebP, BMP, GIF, SVG,             |
+| `pdf`       | PDF                                                    |
+| `anydoc`    | DOCX, DOCM, PPTX, PPTM, XLSB, ODT, ODS, ODP, RTF, EPUB |
+| `email`     | EML, MSG                                               |
 
-The LiteParse converter is available only when its optional peer is installed at exactly `2.26.0`; see [formats.md](formats.md#pdf-and-images-with-liteparse). For PDF the order is `liteparse`, `pdf`, so the installed peer is picked first; name `pdf` to keep the text-layer engine.
+The LiteParse converter is a regular dependency, pinned to exactly `2.26.0`; it is unavailable only when it cannot load here, such as with no prebuilt binary for the platform. See [formats.md](formats.md#pdf-and-images-with-liteparse). For PDF the order is `liteparse`, `pdf`; name `pdf` to keep the text-layer engine.
 
 Your converters in `converters` come after the built-ins. So for a type a built-in accepts, yours runs only when you name it in `converter`. A converter can accept only types that [detection](#detection) returns. [recipes.md](recipes.md#add-your-own-converter) has a working example.
 
@@ -244,13 +243,13 @@ available(): Promise<Availability>
 describe(options?: { converters?: Converter[] }): Promise<MediaTypeRoute[]>
 ```
 
-`available()` returns `{ converters, missing }`: the ids of the built-in converters that can run here, in registry order, and one `MissingPeer` per optional peer that cannot be used:
+`available()` returns `{ converters, missing }`: the ids of the built-in converters that can run here, in registry order, and one `MissingPeer` per package that cannot be used. After a plain install `liteparse` is in `converters` and `missing` is empty; `missing` names LiteParse only when it cannot load here, with its load error. The hosted SDK peers stay optional.
 
 | Field       | Meaning                                                                                               |
 | ----------- | ----------------------------------------------------------------------------------------------------- |
 | `name`      | The package, such as `@llamaindex/liteparse`.                                                         |
 | `version`   | The pinned version, `2.26.0`.                                                                         |
-| `install`   | The command that installs it, such as `npm install --save-exact @llamaindex/liteparse@2.26.0`.        |
+| `install`   | The command that installs the pinned version.                                                         |
 | `converter` | The converter it enables.                                                                             |
 | `found`     | The installed version, when it is not the pinned one.                                                 |
 | `error`     | Why the pinned version, though installed, failed to load (no prebuilt binary for this platform, say). |
@@ -259,9 +258,9 @@ describe(options?: { converters?: Converter[] }): Promise<MediaTypeRoute[]>
 
 ```ts
 const { missing } = await available();
-// [{ name: "@llamaindex/liteparse", version: "2.26.0", install: "npm install --save-exact @llamaindex/liteparse@2.26.0", converter: "liteparse" }]
+// [] after a plain install
 const routes = await describe();
-// [{ mediaType: "application/pdf", converter: "pdf", candidates: ["liteparse", "pdf"], hosted: [] }, ...]
+// [{ mediaType: "application/pdf", converter: "liteparse", candidates: ["liteparse", "pdf"], hosted: [] }, ...]
 ```
 
 ## Hosted converters
@@ -310,7 +309,6 @@ The file goes to the Mistral API. How long Mistral keeps it follows the terms of
 
 ```sh
 npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109
-npm install --save-exact @llamaindex/liteparse@2.26.0 # renders PDF pages
 ```
 
 ```ts
@@ -327,7 +325,7 @@ visionConverter(options: VisionOptions): Converter
 
 It accepts PDF, PNG, JPEG, WebP and GIF. Each reply is Markdown, anchored by page. The prompt asks for an italic description line only for a figure on the page (a chart, diagram, photograph or drawing), and for no line when there is none.
 
-Each PDF page is rendered to an image and sent alone, which needs the LiteParse peer (`@llamaindex/liteparse`, see [formats.md](formats.md#pdf-and-images-with-liteparse)). Each reply is anchored by the page LiteParse rendered; a page it could not render is not sent and gets a `page_not_rendered` warning. An image is sent as it is. `estimate()` reports `calls: 1` for an image, else one per page. The prompt is exported as `visionPrompt`; a change to it comes with a new `revision`.
+Each PDF page is rendered to an image and sent alone, which uses LiteParse (`@llamaindex/liteparse`, see [formats.md](formats.md#pdf-and-images-with-liteparse)). Each reply is anchored by the page LiteParse rendered; a page it could not render is not sent and gets a `page_not_rendered` warning. An image is sent as it is. `estimate()` reports `calls: 1` for an image, else one per page. The prompt is exported as `visionPrompt`; a change to it comes with a new `revision`.
 
 Every request asks the route for zero data retention, with no provider pinned: on the Vercel AI Gateway `providerOptions.gateway.zeroDataRetention: true`, on OpenRouter `provider.zdr: true`. A model the route cannot serve with zero data retention fails with `unavailable` and `details.reason: "no_zdr_host"`; choose one that it can. `openai/gpt-5-mini`, the model in these examples, has zero-data-retention hosts on both routes.
 
