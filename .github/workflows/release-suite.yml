@@ -54,7 +54,11 @@ jobs:
         run: corepack pnpm test
 
   corpus:
-    name: real-world corpus
+    name: real-world corpus (Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [26.0.0, 26.15.0] # the engines floor and the Node every clockgrove repository runs
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
@@ -66,7 +70,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
 
       - name: Install the locked dependencies

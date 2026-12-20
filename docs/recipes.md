@@ -1,6 +1,6 @@
 # Recipes
 
-Each recipe runs on Node 24 or later with `@clockgrove/groveconvert` installed, as an `.mjs` file. Recipes that read a document use `guide.json` from the [format example](format.md#example). Recipes that convert a file use `notes.md` from the [README quick start](../README.md#quick-start).
+Each recipe runs on Node 26 or later with `@clockgrove/groveconvert` installed, as an `.mjs` file. Recipes that read a document use `guide.json` from the [format example](format.md#example). Recipes that convert a file use `notes.md` from the [README quick start](../README.md#quick-start).
 
 - [Handle errors](#handle-errors)
 - [Convert a large file from a stream](#convert-a-large-file-from-a-stream)
