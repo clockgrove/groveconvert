@@ -131,12 +131,13 @@ function buildList(items: Item[], from: number, base: number): [List, number] {
 /** Maps a LiteParse result to a converter result; pure and deterministic. */
 export function mapLiteParse(
   result: LiteParseResult,
-  options: { needsOcr?: ReadonlySet<number> } = {},
+  options: { needsOcr?: ReadonlySet<number>; keepAssets?: boolean } = {},
 ): ConverterResult {
   const book = new AnchorBook();
   const tree: Root = { type: "root", children: [] };
   const warnings: Warning[] = [];
   const assets: Asset[] = [];
+  const assetBytes = options.keepAssets ? new Map<string, Uint8Array>() : undefined;
 
   const locate = (page: number, bbox: Rect | undefined): string =>
     book.add(bbox ? { page, bbox: boxOf(bbox) } : { page });
@@ -238,12 +239,14 @@ export function mapLiteParse(
   for (const shot of result.screenshots ?? []) {
     const bytes = shot.imageBuffer;
     if (!bytes) continue;
+    const digest = sha256(bytes);
+    assetBytes?.set(digest, Uint8Array.from(bytes));
     assets.push({
       id: `page${shot.pageNum}`,
       name: `page-${shot.pageNum}.png`,
       mediaType: "image/png",
       byteLength: bytes.byteLength,
-      sha256: sha256(bytes),
+      sha256: digest,
       anchor: book.add({ page: shot.pageNum }),
     });
   }
@@ -252,6 +255,8 @@ export function mapLiteParse(
     if (image.duplicateOf) continue;
     k++;
     const bytes = Uint8Array.from(image.bytes);
+    const digest = sha256(bytes);
+    assetBytes?.set(digest, bytes);
     const format = image.format.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
     assets.push({
       id: `image${k}`,
@@ -263,7 +268,7 @@ export function mapLiteParse(
             ? "image/jpeg"
             : `image/${format}`,
       byteLength: bytes.byteLength,
-      sha256: sha256(bytes),
+      sha256: digest,
       anchor: locate(image.page, image.bbox),
     });
   }
@@ -276,5 +281,12 @@ export function mapLiteParse(
     ...(result.totalPages >= 1 ? { pageCount: result.totalPages } : {}),
     ...(Object.keys(properties).length > 0 ? { properties } : {}),
   };
-  return { tree, metadata, anchors: book.list(), warnings, assets };
+  return {
+    tree,
+    metadata,
+    anchors: book.list(),
+    warnings,
+    assets,
+    ...(assetBytes ? { assetBytes } : {}),
+  };
 }

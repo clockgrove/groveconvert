@@ -195,7 +195,10 @@ test("an email attachment comes back as bytes matching its listing, children inc
     }).then((r) => {
       const listed = r.document.assets.find((a) => a.name === "dot.png");
       assert.ok(listed?.sha256);
-      assert.equal(checkStore(r.document, r.assets), r.document.assets.length);
+      assert.equal(
+        checkStore(r.document, r.assets),
+        [...walk(r.document)].reduce((n, d) => n + d.assets.length, 0),
+      );
       return r.assets.get(listed.sha256) as Uint8Array;
     }),
   );

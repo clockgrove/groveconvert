@@ -187,7 +187,10 @@ export function liteparseConverterWith(
         const stats = await complexity(mod, config, input);
         const parser = new mod.LiteParse(config);
         const needsOcr = new Set(stats.filter((s) => s.needsOcr).map((s) => s.pageNumber));
-        result = mapLiteParse(await parser.parse(input.bytes), { needsOcr });
+        result = mapLiteParse(await parser.parse(input.bytes), {
+          needsOcr,
+          keepAssets: input.keepAssets === true,
+        });
       } catch (cause) {
         throw fail(cause, "converted");
       }

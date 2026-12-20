@@ -362,3 +362,21 @@ test("every block kind maps to its markdown and anchors", () => {
   });
   assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
 });
+
+test("keepAssets returns the bytes of every listed screenshot and image, by sha256", () => {
+  const kept = mapLiteParse(everything, { keepAssets: true });
+  assert.ok(kept.assetBytes);
+  assert.equal(kept.assetBytes.size, kept.assets?.length);
+  for (const asset of kept.assets ?? []) {
+    const bytes = kept.assetBytes.get(asset.sha256 ?? "");
+    assert.ok(bytes instanceof Uint8Array);
+    assert.equal(bytes.byteLength, asset.byteLength);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), asset.sha256);
+  }
+  assert.deepEqual([...(kept.assetBytes.values() ?? [])][0], new Uint8Array([9, 9]));
+});
+
+test("assetBytes is absent unless keepAssets is asked", () => {
+  assert.equal("assetBytes" in mapLiteParse(everything), false);
+  assert.equal("assetBytes" in mapLiteParse(everything, { keepAssets: false }), false);
+});
