@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   acceptedMediaTypes,
@@ -228,12 +228,8 @@ test("checkOutcome checks expected errors", () => {
   assert.match(checkOutcome(expectError, failed(new Error("oops")), 1000).join(), /crashed: oops/);
 });
 
-test("corpus/manifest.json is valid and covers every media type and variant", (t) => {
+test("corpus/manifest.json is valid and covers every media type and variant", () => {
   const path = new URL("../corpus/manifest.json", import.meta.url);
-  if (!existsSync(path)) {
-    t.skip("corpus/manifest.json does not exist yet");
-    return;
-  }
   const manifest: unknown = JSON.parse(readFileSync(path, "utf8"));
   assert.deepEqual(validateManifest(manifest), []);
   assert.deepEqual(coverageProblems(manifest as Manifest), []);
