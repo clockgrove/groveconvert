@@ -540,9 +540,14 @@ class Mapper {
   readonly tree: Root = { type: "root", children: [] };
   readonly assets: Asset[] = [];
   readonly warnings: Warning[] = [];
+  readonly assetBytes: Map<string, Uint8Array> | undefined;
   droppedImages = 0;
   readonly #names = new Set<string>();
   readonly #stack: Array<{ level: number; text: string }> = [];
+
+  constructor(keepAssets: boolean) {
+    if (keepAssets) this.assetBytes = new Map();
+  }
 
   #addAssets(doc: Doc): Map<number, string> {
     const names = new Map<number, string>();
@@ -551,13 +556,15 @@ class Mapper {
       if (this.#names.has(name)) name = `${this.assets.length + 1}-${name}`;
       this.#names.add(name);
       names.set(a.id, name);
+      const sha256 = createHash("sha256").update(a.data).digest("hex");
       this.assets.push({
         id: `asset${this.assets.length + 1}`,
         name,
         mediaType: a.mediaType,
         byteLength: a.data.byteLength,
-        sha256: createHash("sha256").update(a.data).digest("hex"),
+        sha256,
       });
+      this.assetBytes?.set(sha256, a.data);
     }
     return names;
   }
@@ -750,7 +757,7 @@ export const anydocConverter: Converter = {
     } catch (cause) {
       throw failure(cause, "anydoc");
     }
-    const mapper = new Mapper();
+    const mapper = new Mapper(input.keepAssets === true);
     const warnings = mapper.warnings;
     const parse = (bytes: Uint8Array): Doc => anydoc.toDocument(bytes, format);
 
@@ -819,12 +826,14 @@ export const anydocConverter: Converter = {
     }
     const metadata: ConverterResult["metadata"] = { ...info.metadata };
     if (info.pages !== undefined) metadata.pageCount = info.pages;
-    return {
+    const result: ConverterResult = {
       tree: mapper.tree,
       metadata,
       anchors: mapper.book.list(),
       warnings,
       assets: mapper.assets,
     };
+    if (mapper.assetBytes) result.assetBytes = mapper.assetBytes;
+    return result;
   },
 };

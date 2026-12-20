@@ -229,18 +229,21 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
   }
 
   const assets: Asset[] = [];
+  const assetBytes = input.keepAssets ? new Map<string, Uint8Array>() : undefined;
   const children: CanonicalDocument[] = [];
   const convertChild =
     input.depth < input.limits.maxAttachmentDepth ? input.convertChild : undefined;
   let depthWarned = false;
   for (const [i, att] of parsed.attachments.entries()) {
+    const sha256 = createHash("sha256").update(att.bytes).digest("hex");
     assets.push({
       id: `att${i + 1}`,
       name: att.name,
       mediaType: att.mediaType,
       byteLength: att.bytes.byteLength,
-      sha256: createHash("sha256").update(att.bytes).digest("hex"),
+      sha256,
     });
+    assetBytes?.set(sha256, att.bytes);
     if (att.inline) continue;
     if (input.depth >= input.limits.maxAttachmentDepth) {
       if (!depthWarned) {
@@ -300,6 +303,7 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
 
   const result: ConverterResult = { tree, metadata, anchors: book.list(), warnings, assets };
   if (children.length > 0) result.children = children;
+  if (assetBytes) result.assetBytes = assetBytes;
   return result;
 }
 

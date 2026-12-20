@@ -162,7 +162,7 @@ Binary resources found in the source, such as embedded images or email attachmen
 | `byteLength` | no       | integer | At least 0.                                  |
 | `sha256`     | no       | string  | 64 lowercase hex characters.                 |
 
-The format lists assets. It does not carry their bytes.
+The format lists assets. It does not carry their bytes. To get them, pass `assets: true` to `convert`; the bytes come beside the document. See [convert](api.md#convert).
 
 ## warnings
 
