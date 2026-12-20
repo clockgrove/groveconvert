@@ -72,21 +72,38 @@ function stripFence(text: string): string {
 
 const marker = /^[ \t]*<!--\s*page\s+(\d+)\s*-->[ \t]*$/gim;
 
-/** Splits a whole-PDF reply at its page markers; null when it has none. */
-function splitPages(text: string): Map<number, string> | null {
-  const found = [...text.matchAll(marker)];
-  if (found.length === 0) return null;
+/**
+ * Splits a whole-PDF reply at its page markers; null when it has no marker in 1..`max`.
+ * Markers outside that range are dropped, their text kept on the page before, and listed in `bad`.
+ */
+function splitPages(
+  text: string,
+  max: number,
+): { pages: Map<number, string>; bad: number[] } | null {
+  const all = [...text.matchAll(marker)];
+  const bad: number[] = [];
+  for (const m of all) {
+    const n = Number(m[1]);
+    if (n < 1 || n > max) bad.push(n);
+  }
+  const kept = all.filter((m) => {
+    const n = Number(m[1]);
+    return n >= 1 && n <= max;
+  });
+  if (kept.length === 0) return null;
+  const clean = (t: string) =>
+    t.replace(marker, (line, n) => (bad.includes(Number(n)) ? "" : line));
   const pages = new Map<number, string>();
-  found.forEach((m, i) => {
+  kept.forEach((m, i) => {
     const n = Number(m[1]);
     const start = (m.index ?? 0) + m[0].length;
-    const end = found[i + 1]?.index ?? text.length;
-    const body = text.slice(start, end).trim();
-    const preamble = i === 0 ? text.slice(0, m.index ?? 0).trim() : "";
+    const end = kept[i + 1]?.index ?? text.length;
+    const body = clean(text.slice(start, end)).trim();
+    const preamble = i === 0 ? clean(text.slice(0, m.index ?? 0)).trim() : "";
     const chunk = preamble === "" ? body : `${preamble}\n\n${body}`;
     pages.set(n, pages.has(n) ? `${pages.get(n)}\n\n${chunk}` : chunk);
   });
-  return pages;
+  return { pages, bad };
 }
 
 export function visionConverter(options: VisionOptions): Converter {
@@ -146,7 +163,9 @@ export function visionConverter(options: VisionOptions): Converter {
     return peerProblem(aiPeer) ?? peerProblem(openaiCompatiblePeer);
   }
 
-  async function renderPages(input: ConverterInput): Promise<Uint8Array[]> {
+  async function renderPages(
+    input: ConverterInput,
+  ): Promise<{ total: number; shots: { page: number; bytes: Uint8Array }[] }> {
     if (hasEncrypt(input.bytes)) {
       throw new ConvertError("input_refused", "the PDF is encrypted", { reason: "encrypted" });
     }
@@ -171,12 +190,13 @@ export function visionConverter(options: VisionOptions): Converter {
         dpi,
       });
       const result = await parser.parse(input.bytes);
-      return [...(result.screenshots ?? [])]
+      const shots = [...(result.screenshots ?? [])]
         .sort((a, b) => a.pageNum - b.pageNum)
         .flatMap((s) => {
           const bytes = s.imageBuffer ?? (s.imageBytes ? Uint8Array.from(s.imageBytes) : undefined);
-          return bytes ? [bytes] : [];
+          return bytes && s.pageNum >= 1 ? [{ page: s.pageNum, bytes }] : [];
         });
+      return { total: result.totalPages, shots };
     } catch (cause) {
       if (cause instanceof ConvertError) throw cause;
       throw new ConvertError("convert_failed", "the PDF pages could not be rendered", {
@@ -220,6 +240,7 @@ export function visionConverter(options: VisionOptions): Converter {
       const book = new AnchorBook();
       const pages = new Map<number, string>();
       const isPdf = input.mediaType === "application/pdf";
+      let pageCount = 1;
       if (!isPdf) {
         pages.set(
           1,
@@ -238,9 +259,18 @@ export function visionConverter(options: VisionOptions): Converter {
           data: input.bytes,
           mediaType: "application/pdf",
         });
-        const split = splitPages(text);
+        const { pages: counted, pagesExact } = await countPages(input);
+        const split = splitPages(text, pagesExact ? counted : Number.POSITIVE_INFINITY);
+        pageCount = Math.max(counted, ...(split?.pages.keys() ?? []));
+        for (const n of split?.bad ?? []) {
+          warnings.push({
+            code: "page_marker_out_of_range",
+            message: `the model's reply marked page ${n}, outside the PDF's ${counted} pages; its text is kept on the page before`,
+            anchor: book.add({ page: 1 }),
+          });
+        }
         if (split) {
-          for (const [n, md] of split) pages.set(n, md);
+          for (const [n, md] of split.pages) pages.set(n, md);
         } else {
           pages.set(1, text);
           warnings.push({
@@ -250,18 +280,29 @@ export function visionConverter(options: VisionOptions): Converter {
           });
         }
       } else {
-        const shots = await renderPages(input);
+        const { total, shots } = await renderPages(input);
         if (shots.length === 0) {
           throw new ConvertError("convert_failed", "no page could be rendered to an image", {
             converter: id,
           });
         }
-        for (const [i, image] of shots.entries()) {
+        const rendered = new Set(shots.map((s) => s.page));
+        const last = Math.min(Math.max(total, ...rendered), input.limits.maxPages);
+        pageCount = Math.max(last, ...rendered);
+        for (let n = 1; n <= last; n++) {
+          if (rendered.has(n)) continue;
+          warnings.push({
+            code: "page_not_rendered",
+            message: `page ${n} could not be rendered to an image and was not sent`,
+            anchor: book.add({ page: n }),
+          });
+        }
+        for (const { page, bytes } of shots) {
           pages.set(
-            i + 1,
+            page,
             await generate(key, input, visionPrompt, {
               type: "image",
-              image,
+              image: bytes,
               mediaType: "image/png",
             }),
           );
@@ -279,7 +320,7 @@ export function visionConverter(options: VisionOptions): Converter {
       }
       return {
         tree,
-        metadata: { pageCount: numbers.length === 0 ? 1 : Math.max(...numbers) },
+        metadata: { pageCount },
         anchors: book.list(),
         warnings,
         assets: [],

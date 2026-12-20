@@ -71,6 +71,16 @@ test("different converter options or revision miss", async () => {
   assert.equal(a.calls, 2);
 });
 
+test("a cached result is not served under different limits", async () => {
+  const c = fake();
+  const cache = memoryCache();
+  await run(c, { cache });
+  await run(c, { cache, limits: { maxPages: 1 } });
+  assert.equal(c.calls, 2);
+  await run(c, { cache, limits: { maxPages: 1 } });
+  assert.equal(c.calls, 2);
+});
+
 test("deterministic converters are never cached", async () => {
   const c = fake({ deterministic: true, leavesMachine: false });
   const cache = memoryCache();

@@ -81,7 +81,20 @@ function replay(route: VisionRoute, contents: string[] | ((i: number) => Respons
   return { calls, fetch: fetchFn };
 }
 
-function fakeLiteParse() {
+type Shot = {
+  pageNum: number;
+  width: number;
+  height: number;
+  imageBuffer?: Uint8Array;
+  imageBytes?: number[];
+};
+function fakeLiteParse(
+  screenshots: Shot[] = [
+    { pageNum: 1, width: 1, height: 1, imageBuffer: new Uint8Array([1, 2, 3]) },
+    { pageNum: 2, width: 1, height: 1, imageBytes: [4, 5, 6] },
+  ],
+  totalPages = 2,
+) {
   const state = { loads: 0, configs: [] as LiteParseConfig[] };
   const mod: LiteParseModule = {
     LiteParse: class {
@@ -89,16 +102,7 @@ function fakeLiteParse() {
         state.configs.push(config);
       }
       async parse() {
-        return {
-          totalPages: 2,
-          pages: [],
-          images: [],
-          screenshots: [
-            { pageNum: 1, width: 1, height: 1, imageBuffer: new Uint8Array([1, 2, 3]) },
-            { pageNum: 2, width: 1, height: 1, imageBytes: [4, 5, 6] },
-          ],
-          pageErrors: [],
-        };
+        return { totalPages, pages: [], images: [], screenshots, pageErrors: [] };
       }
       async isComplex() {
         return [];
@@ -228,6 +232,64 @@ test("pdf mode sends the whole PDF and splits the reply at page markers", async 
   assert.deepEqual(result.warnings, []);
   const anchored = result.tree.children.map((b) => b.data?.anchors);
   assert.deepEqual(anchored, [["a1"], ["a1"], ["a2"]]);
+});
+
+test("pdf mode drops page markers outside the PDF's pages with a warning", async () => {
+  const keyEnv = envName();
+  const reply = "<!-- page 0 -->\nzero\n\n<!-- page 1 -->\none\n\n<!-- page 7 -->\nseven";
+  const r = replay("openrouter", [reply]);
+  const c = visionConverter({ route: "openrouter", model: "m", keyEnv, pdf: true, fetch: r.fetch });
+  const result = await c.convert(input());
+  assert.deepEqual(
+    result.anchors.map((a) => (a as { page: number }).page),
+    [1],
+  );
+  assert.equal(result.metadata?.pageCount, 2);
+  assert.deepEqual(
+    result.warnings.map((w) => w.code),
+    ["page_marker_out_of_range", "page_marker_out_of_range"],
+  );
+  const doc = await convert(pdfBytes, {
+    converters: [c],
+    converter: "vision",
+    cache: memoryCache(),
+  });
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
+  assert.ok(!doc.markdown.includes("page 7"));
+  assert.match(doc.markdown, /zero[\s\S]*one[\s\S]*seven/);
+});
+
+test("rendered pages are anchored by LiteParse's page number; a skipped page is warned", async () => {
+  const keyEnv = envName();
+  const r = replay("openrouter", ["first page", "third page"]);
+  const lp = fakeLiteParse(
+    [
+      { pageNum: 1, width: 1, height: 1, imageBuffer: new Uint8Array([1]) },
+      { pageNum: 2, width: 1, height: 1 },
+      { pageNum: 3, width: 1, height: 1, imageBuffer: new Uint8Array([3]) },
+    ],
+    3,
+  );
+  const c = visionConverter({
+    route: "openrouter",
+    model: "m",
+    keyEnv,
+    fetch: r.fetch,
+    liteparse: lp.load,
+  });
+  const doc = await convert(pdfBytes, {
+    converters: [c],
+    converter: "vision",
+    cache: memoryCache(),
+  });
+  assert.equal(r.calls.length, 2);
+  assert.equal(doc.metadata.pageCount, 3);
+  assert.match(pageOf(doc.markdown, doc, 3), /third page/);
+  assert.match(pageOf(doc.markdown, doc, 1), /first page/);
+  const skipped = doc.warnings.filter((w) => w.code === "page_not_rendered");
+  assert.equal(skipped.length, 1);
+  assert.equal(doc.anchors.find((a) => a.id === skipped[0]!.anchor)?.page, 2);
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
 });
 
 test("a PDF reply without markers lands on page 1 with a warning", async () => {

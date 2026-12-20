@@ -405,6 +405,7 @@ export async function dispatch<T>(
       converter: chosen.options ?? {},
       hints: options.hints ?? {},
       ocr: options.ocr ?? null,
+      limits,
       assets: task === "convertAssets",
     }),
   });

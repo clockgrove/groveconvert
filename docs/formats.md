@@ -117,5 +117,5 @@ These converters send the file to a service, so they run only when you construct
 - **Anchors:** `{ page }`, 1-based, one per page. The Mistral OCR converter adds `{ page, bbox }` to each image it finds, `bbox` being `[x0, y0, x1, y1]` in PDF points, top-left origin.
 - **Assets:** Mistral OCR returns the images of each page (`page-<n>-<id>`). The vision converter has none.
 - **Metadata:** `pageCount`.
-- **Warnings:** `image_missing` and `asset_over_limit` (Mistral OCR, for an image that came without bytes or passes `maxBytes`). `pages_unmarked` (vision, `pdf` mode, when the reply has no `<!-- page N -->` lines; all of it is placed on page 1).
+- **Warnings:** `image_missing` and `asset_over_limit` (Mistral OCR, for an image that came without bytes or passes `maxBytes`). `pages_unmarked` (vision, `pdf` mode, when the reply has no `<!-- page N -->` lines; all of it is placed on page 1). `page_marker_out_of_range` (vision, `pdf` mode, for a marker below 1 or past the counted pages; its text stays on the page before). `page_not_rendered` (vision, for a page LiteParse could not render; it is not sent).
 - **Output varies:** the converters are not deterministic, so results are cached; see [api.md](api.md#caching).
