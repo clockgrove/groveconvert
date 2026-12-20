@@ -10,6 +10,7 @@ import {
   type Outcome,
   validateManifest,
 } from "../corpus/check.ts";
+import { cacheDir, insideRepository, verifyBytes } from "../corpus/run.ts";
 import { ConvertError } from "../src/errors.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
@@ -233,4 +234,22 @@ test("corpus/manifest.json is valid and covers every media type and variant", ()
   const manifest: unknown = JSON.parse(readFileSync(path, "utf8"));
   assert.deepEqual(validateManifest(manifest), []);
   assert.deepEqual(coverageProblems(manifest as Manifest), []);
+});
+
+test("the corpus cache lies outside the repository and files are verified by sha256 and size", () => {
+  assert.equal(cacheDir({ GROVECONVERT_CORPUS_CACHE: "/c/corpus" }), "/c/corpus");
+  assert.equal(cacheDir({ XDG_CACHE_HOME: "/x" }), "/x/groveconvert/corpus");
+  assert.equal(insideRepository("/repo/corpus/cache", "/repo"), true);
+  assert.equal(insideRepository("/repo", "/repo"), true);
+  assert.equal(insideRepository("/repo-cache", "/repo"), false);
+  assert.equal(insideRepository("/home/me/.cache/groveconvert/corpus", "/repo"), false);
+  const bytes = new TextEncoder().encode("abc");
+  const sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  const file = { ...entry({ sha256, size: 3 }) } as unknown as ManifestEntry;
+  assert.equal(verifyBytes(file, bytes), undefined);
+  assert.equal(verifyBytes({ ...file, size: 4 }, bytes), "size mismatch: got 3");
+  assert.match(
+    verifyBytes(file, new TextEncoder().encode("abd")) ?? "",
+    /^sha256 mismatch: got [0-9a-f]{64}$/,
+  );
 });
