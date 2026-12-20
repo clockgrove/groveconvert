@@ -54,7 +54,7 @@ test("validateManifest names each kind of bad entry", () => {
     [{ truncateTo: 1000 }, /truncateTo/],
     [{ truncateTo: 0 }, /truncateTo/],
     [{ timeoutMs: -1 }, /timeoutMs/],
-    [{ mediaType: "image/png" }, /mediaType/],
+    [{ mediaType: "application/x-not-a-type" }, /mediaType/],
     [{ variants: ["nope"] }, /unknown variant/],
     [{ variants: ["corrupt", "corrupt"] }, /duplicate variant/],
     [{ extra: true }, /unknown key/],
