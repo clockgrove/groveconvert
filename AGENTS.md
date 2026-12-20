@@ -11,7 +11,7 @@ Turns any file into canonical markdown and metadata for search and agents: local
 ## Rules
 
 - GroveConvert serves any app. Code, tests and docs never name a caller.
-- Its output is the canonical document format whose contract and JSON Schema GroveIndex publishes; GroveConvert depends on no Grove package.
+- GroveConvert owns its output, the canonical document format, and publishes its types and JSON Schema (`src/document.ts`, `src/schema.ts`); it depends on no Grove package.
 - The default install is pure JavaScript with permissive licences: no native build, no install scripts, no GPL or AGPL code. External tools (Pandoc, LibreOffice, MarkItDown, Docling) run as separate programs with a fixed argv, never a shell.
 - A converter that sends content off the machine runs only when the caller names it, with its key from a named environment variable.
 - Input is untrusted: limits on bytes, pages and inflated size; no macros, scripts or external references; conversion runs with a timeout.
