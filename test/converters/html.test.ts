@@ -95,3 +95,14 @@ test("aria-hidden content is shown on the page, so it is kept", async () => {
   assert.equal(doc.markdown, "\\$100\n");
   assert.deepEqual(doc.warnings, []);
 });
+
+test("a meta charset of UTF-8 over windows-1256 bytes decodes by detection", async () => {
+  const bytes = Uint8Array.from(
+    Buffer.from(
+      "3c68746d6c3e3c686561643e3c6d65746120636861727365743d225554462d38223e3c2f686561643e3c626f64793e3c703edded20ded1edc920e3e420c7e1ded1ec20dfc7e420e5e4c7df20d1cce120cddfede320eddad1dd20dfe120d4edc120dae420c7e1cdedc7c93c2f703e3c2f626f64793e3c2f68746d6c3e",
+      "hex",
+    ),
+  );
+  const doc = await run(bytes);
+  assert.match(doc.markdown, /في قرية من القرى كان هناك رجل حكيم/);
+});

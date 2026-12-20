@@ -8,7 +8,7 @@ import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Asset, CanonicalDocument, DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError, refuse } from "../errors.ts";
-import { decodeText } from "../text.ts";
+import { decodeHtml } from "../text.ts";
 import { anchorSections, htmlToMdast, toRfc3339 } from "./html.ts";
 
 const EML = "message/rfc822";
@@ -107,11 +107,32 @@ function rtfBody(compressed: Uint8Array): { html?: string; text?: string } {
   return out.mode === "html" ? { html: text } : { text };
 }
 
+/** Code pages that mean "no single-byte ANSI code page": Unicode, UTF-7 and UTF-8. */
+const notAnsi = new Set([1200, 1201, 65000, 65001]);
+
+/**
+ * Reads a message, decoding its 8-bit string properties in the message's own code page
+ * (PidTagMessageCodepage, else PidTagInternetCodepage); msgreader alone reads them as Latin-1.
+ */
+function readMsg(bytes: Uint8Array) {
+  const open = (ansiEncoding?: string) => {
+    const reader = new msgModule.default(new Uint8Array(bytes).buffer);
+    if (ansiEncoding) reader.parserConfig = { ansiEncoding };
+    return { reader, data: reader.getFileData() };
+  };
+  const plain = open();
+  if (plain.data.error) throw new Error(plain.data.error);
+  const codepage = plain.data.messageCodepage ?? plain.data.internetCodepage;
+  if (codepage === undefined || notAnsi.has(codepage)) return plain;
+  try {
+    return open(String(codepage));
+  } catch {
+    return plain; // a code page iconv-lite does not know: keep the Latin-1 reading
+  }
+}
+
 function parseMsg(input: ConverterInput): Parsed {
-  const copy = new Uint8Array(input.bytes);
-  const reader = new msgModule.default(copy.buffer);
-  const data = reader.getFileData();
-  if (data.error) throw new Error(data.error);
+  const { reader, data } = readMsg(input.bytes);
   const parsed: Parsed = {
     from: [],
     to: [],
@@ -138,7 +159,7 @@ function parseMsg(input: ConverterInput): Parsed {
   if (sent && !Number.isNaN(Date.parse(sent))) parsed.created = new Date(sent).toISOString();
   if (data.messageId) parsed.messageId = data.messageId;
   if (data.bodyHtml) parsed.html = data.bodyHtml;
-  else if (data.html && data.html.length > 0) parsed.html = decodeText(data.html);
+  else if (data.html && data.html.length > 0) parsed.html = decodeHtml(data.html);
   else if (data.compressedRtf && data.compressedRtf.length > 0) {
     try {
       Object.assign(parsed, rtfBody(data.compressedRtf));

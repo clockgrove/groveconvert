@@ -327,3 +327,17 @@ test("bytes that are not the declared format fail as convert_failed", async () =
     (e) => e instanceof ConvertError && e.code === "convert_failed",
   );
 });
+
+test("an xlsb with Excel 2007 beta sheet records converts like its published layout", async () => {
+  const convert = async (bytes: Uint8Array) =>
+    (
+      await anydocConverter.convert({
+        bytes,
+        mediaType: types.xlsb,
+        hints: {},
+        limits: defaultLimits,
+        depth: 0,
+      })
+    ).anchors;
+  assert.deepEqual(await convert(buildXlsb(false, 0, true)), await convert(buildXlsb()));
+});

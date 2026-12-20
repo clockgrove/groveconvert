@@ -114,6 +114,59 @@ function biffRecords(
   }
 }
 
+/** Writes one BIFF12 record: 1-2 byte type, 1-4 byte size, payload (MS-XLSB 2.1.4). */
+function biffRecord(type: number, payload: Uint8Array): Uint8Array {
+  const head: number[] = type < 0x80 ? [type] : [(type & 0x7f) | 0x80, type >> 7];
+  let size = payload.length;
+  do {
+    head.push((size & 0x7f) | (size > 0x7f ? 0x80 : 0));
+    size >>>= 7;
+  } while (size > 0);
+  const out = new Uint8Array(head.length + payload.length);
+  out.set(head);
+  out.set(payload, head.length);
+  return out;
+}
+
+const validTabId = (id: number) => id >= 1 && id <= 65535;
+
+/**
+ * A binary workbook with every pre-release BrtBundleSh (Excel 2007 betas wrote 4 extra bytes
+ * before iTabID, which must lie in 1..65535) rewritten to the published layout, or the bytes
+ * unchanged when there is none. anydoc reads only the published layout.
+ */
+function standardXlsbBundles(bytes: Uint8Array): Uint8Array {
+  const files = unzipSync(bytes);
+  const data = files["xl/workbook.bin"];
+  if (!data) return bytes;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const records: Uint8Array[] = [];
+  let changed = false;
+  let pos = 0;
+  biffRecords(data, (type, start, end) => {
+    let record: Uint8Array = data.subarray(pos, end);
+    pos = end;
+    if (
+      type === 156 &&
+      start + 12 <= end &&
+      !validTabId(view.getUint32(start + 4, true)) &&
+      validTabId(view.getUint32(start + 8, true))
+    ) {
+      record = biffRecord(type, data.subarray(start + 4, end));
+      changed = true;
+    }
+    records.push(record);
+  });
+  if (!changed) return bytes;
+  const out = new Uint8Array(records.reduce((n, r) => n + r.length, 0));
+  let at = 0;
+  for (const r of records) {
+    out.set(r, at);
+    at += r.length;
+  }
+  return zipSync({ ...files, "xl/workbook.bin": out }, { level: 0 });
+}
+
 /** The sheets a binary workbook lists, in order, with the relationship id of each sheet part. */
 function xlsbSheets(bytes: Uint8Array): Array<{ name: string; relId: string }> {
   const raw = unzipSync(bytes, {
@@ -789,15 +842,16 @@ export const anydocConverter: Converter = {
             converter: "anydoc",
           });
       } else {
+        const bytes = input.mediaType === XLSB ? standardXlsbBundles(input.bytes) : input.bytes;
         const place: Placement =
           input.mediaType === ODS || input.mediaType === XLSB
             ? {
                 kind: "sheet",
-                first: firstSheetName(input.bytes, input.mediaType),
-                ranges: input.mediaType === XLSB ? xlsbUsedRanges(input.bytes) : undefined,
+                first: firstSheetName(bytes, input.mediaType),
+                ranges: input.mediaType === XLSB ? xlsbUsedRanges(bytes) : undefined,
               }
             : { kind: "section" };
-        mapper.add(parse(input.bytes), place);
+        mapper.add(parse(bytes), place);
       }
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;

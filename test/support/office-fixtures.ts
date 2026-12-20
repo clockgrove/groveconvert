@@ -216,8 +216,20 @@ const wide = (s: string): number[] => [
 ];
 const f64 = (n: number): number[] => [...new Uint8Array(new Float64Array([n]).buffer)];
 
-/** A minimal binary workbook: two sheets, Budget and Notes; `offset` moves every cell down and right by that many. */
-export const buildXlsb = (single = false, offset = 0): Uint8Array => {
+/**
+ * A minimal binary workbook: two sheets, Budget and Notes; `offset` moves every cell down and
+ * right by that many; `prerelease` writes each BrtBundleSh as Excel 2007 betas did, with 4
+ * extra bytes before iTabID.
+ */
+export const buildXlsb = (single = false, offset = 0, prerelease = false): Uint8Array => {
+  const bundle = (tab: number, relId: string, name: string) =>
+    record(156, [
+      ...(prerelease ? u32(0) : []),
+      ...u32(0),
+      ...u32(tab),
+      ...wide(relId),
+      ...wide(name),
+    ]);
   const cellSt = (col: number, s: string) =>
     record(6, [...u32(col + offset), ...u32(0), ...wide(s)]);
   const cellReal = (col: number, n: number) =>
@@ -229,8 +241,8 @@ export const buildXlsb = (single = false, offset = 0): Uint8Array => {
   const workbook = [
     ...record(131),
     ...record(143),
-    ...record(156, [...u32(0), ...u32(1), ...wide("rId1"), ...wide("Budget")]),
-    ...(single ? [] : record(156, [...u32(0), ...u32(2), ...wide("rId2"), ...wide("Notes")])),
+    ...bundle(1, "rId1", "Budget"),
+    ...(single ? [] : bundle(2, "rId2", "Notes")),
     ...record(144),
     ...record(132),
   ];
