@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { LiteParseModule } from "../src/liteparse-types.ts";
 import { liteparseConverterWith } from "../src/converters/liteparse.ts";
@@ -27,7 +29,7 @@ const report = readFileSync(new URL("./fixtures/pdf/report.pdf", import.meta.url
 
 const fakeResolve = (version: string | undefined) => (specifier: string) => {
   if (version === undefined) throw new Error(`cannot find ${specifier}`);
-  const file = `${process.env.TMPDIR ?? "/tmp"}/peers-test-${process.pid}-${version}.json`;
+  const file = join(tmpdir(), `peers-test-${process.pid}-${version}.json`);
   writeFileSync(file, JSON.stringify({ version }));
   return file;
 };
