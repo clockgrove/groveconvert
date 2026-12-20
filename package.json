@@ -35,7 +35,8 @@
     "build": "tsc -p tsconfig.build.json",
     "prepack": "tsc -p tsconfig.build.json",
     "format": "biome format --write .",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "corpus": "node corpus/run.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
