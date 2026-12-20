@@ -193,7 +193,80 @@ export const buildRtf = (): Uint8Array =>
     "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\f0\\fs24 First paragraph of plain text.\\par Second paragraph.\\par}",
   );
 
+/** One BIFF12 record: variable-length type, variable-length size, payload. */
+function record(type: number, payload: number[] = []): number[] {
+  const varint = (n: number): number[] => {
+    const out: number[] = [];
+    let rest = n;
+    do {
+      const low = rest & 0x7f;
+      rest >>= 7;
+      out.push(rest > 0 ? low | 0x80 : low);
+    } while (rest > 0);
+    return out;
+  };
+  return [...varint(type), ...varint(payload.length), ...payload];
+}
+
+const u32 = (n: number): number[] => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+const wide = (s: string): number[] => [
+  ...u32(s.length),
+  ...[...s].flatMap((c) => [c.charCodeAt(0) & 255, c.charCodeAt(0) >> 8]),
+];
+const f64 = (n: number): number[] => [...new Uint8Array(new Float64Array([n]).buffer)];
+
+/** A minimal binary workbook: two sheets, Budget and Notes. */
+export const buildXlsb = (): Uint8Array => {
+  const cellSt = (col: number, s: string) => record(6, [...u32(col), ...u32(0), ...wide(s)]);
+  const cellReal = (col: number, n: number) => record(5, [...u32(col), ...u32(0), ...f64(n)]);
+  const row = (r: number, ...cells: number[][]) => [
+    ...record(0, [...u32(r), ...u32(0), 0, 0, 0, 0, 0, 0, ...u32(0)]),
+    ...cells.flat(),
+  ];
+  const workbook = [
+    ...record(131),
+    ...record(143),
+    ...record(156, [...u32(0), ...u32(1), ...wide("rId1"), ...wide("Budget")]),
+    ...record(156, [...u32(0), ...u32(2), ...wide("rId2"), ...wide("Notes")]),
+    ...record(144),
+    ...record(132),
+  ];
+  const notes = [
+    ...record(129),
+    ...record(145),
+    ...row(0, cellSt(0, "Topic"), cellSt(1, "Owner")),
+    ...row(1, cellSt(0, "Review"), cellSt(1, "Ada")),
+    ...record(146),
+    ...record(130),
+  ];
+  const sheet = [
+    ...record(129),
+    ...record(145),
+    ...row(0, cellSt(0, "Item"), cellSt(1, "Amount")),
+    ...row(1, cellSt(0, "Rent"), cellReal(1, 1200)),
+    ...row(2, cellSt(0, "Food"), cellReal(1, 450)),
+    ...record(146),
+    ...record(130),
+  ];
+  return zip(
+    {
+      "[Content_Types].xml": `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main"/><Override PartName="/xl/workbook.bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main"/><Override PartName="/xl/worksheets/sheet1.bin" ContentType="application/vnd.ms-excel.worksheet"/><Override PartName="/xl/worksheets/sheet2.bin" ContentType="application/vnd.ms-excel.worksheet"/></Types>`,
+      "_rels/.rels": rels([
+        `<Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.bin"/>`,
+      ]),
+      "xl/_rels/workbook.bin.rels": rels([
+        `<Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.bin"/><Relationship Id="rId2" Type="${REL}/worksheet" Target="worksheets/sheet2.bin"/>`,
+      ]),
+      "xl/workbook.bin": new Uint8Array(workbook),
+      "xl/worksheets/sheet1.bin": new Uint8Array(sheet),
+      "xl/worksheets/sheet2.bin": new Uint8Array(notes),
+    },
+    "[Content_Types].xml",
+  );
+};
+
 export const fixtures: Record<string, () => Uint8Array> = {
+  "budget.xlsb": buildXlsb,
   "report.docx": buildDocx,
   "report.docm": buildDocm,
   "update.pptx": buildPptx,

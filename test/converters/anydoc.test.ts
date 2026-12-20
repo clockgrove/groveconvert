@@ -16,6 +16,7 @@ const types = {
   pptm: "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
   odt: "application/vnd.oasis.opendocument.text",
   ods: "application/vnd.oasis.opendocument.spreadsheet",
+  xlsb: "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
   odp: "application/vnd.oasis.opendocument.presentation",
   epub: "application/epub+zip",
   rtf: "application/rtf",
@@ -191,6 +192,23 @@ test("sales.ods: tables anchored by sheet and range", async () => {
     [[{ sheet: "Sales", range: "A1:B2" }], [{ sheet: "Costs", range: "A1:B2" }]],
   );
   assert.deepEqual(doc.metadata, { mediaType: types.ods, title: "Sales book", ...people });
+});
+
+test("budget.xlsb: tables anchored by sheet and range", async () => {
+  const doc = await run("budget.xlsb", types.xlsb);
+  assert.equal(
+    doc.markdown,
+    "## Budget\n\n| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n\n## Notes\n\n| Topic  | Owner |\n| ------ | ----- |\n| Review | Ada   |\n",
+  );
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", sheet: "Budget", range: "A1:B3" },
+    { id: "a2", sheet: "Notes", range: "A1:B2" },
+  ]);
+  assert.deepEqual(
+    slices(doc).map((s) => s.anchors),
+    [[{ sheet: "Budget", range: "A1:B3" }], [{ sheet: "Notes", range: "A1:B2" }]],
+  );
+  assert.deepEqual(doc.metadata, { mediaType: types.xlsb });
 });
 
 test("book.epub: chapters are sections, metadata from the package file", async () => {

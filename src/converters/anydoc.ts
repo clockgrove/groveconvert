@@ -29,6 +29,7 @@ const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const DOCM = "application/vnd.ms-word.document.macroEnabled.12";
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const PPTM = "application/vnd.ms-powerpoint.presentation.macroEnabled.12";
+const XLSB = "application/vnd.ms-excel.sheet.binary.macroEnabled.12";
 const ODT = "application/vnd.oasis.opendocument.text";
 const ODS = "application/vnd.oasis.opendocument.spreadsheet";
 const ODP = "application/vnd.oasis.opendocument.presentation";
@@ -41,6 +42,7 @@ const formats: Record<string, Format> = {
   [DOCM]: "docx",
   [PPTX]: "pptx",
   [PPTM]: "pptx",
+  [XLSB]: "xlsx",
   [ODT]: "odt",
   [ODS]: "ods",
   [ODP]: "odp",
@@ -92,7 +94,7 @@ function rfc3339(value: string | undefined): string | undefined {
 }
 
 const isZip = (mediaType: string) => mediaType !== RTF;
-const isOoxml = (mediaType: string) => [DOCX, DOCM, PPTX, PPTM].includes(mediaType);
+const isOoxml = (mediaType: string) => [DOCX, DOCM, PPTX, PPTM, XLSB].includes(mediaType);
 const isOdf = (mediaType: string) => [ODT, ODS, ODP].includes(mediaType);
 
 const MAX_META_PART = 16 * 1024 * 1024;
@@ -647,7 +649,10 @@ export const anydocConverter: Converter = {
             converter: "anydoc",
           });
       } else {
-        const place: Placement = input.mediaType === ODS ? { kind: "sheet" } : { kind: "section" };
+        const place: Placement =
+          input.mediaType === ODS || input.mediaType === XLSB
+            ? { kind: "sheet" }
+            : { kind: "section" };
         mapper.add(parse(input.bytes), place);
       }
     } catch (error) {
