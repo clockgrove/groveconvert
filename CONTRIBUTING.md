@@ -13,7 +13,7 @@ Search the existing issues first. Each issue has a native type (`Feature`, `Task
 ## Pull requests
 
 - Reference the issue the pull request resolves, for example `Fixes #123`, and keep it to that one outcome.
-- Report the commands you ran and their results.
+- Run `corepack pnpm check` and `corepack pnpm test`, and report the commands you ran and their results.
 - Never include credentials, secrets, personal data or private source in an issue, a pull request or a commit.
 
 ## Security

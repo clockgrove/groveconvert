@@ -1,8 +1,20 @@
-# groveconvert
+# GroveConvert
 
-Turn any file into canonical markdown and metadata for search and agents: local converters first, tools on your PATH and hosted OCR only when you name them.
+[![npm](https://img.shields.io/npm/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
+[![CI](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+GroveConvert turns a file into one JSON document: its text as Markdown, its metadata, and anchors that tie each range of that Markdown to a page, section, time range, cell range, slide or HTML fragment in the source. Search indexes, retrieval pipelines and agent tools read that one shape for every format, and can cite the exact place behind a hit.
+
+- **Local.** Every built-in converter runs in this process, in pure JavaScript and WebAssembly. Nothing goes over the network.
+- **Bounded.** Each conversion runs in a worker thread with limits on bytes, pages, inflated size, memory and time.
+- **Checkable.** The output has TypeScript types and a JSON Schema.
+
+**Status:** 0.x, pre-1.0. The API and format may change in any 0.x release.
 
 ## Install
+
+Requires Node 24 or later. The package is ESM.
 
 ```sh
 npm install @clockgrove/groveconvert
@@ -10,122 +22,99 @@ npm install @clockgrove/groveconvert
 
 Pure JavaScript and WebAssembly: no native code and no install scripts. The default install is about 30.2 MB in 131 packages. A test measures this from the packed tarball.
 
-## Usage
+## Quick start
 
-```ts
-import { convert, estimate } from "@clockgrove/groveconvert";
+Save this as `notes.md`:
 
-const size = await estimate(bytes, { name: "report.pdf" });
-// { mediaType: "application/pdf", bytes: 48213, pages: 12, pagesExact: true }
+```markdown
+---
 
-const doc = await convert(bytes, { name: "report.pdf" });
-console.log(doc.markdown, doc.anchors, doc.segments);
+title: Release notes
+author: Ada Lovelace
+---
+
+# Install
+
+Run `npm install`.
+
+# Usage
+
+Call `convert()` on the file's bytes.
 ```
 
-`convert(input, options)` returns a `CanonicalDocument`. `input` is a `Uint8Array`, an `ArrayBuffer`, a web `ReadableStream` or any async iterable of bytes, such as a Node stream.
+Save this as `convert.mjs`:
 
-| Option       | Meaning                                                                                            |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| `name`       | File name; its extension is a detection hint for text formats                                      |
-| `hints`      | `{ mediaType, encoding, language }`; `language` fills `metadata.language` when the file names none |
-| `limits`     | Partial override of the [limits](#limits)                                                          |
-| `converter`  | Name one converter to use; required for a converter that leaves the machine                        |
-| `converters` | Extra converters to register; one of these, when selected, runs in the calling thread              |
+```js
+import { readFile } from "node:fs/promises";
+import { convert } from "@clockgrove/groveconvert";
 
-`estimate(input, options)` takes the same options, runs in a worker thread like `convert()` after the same zip pre-scan, and returns `{ mediaType, bytes, pages, pagesExact }`; `pagesExact` is false when the page count is a size-based guess.
+const name = process.argv[2];
+const doc = await convert(await readFile(name), { name });
+
+console.log(doc.metadata);
+const byId = new Map(doc.anchors.map((a) => [a.id, a]));
+for (const s of doc.segments) {
+  const where = s.anchors.map((id) => byId.get(id));
+  console.log(where, JSON.stringify(doc.markdown.slice(s.start, s.end)));
+}
+```
+
+Run it:
+
+```console
+$ node convert.mjs notes.md
+{
+  mediaType: 'text/markdown',
+  title: 'Release notes',
+  authors: [ 'Ada Lovelace' ]
+}
+[ { id: 'a1', section: 'Install' } ] "# Install\n\nRun `npm install`."
+[ { id: 'a2', section: 'Usage' } ] "# Usage\n\nCall `convert()` on the file's bytes."
+```
+
+The frontmatter became metadata. Each segment is a range of the Markdown with the anchors it came from. Point the same script at a PDF and the anchors are pages; at a spreadsheet, sheets and cell ranges.
 
 ## Formats
 
-| Format                     | Package                                                              | Anchors                                           |
-| -------------------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
-| PDF                        | `@firecrawl/pdf-inspector-wasm`                                      | `{ page }`; warning `needs_ocr` for scanned pages |
-| DOCX, DOCM, ODT, RTF, EPUB | `@firecrawl/anydoc-wasm`                                             | `{ section }`                                     |
-| PPTX, PPTM, ODP            | `@firecrawl/anydoc-wasm`                                             | `{ slide }`                                       |
-| ODS, XLSB                  | `@firecrawl/anydoc-wasm`                                             | `{ sheet, range }`                                |
-| XLSX, XLSM                 | `read-excel-file`                                                    | `{ sheet, range }`                                |
-| CSV, TSV                   | `papaparse`                                                          | `{ sheet, range }`                                |
-| HTML                       | `hast-util-from-html`, `hast-util-to-mdast`                          | `{ section }`, `{ fragment }`                     |
-| Markdown                   | `mdast-util-from-markdown` with GFM, math, YAML frontmatter (`yaml`) | `{ section }`                                     |
-| EML                        | `postal-mime`                                                        | attachments become `children`                     |
-| MSG                        | `@kenjiuno/msgreader`, RTF bodies via `rtf-stream-parser`            | attachments become `children`                     |
-| VTT, SRT                   | `media-captions`                                                     | `{ startS, endS }`                                |
+The type comes from the file's bytes. The file name only tells text formats apart.
 
-**Detection.** The media type comes from the bytes: `file-type` first, then each format's own check. The file extension and `hints.mediaType` count only for text formats. Legacy `.doc`, `.xls` and `.ppt` and unknown types fail with `unsupported_media`.
+| Format                     | Anchors                                      |
+| -------------------------- | -------------------------------------------- |
+| PDF                        | `{ page }`                                   |
+| DOCX, DOCM, ODT, RTF, EPUB | `{ section }`                                |
+| PPTX, PPTM, ODP            | `{ slide }`                                  |
+| XLSX, XLSM, XLSB, ODS      | `{ sheet, range }`                           |
+| CSV, TSV                   | `{ sheet, range }`                           |
+| HTML                       | `{ section }`, `{ fragment }`                |
+| Markdown                   | `{ section }`                                |
+| EML, MSG                   | `{ section }`; attachments become `children` |
+| WebVTT, SRT                | `{ startS, endS }`                           |
 
-**Markdown output.** One serializer, `mdast-util-to-markdown` with GFM and math, with fixed options: `-` bullets, `*` emphasis, fenced code, ATX headings. Each segment maps an anchored block to UTF-16 offsets in the markdown.
-
-## Converters and registry
-
-A `Converter` has `id`, `revision`, `accepts` (media types), `leavesMachine`, `paid`, `deterministic`, `available()`, `estimate()` and `convert()`. A `Registry` holds converters; `defaultRegistry()` returns the built-in ones. Local converters are tried first. A converter that leaves the machine runs only when you name it with `converter`; otherwise the call fails with `hosted_not_named`.
+Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other type fail with `unsupported_media`. [docs/formats.md](docs/formats.md) lists each format's metadata and warnings.
 
 ## Errors
 
-`convert` throws `ConvertError` with a `code` and `details`:
+`convert` and `estimate` throw `ConvertError`, with a `code` and a `details` object:
 
-| Code                | When                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `unsupported_media` | No converter accepts the type; `details.mediaType`                                          |
-| `converter_missing` | The named converter is not registered                                                       |
-| `input_refused`     | Encrypted (`details.reason: "encrypted"`) or over a limit (`details.limit` names the limit) |
-| `hosted_not_named`  | Only a converter that leaves the machine could convert, and it was not named                |
-| `convert_failed`    | The parser failed on malformed input                                                        |
-| `unavailable`       | The converter cannot run here                                                               |
+| Code                | When                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| `unsupported_media` | No converter handles the detected type                                             |
+| `input_refused`     | The input is encrypted, unsafe, or passes a limit; `details.limit` names the limit |
+| `convert_failed`    | The parser failed on malformed input                                               |
+| `converter_missing` | The converter named in `converter` is not registered or does not accept the type   |
+| `unavailable`       | The converter cannot run here                                                      |
+| `hosted_not_named`  | Only a converter that leaves the machine handles the type, and you did not name it |
 
-A failure of one page, sheet or attachment is not an error: it becomes an entry in `warnings`.
+A sheet, slide or attachment that fails does not fail the call. It becomes an entry in `warnings`.
 
-## Limits
+## Docs
 
-| Limit                | Default               | Bounds                                 |
-| -------------------- | --------------------- | -------------------------------------- |
-| `maxBytes`           | 104 857 600 (100 MiB) | Input size                             |
-| `maxZipEntries`      | 10 000                | Entries in a zip container             |
-| `maxInflatedBytes`   | 536 870 912 (512 MiB) | Total size after inflating a container |
-| `maxAttachmentDepth` | 3                     | Attachments inside attachments         |
-| `maxPages`           | 10 000                | Counted pages, slides or sheets        |
-| `timeoutMs`          | 60 000                | Conversion time                        |
-| `maxMemoryMb`        | 1 024                 | Memory for a conversion                |
-
-Each conversion and estimate runs in a worker thread with these resource limits and is terminated at the timeout; only a converter of your own passed in `converters`, once selected, runs in the calling thread under the same timeout. An input whose counted pages exceed `maxPages` is refused before it is converted. Zip containers are scanned before parsing for entry count, really inflated size, path traversal and encryption.
-
-## Safety
-
-- No network connection on any default path.
-- Scripts and hidden HTML text are removed.
-- Macros never run.
-- External references are never fetched.
-- PDF JavaScript never runs.
-
-## Canonical document
-
-The package exports the TypeScript types (`CanonicalDocument`, `Anchor`, ...) and `canonicalDocumentSchema`, a JSON Schema (draft 2020-12).
-
-```ts
-import { canonicalDocumentSchema, type CanonicalDocument } from "@clockgrove/groveconvert";
-```
-
-| Field        | Contents                                                                                                                                       |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `markdown`   | CommonMark + GFM string                                                                                                                        |
-| `metadata`   | `mediaType` (required); optional `title`, `authors`, `language` (BCP 47), `created`/`modified` (RFC 3339 date-time), `pageCount`, `properties` |
-| `children[]` | Embedded documents, such as email attachments, each a canonical document                                                                       |
-| `anchors[]`  | Locations in the source, see below                                                                                                             |
-| `segments[]` | `start`, `end`: UTF-16 code-unit offsets into `markdown`, end exclusive; `anchors`: anchor ids                                                 |
-| `assets[]`   | `id`, `name`, `mediaType`, optional `byteLength`, `sha256` (lowercase hex)                                                                     |
-| `warnings[]` | `code`, `message`, optional `anchor` (anchor id)                                                                                               |
-| `producer`   | `name`, `version`, `converter`                                                                                                                 |
-
-`metadata.properties` holds source-specific metadata: frontmatter keys, email headers.
-
-Every anchor has an `id` plus exactly one of:
-
-- `{ page, bbox? }`: `page` is at least 1, `bbox` is `[x0, y0, x1, y1]`
-- `{ section }`
-- `{ startS, endS }`: seconds
-- `{ sheet, range }`: `range` in A1 notation
-- `{ slide }`: at least 1
-- `{ fragment }`
-
-Every object is closed (no extra keys). The schema does not check cross-references: anchor ids, offsets within `markdown`, and `endS >= startS`.
+| Doc                                | Read it to                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [docs/api.md](docs/api.md)         | Look up `convert`, `estimate`, every option and limit with its default, errors and the worker. |
+| [docs/formats.md](docs/formats.md) | See how each format is detected, and the anchors, metadata and warnings it produces.           |
+| [docs/format.md](docs/format.md)   | Look up every field of the canonical document and what its JSON Schema checks.                 |
+| [docs/recipes.md](docs/recipes.md) | Handle errors, convert streams, validate output, cite a hit, add your own converter.           |
 
 ## License
 
