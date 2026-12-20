@@ -74,15 +74,17 @@ interface Estimate {
 
 `convert` and `estimate` take the same options. All are optional. `estimate` ignores `assets`.
 
-| Option       | Type              | Meaning                                                                                              |
-| ------------ | ----------------- | ---------------------------------------------------------------------------------------------------- |
-| `name`       | `string`          | The file name. Its extension tells text formats apart. CSV and TSV use its stem as the sheet name.   |
-| `hints`      | `Hints`           | See below.                                                                                           |
-| `limits`     | `Partial<Limits>` | Overrides of the [limits](#limits). Keys you leave out keep their defaults.                          |
-| `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                |
-| `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry). |
-| `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                       |
-| `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).          |
+| Option       | Type              | Meaning                                                                                                                              |
+| ------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`       | `string`          | The file name. Its extension tells text formats apart. CSV and TSV use its stem as the sheet name.                                   |
+| `hints`      | `Hints`           | See below.                                                                                                                           |
+| `limits`     | `Partial<Limits>` | Overrides of the [limits](#limits). Keys you leave out keep their defaults.                                                          |
+| `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                                                |
+| `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry).                                 |
+| `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                                                       |
+| `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).                                          |
+| `cache`      | `ConversionCache` | Where results of non-deterministic converters are kept. Default: one in-memory cache per process. See [Hosted converters](#caching). |
+| `force`      | `boolean`         | Runs a non-deterministic converter again even when the cache holds a result, and replaces it.                                        |
 
 `Hints`:
 
@@ -181,6 +183,8 @@ class ConvertError extends Error {
 | `hosted_not_named`   | Only converters that leave the machine accept the type, and `converter` names none of them                                                                | `mediaType`, `hint` and `converters`: the hosted converters that accept the type, and how to name one                                                     |
 | `credential_missing` | A hosted converter's key is not set in the environment variable named by its `keyEnv`; no request was made                                                | `converter`, `keyEnv` (the name, never the value)                                                                                                         |
 
+A hosted converter turns a failure of its SDK into `convert_failed` with the key removed from the message. [Hosted converters](#hosted-converters) covers `hosted_not_named` and `credential_missing`.
+
 `errorCodes` exports the codes as an array.
 
 A failure inside one part of a file is a warning, not an error: a sheet that cannot be read, a slide that cannot be converted, an attachment that cannot be converted. [formats.md](formats.md) lists the warning codes.
@@ -196,6 +200,7 @@ A `Converter` turns bytes of the media types it accepts into a Markdown tree wit
 | `accepts`             | Media types it handles.                                                                                                                      |
 | `leavesMachine`       | True when content is sent off this machine.                                                                                                  |
 | `paid`                | True when using it costs money.                                                                                                              |
+| `options`             | Optional. The settings that change the output (a model, say); they are part of the cache key of a non-deterministic converter.               |
 | `deterministic`       | True when the same input and revision always give the same output.                                                                           |
 | `available()`         | Whether it can run here.                                                                                                                     |
 | `unavailableReason()` | Optional. Why `available()` is false, such as a missing peer with its install command or a load error; it goes into the `unavailable` error. |
@@ -237,7 +242,7 @@ Your converters in `converters` come after the built-ins. So for a type a built-
 
 ```ts
 available(): Promise<Availability>
-describe(): Promise<MediaTypeRoute[]>
+describe(options?: { converters?: Converter[] }): Promise<MediaTypeRoute[]>
 ```
 
 `available()` returns `{ converters, missing }`: the ids of the built-in converters that can run here, in registry order, and one `MissingPeer` per optional peer that cannot be used:
@@ -251,7 +256,7 @@ describe(): Promise<MediaTypeRoute[]>
 | `found`     | The installed version, when it is not the pinned one.                                                 |
 | `error`     | Why the pinned version, though installed, failed to load (no prebuilt binary for this platform, say). |
 
-`describe()` returns, for each media type a built-in converter accepts, `{ mediaType, converter, candidates }`: `converter` is what `convert()` picks without a named converter (absent when none can run), and `candidates` lists every converter that accepts the type, in order.
+`describe()` returns, for each media type a built-in converter accepts, `{ mediaType, converter, candidates }`: `converter` is what `convert()` picks without a named converter (absent when none can run), and `candidates` lists every converter that accepts the type, in order. `describe({ converters })` adds your converters, such as hosted ones, after the built-ins, as `convert` does. Each route also has `hosted`, the ids of the candidates that leave the machine; `converter` is never one of them.
 
 ```ts
 const { missing } = await available();
@@ -260,13 +265,111 @@ const routes = await describe();
 // [{ mediaType: "application/pdf", converter: "liteparse", candidates: ["liteparse", "liteparse-wasm", "pdf"] }, ...]
 ```
 
+## Hosted converters
+
+Two converters send the file to a hosted service. They are not built in: you construct them and pass them in `converters`. They run only when `converter` names them. Otherwise the local converters run, and when only hosted ones accept the type the call fails with `hosted_not_named`, whose `details.hint` says how to name one and `details.converters` lists them. Both set `leavesMachine`, `paid` and, because the reply varies, `deterministic: false`. A result's `producer.leavesMachine` is true when the content was sent off the machine.
+
+Both take `HostedOptions`:
+
+| Option   | Meaning                                                                                                        |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| `keyEnv` | Required. The name of the environment variable that holds the key. It is read when `convert` runs, not before. |
+| `fetch`  | The `fetch` used for every request; default the global one. Inject it to route or fake requests.               |
+
+If the variable is unset or empty, `convert` rejects with `credential_missing` (`details.converter`, `details.keyEnv`) before any request. A `keyEnv` that is not a valid variable name fails at construction. The key's value never appears in an error, in `describe()` output or in a log; an SDK error becomes `convert_failed` with the key redacted and no `cause`.
+
+`estimate()` runs no request. For a hosted converter it adds `calls`, the requests a conversion would make, and `price`, either `{ usd, source, read }` (the cost for the page count, the vendor page it came from and the date it was read) or `"unknown"`. Prices come from `priceTable`, a checked-in array of `PriceEntry` (`converter`, `model`, `usdPerPage`, `source`, `read`, `note`). A rate is entered only from a vendor page that was read, so every row is `"unknown"` today:
+
+| Row                        | Why                                                                                    |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `mistral-ocr`              | The pricing page could not be reached when the table was written, so no rate was read. |
+| `vision:vercel-ai-gateway` | Vision models are priced per token, not per page; the cost depends on the reply.       |
+| `vision:openrouter`        | Vision models are priced per token, not per page; the cost depends on the reply.       |
+
+### Mistral OCR
+
+```sh
+npm install --save-exact @mistralai/mistralai@4.2.0
+```
+
+```ts
+mistralOcrConverter(options: MistralOcrOptions): Converter
+```
+
+| Option            | Meaning                                    |
+| ----------------- | ------------------------------------------ |
+| `keyEnv`, `fetch` | As above.                                  |
+| `model`           | OCR model; default `"mistral-ocr-latest"`. |
+| `id`              | Converter id; default `"mistral-ocr"`.     |
+| `serverURL`       | API base URL; default the SDK's.           |
+
+It accepts PDF, PNG, JPEG, WebP and AVIF, in one request (`calls: 1`). Each page's Markdown is one `{ page }` anchor, 1-based. Images the service finds become assets, anchored on their page with a `bbox` in PDF points when the service gives a position; the bytes come back with `assets: true`. An image that came without bytes gives `image_missing`, one over `maxBytes` gives `asset_over_limit`. Pages past `maxPages` are dropped.
+
+### Vision models
+
+```sh
+npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109
+```
+
+```ts
+visionConverter(options: VisionOptions): Converter
+```
+
+| Option            | Meaning                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `keyEnv`, `fetch` | As above.                                                                                                                                  |
+| `route`           | Required. `"vercel-ai-gateway"` (`https://ai-gateway.vercel.sh/v1`) or `"openrouter"` (`https://openrouter.ai/api/v1`).                    |
+| `model`           | Required. The model id as the route names it. The model is yours to choose; none is built in.                                              |
+| `pdf`             | `true` sends the whole PDF in one request, for a model that reads PDFs. Default `false`: each page is rendered to an image and sent alone. |
+| `id`              | Converter id; default `"vision"`.                                                                                                          |
+| `dpi`             | Resolution of rendered pages; default 150.                                                                                                 |
+
+It accepts PDF, PNG, JPEG, WebP and GIF. Each reply is Markdown, anchored by page. Rendering pages needs the native LiteParse peer (`@llamaindex/liteparse`, see [formats.md](formats.md#pdf-and-images-with-liteparse)); with `pdf: true` it is not needed. In `pdf` mode the prompt asks for a `<!-- page N -->` line before each page and the reply is split at those lines; a reply with none goes entirely onto page 1 with a `pages_unmarked` warning. `estimate()` reports `calls: 1` in `pdf` mode and for an image, else one per page. The prompts are exported as `visionPrompt` and `visionPdfPrompt`; a change to either comes with a new `revision`.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { convert, estimate, mistralOcrConverter, visionConverter } from "@clockgrove/groveconvert";
+
+const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY" });
+const vision = visionConverter({
+  route: "openrouter",
+  model: "openai/gpt-5-mini",
+  keyEnv: "OPENROUTER_API_KEY",
+});
+
+const bytes = await readFile("scan.pdf");
+const { calls, price } = await estimate(bytes, { converters: [mistral], converter: "mistral-ocr" });
+const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
+```
+
+### Caching
+
+A converter that is not deterministic is cached, so the same input does not cost twice. The key is `cacheKey({ source, converter, revision, options })`: the sha256 of the input, the converter id, its `revision`, and a hash of the converter's own options (`model`, and for vision `route` and `pdf`), the `hints`, the `ocr` options and whether assets were asked for. A hit is returned without a request, so it needs no key. `force: true` converts again and replaces the entry. `estimate` is never cached.
+
+The default is one in-memory cache per process, holding 64 entries. Pass `cache` to use another:
+
+```ts
+import { directoryCache, memoryCache } from "@clockgrove/groveconvert";
+
+await convert(bytes, {
+  converters: [mistral],
+  converter: "mistral-ocr",
+  cache: directoryCache("./ocr-cache"),
+});
+const small = memoryCache(8);
+```
+
+`directoryCache(dir)` keeps one `<key>.json` file per result in `dir`, created if missing; an unreadable file is a miss. A `ConversionCache` is `{ get(key), set(key, { document, assets? }) }`, both async.
+
 ## Other exports
 
-| Export                                                                                                                                                                                          | What it is                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canonicalDocumentSchema`                                                                                                                                                                       | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                                                                                                                                      |
-| `serialize(tree)`                                                                                                                                                                               | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                                                                          |
-| `toMarkdownOptions`                                                                                                                                                                             | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                                                                    |
-| `AnchorBook`                                                                                                                                                                                    | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                    |
-| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `liteparseWasmConverter` | The built-in converters.                                                                                                                                                                                                                                                                        |
-| Types                                                                                                                                                                                           | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`. |
+| Export                                                                                                                                                                                          | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canonicalDocumentSchema`                                                                                                                                                                       | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                                                                                                                                                                                                                                                                                                |
+| `serialize(tree)`                                                                                                                                                                               | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `toMarkdownOptions`                                                                                                                                                                             | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                                                                                                                                                                                                                              |
+| `mistralOcrConverter`, `visionConverter`, `visionPrompt`, `visionPdfPrompt`                                                                                                                     | The [hosted converters](#hosted-converters) and the fixed prompts of the vision one.                                                                                                                                                                                                                                                                                                                                                                      |
+| `memoryCache`, `directoryCache`, `cacheKey`, `priceTable`                                                                                                                                       | The [cache](#caching) constructors and key, and the price table.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `AnchorBook`                                                                                                                                                                                    | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                                                                                                                                                                              |
+| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `liteparseWasmConverter` | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Types                                                                                                                                                                                           | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`, `HostedOptions`, `MistralOcrOptions`, `VisionOptions`, `VisionRoute`, `ConversionCache`, `CachedConversion`, `CacheKeyParts`, `PriceEntry`, `PriceQuote`. |

@@ -240,6 +240,34 @@ for (const w of skipped) console.warn(w.message);
 
 Assets with the same hash share one entry, so the file is written once per listing but holds the same bytes. An asset past `maxBytes`, or past `maxInflatedBytes` in total, is left out of the map and stays listed in `document.assets`. The document that lists it gets an `asset_over_limit` warning, and the conversion does not fail. Check `children` for the same warning on attachments.
 
+## Convert a scan with a hosted service
+
+A scanned PDF has no text layer, so the local converters cannot read it. Two hosted converters can; they send the file to a service, so you pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
+
+```js
+import { readFile } from "node:fs/promises";
+import { convert, estimate, mistralOcrConverter, visionConverter } from "@clockgrove/groveconvert";
+
+const bytes = await readFile("scan.pdf");
+
+// Mistral OCR: MISTRAL_API_KEY must be set when convert runs.
+const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY" });
+const plan = await estimate(bytes, { converters: [mistral], converter: "mistral-ocr" });
+console.log(plan.calls, plan.price); // 1, and { usd, source, read } or "unknown"
+const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
+
+// A vision model through OpenRouter; the model is your choice.
+const vision = visionConverter({
+  route: "openrouter",
+  model: "openai/gpt-5-mini",
+  keyEnv: "OPENROUTER_API_KEY",
+});
+const viaVision = await convert(bytes, { converters: [vision], converter: "vision" });
+console.log(doc.producer.leavesMachine, viaVision.markdown);
+```
+
+`estimate` makes no request. The same bytes and options converted again come from the cache; pass `force: true` to ask again. A missing key rejects with `credential_missing` before any request.
+
 ## Add your own converter
 
 A converter returns an mdast tree whose top-level blocks carry anchor ids in `data.anchors`. The package writes the Markdown and the segments. Pass it in `converters`, and name it in `converter` when a built-in also accepts the type.

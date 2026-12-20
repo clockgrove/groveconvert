@@ -5,6 +5,7 @@ export type {
   Estimate,
   Hints,
   OcrOptions,
+  PriceQuote,
 } from "./converter.ts";
 export type { Availability, MediaTypeRoute, MissingPeer } from "./describe.ts";
 export { available, describe } from "./describe.ts";
@@ -28,6 +29,15 @@ export {
   pdfConverter,
   xlsxConverter,
 } from "./converters/index.ts";
+export type { MistralOcrOptions } from "./converters/mistral.ts";
+export { mistralOcrConverter } from "./converters/mistral.ts";
+export type { VisionOptions, VisionRoute } from "./converters/vision.ts";
+export { visionConverter, visionPdfPrompt, visionPrompt } from "./converters/vision.ts";
+export type { CacheKeyParts, CachedConversion, ConversionCache } from "./cache.ts";
+export { cacheKey, directoryCache, memoryCache } from "./cache.ts";
+export type { HostedOptions } from "./hosted.ts";
+export type { PriceEntry } from "./prices.ts";
+export { priceTable } from "./prices.ts";
 export { detectMediaType } from "./detect.ts";
 export type {
   Anchor,
