@@ -260,6 +260,9 @@ export async function runPipeline(
       version: version(),
       converter: `${converter.id}@${converter.revision}`,
       leavesMachine: converter.leavesMachine,
+      ...(converter.leavesMachine && converter.retention !== undefined
+        ? { retention: converter.retention }
+        : {}),
     });
   } catch (e) {
     throw failed(e, converter, mediaType);

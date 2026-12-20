@@ -97,6 +97,13 @@ test("producer records the converter and whether it leaves the machine", async (
   assert.equal(local.producer.leavesMachine, false);
 });
 
+test("producer records the retention of a hosted converter and none for a local one", async () => {
+  const hosted = await run(fake({ retention: "provider-terms" }), { cache: memoryCache() });
+  assert.equal(hosted.producer.retention, "provider-terms");
+  const local = await convert(csv, { name: "x.csv" });
+  assert.equal("retention" in local.producer, false);
+});
+
 test("convertAssets results are cached with their assets", async () => {
   const bytes = new Uint8Array([1, 2, 3]);
   const sha = (await import("node:crypto")).createHash("sha256").update(bytes).digest("hex");

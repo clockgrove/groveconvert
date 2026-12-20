@@ -1,3 +1,4 @@
+import type { Retention } from "./document.ts";
 import type { ConverterInput, PriceQuote } from "./converter.ts";
 import { pdfConverter } from "./converters/pdf.ts";
 import { ConvertError } from "./errors.ts";
@@ -8,6 +9,8 @@ export interface HostedOptions {
   keyEnv: string;
   /** fetch used for every request; defaults to the global fetch. */
   fetch?: typeof fetch;
+  /** Retention terms the requests run under; default "zero". */
+  retention?: Retention;
 }
 
 /** A conventional environment variable name: upper case, digits and `_`. */
@@ -51,6 +54,17 @@ export function checkKeyEnv(converter: string, keyEnv: unknown): string {
     );
   }
   return keyEnv;
+}
+
+/** Checks the retention given at construction; absent means "zero". */
+export function checkRetention(converter: string, value: unknown): Retention {
+  if (value === undefined) return "zero";
+  if (value === "zero" || value === "provider-terms") return value;
+  throw new ConvertError(
+    "invalid_input",
+    `${converter} retention must be "zero" or "provider-terms"`,
+    { converter, option: "retention" },
+  );
 }
 
 export function redact(text: string, key: string): string {

@@ -134,7 +134,7 @@ test("AnchorBook numbers anchors and reuses identical ones", () => {
 });
 
 test("errors keep their code and details across a record", () => {
-  assert.equal(errorCodes.length, 7);
+  assert.equal(errorCodes.length, 8);
   const cause = new Error("root");
   const e = new ConvertError("unavailable", "no tool", { converter: "pandoc" }, { cause });
   assert.equal(e.name, "ConvertError");

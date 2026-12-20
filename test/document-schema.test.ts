@@ -85,10 +85,20 @@ test("the types reject an anchor mixing two kinds", () => {
   assert.notDeepEqual(errorsFor({ ...clone(sample(anchors.page as Anchor)), anchors: mixed }), []);
 });
 
+test("a producer with a retention validates", () => {
+  const doc = clone(sample(anchors.page as Anchor));
+  doc.producer = { ...(doc.producer as object), leavesMachine: true, retention: "provider-terms" };
+  assert.deepEqual(errorsFor(doc), []);
+});
+
 const rejections: Array<[string, (doc: Record<string, unknown>) => unknown]> = [
   ["an anchor mixing two kinds", (d) => ({ ...d, anchors: [{ id: "a1", page: 1, slide: 2 }] })],
   ["an anchor with no kind", (d) => ({ ...d, anchors: [{ id: "a1" }] })],
   ["a missing producer", ({ producer: _, ...rest }) => rest],
+  [
+    "a retention of forever",
+    (d) => ({ ...d, producer: { ...(d.producer as object), retention: "forever" } }),
+  ],
   ["an extra top-level key", (d) => ({ ...d, extra: true })],
   ...["constructor", "toString", "valueOf", "__proto__", "hasOwnProperty"].map(
     (key): [string, (doc: Record<string, unknown>) => unknown] => [
