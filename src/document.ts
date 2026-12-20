@@ -80,6 +80,8 @@ export interface DocumentMetadata {
   modified?: string;
   /** Integer >= 1. */
   pageCount?: number;
+  /** Source-specific metadata such as frontmatter keys or email headers. */
+  properties?: Record<string, string | number | boolean | string[]>;
 }
 
 /** Markdown range tied to anchors. */
@@ -127,4 +129,6 @@ export interface CanonicalDocument {
   assets: Asset[];
   warnings: Warning[];
   producer: Producer;
+  /** Documents embedded in the source, such as email attachments. */
+  children?: CanonicalDocument[];
 }

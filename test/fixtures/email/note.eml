@@ -1,0 +1,50 @@
+From: =?UTF-8?Q?Ada_Lovelace?= <ada@example.com>
+To: Grace Hopper <grace@example.com>, bob@example.com
+Cc: Alan Turing <alan@example.com>
+Subject: Quarterly note
+Date: Tue, 05 Mar 2024 09:30:00 +0000
+Message-ID: <note-1@example.com>
+In-Reply-To: <thread-0@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Totals are up.
+--alt
+Content-Type: text/html; charset=utf-8
+
+<html><body><h1>Quarterly note</h1><p>Totals are <b>up</b>.</p></body></html>
+--alt--
+--outer
+Content-Type: text/csv; name="regions.csv"
+Content-Disposition: attachment; filename="regions.csv"
+
+Region,Revenue
+North,12
+South,9
+--outer
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="forward.eml"
+
+From: Edsger Dijkstra <edsger@example.com>
+To: ada@example.com
+Subject: Forwarded
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="inner"
+
+--inner
+Content-Type: text/plain; charset=utf-8
+
+See the memo.
+--inner
+Content-Type: text/plain; name="memo.txt"
+Content-Disposition: attachment; filename="memo.txt"
+
+Memo text.
+--inner--
+--outer--

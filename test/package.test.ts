@@ -29,7 +29,19 @@ function npmInstall(tarball: string, cwd: string, cache: string): void {
   assert.ok(npmCli, `npm-cli.js not found next to ${process.execPath}`);
   execFileSync(
     process.execPath,
-    [npmCli, "install", tarball, "--offline", "--no-audit", "--no-fund", "--cache", cache],
+    // The package's own dependencies come from the registry; the fresh cache keeps the install from reusing
+    // anything this machine already holds, and no install script runs.
+    [
+      npmCli,
+      "install",
+      tarball,
+      "--omit=dev",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--cache",
+      cache,
+    ],
     { cwd, stdio: "pipe" },
   );
 }

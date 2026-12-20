@@ -17,6 +17,7 @@ export const canonicalDocumentSchema = {
     assets: { type: "array", items: { $ref: "#/$defs/asset" } },
     warnings: { type: "array", items: { $ref: "#/$defs/warning" } },
     producer: { $ref: "#/$defs/producer" },
+    children: { type: "array", items: { $ref: "#" } },
   },
   $defs: {
     metadata: {
@@ -31,6 +32,17 @@ export const canonicalDocumentSchema = {
         created: { type: "string", format: "date-time" },
         modified: { type: "string", format: "date-time" },
         pageCount: { type: "integer", minimum: 1 },
+        properties: {
+          type: "object",
+          additionalProperties: {
+            anyOf: [
+              { type: "string" },
+              { type: "number" },
+              { type: "boolean" },
+              { type: "array", items: { type: "string" } },
+            ],
+          },
+        },
       },
     },
     boundingBox: {
