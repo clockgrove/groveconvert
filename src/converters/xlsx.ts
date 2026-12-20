@@ -1,31 +1,26 @@
 import type { Heading, Root } from "mdast";
-import { readSheet } from "read-excel-file/universal-single-thread";
+import readXlsxFile, {
+  SheetNotFoundError,
+  readSheet,
+} from "read-excel-file/universal-single-thread";
 import { strFromU8, unzipSync } from "fflate";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Warning } from "../document.ts";
 import { refuse } from "../errors.ts";
 import { ConvertError } from "../errors.ts";
+import { unescapeXml } from "../xml.ts";
 import { a1Column, gfmTable } from "./csv.ts";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
 
-const decodeXml = (s: string): string =>
-  s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
-
 interface Package {
-  sheets: string[];
   title?: string;
   hasMacros: boolean;
 }
 
-/** Reads only the workbook sheet list, the core title and the presence of a VBA part; nothing else is inflated. */
+/** Checks the container's limits and reads the core title and the presence of a VBA part; nothing else is inflated. */
 function inspect(input: ConverterInput): Package {
   let hasMacros = false;
   let inflated = 0;
@@ -37,7 +32,7 @@ function inspect(input: ConverterInput): Package {
         entries++;
         inflated += file.originalSize;
         if (file.name === "xl/vbaProject.bin") hasMacros = true;
-        return file.name === "xl/workbook.xml" || file.name === "docProps/core.xml";
+        return file.name === "docProps/core.xml";
       },
     });
   } catch (cause) {
@@ -54,16 +49,32 @@ function inspect(input: ConverterInput): Package {
   if (inflated > input.limits.maxInflatedBytes) {
     throw refuse("maxInflatedBytes", `workbook inflates to ${inflated} bytes`);
   }
-  const workbook = parts["xl/workbook.xml"];
-  if (!workbook) {
-    throw new ConvertError("convert_failed", "workbook.xml is missing", { converter: "xlsx" });
-  }
-  const sheets = [...strFromU8(workbook).matchAll(/<sheet\b[^>]*?\bname="([^"]*)"/g)].map((m) =>
-    decodeXml(m[1] ?? ""),
-  );
   const core = parts["docProps/core.xml"];
-  const title = core ? /<dc:title>([^<]*)<\/dc:title>/.exec(strFromU8(core))?.[1] : undefined;
-  return { sheets, title: title ? decodeXml(title) : undefined, hasMacros };
+  const title = core
+    ? /<(?:\w+:)?title\b[^>]*>([^<]*)<\/(?:\w+:)?title>/.exec(strFromU8(core))?.[1]
+    : undefined;
+  return { title: title ? unescapeXml(title) : undefined, hasMacros };
+}
+
+const failed = (message: string, cause?: unknown) =>
+  new ConvertError("convert_failed", message, { converter: "xlsx" }, { cause });
+
+/**
+ * The workbook's sheet names as read-excel-file reads them: asking for a sheet that cannot
+ * exist makes it list every sheet. A workbook with none is a failure.
+ */
+async function sheetNames(bytes: Uint8Array): Promise<string[]> {
+  let names: string[] | undefined;
+  try {
+    await readSheet(bytes, Number.MAX_SAFE_INTEGER);
+  } catch (cause) {
+    if (!(cause instanceof SheetNotFoundError)) {
+      throw failed("the workbook could not be read", cause);
+    }
+    names = (cause as SheetNotFoundError & { sheets: string[] }).sheets;
+  }
+  if (!names || names.length === 0) throw failed("the workbook lists no sheets");
+  return names;
 }
 
 type Cell = string | number | boolean | Date | null | undefined;
@@ -89,15 +100,25 @@ export const xlsxConverter: Converter = {
     return typeof readSheet === "function";
   },
   async estimate(input): Promise<Estimate> {
+    inspect(input);
     return {
       mediaType: input.mediaType,
       bytes: input.bytes.byteLength,
-      pages: Math.max(1, inspect(input).sheets.length),
+      pages: (await sheetNames(input.bytes)).length,
       pagesExact: true,
     };
   },
   async convert(input): Promise<ConverterResult> {
     const pkg = inspect(input);
+    const names = await sheetNames(input.bytes);
+    // Every sheet at once; when one sheet breaks that, each is read alone and a failure is a warning.
+    let all: Map<string, Cell[][]> | undefined;
+    try {
+      const sheets = await readXlsxFile(input.bytes);
+      all = new Map(sheets.map((s) => [s.sheet, s.data as Cell[][]]));
+    } catch {
+      all = undefined;
+    }
     const book = new AnchorBook();
     const tree: Root = { type: "root", children: [] };
     const warnings: Warning[] = [];
@@ -107,10 +128,10 @@ export const xlsxConverter: Converter = {
         message: "the workbook contains macros; they were not run",
       });
     }
-    for (const name of pkg.sheets) {
+    for (const name of names) {
       let data: Cell[][];
       try {
-        data = (await readSheet(input.bytes, name, { worker: false })) as Cell[][];
+        data = all?.get(name) ?? ((await readSheet(input.bytes, name)) as Cell[][]);
       } catch (cause) {
         warnings.push({
           code: "sheet_failed",
@@ -155,7 +176,7 @@ export const xlsxConverter: Converter = {
       tree,
       metadata: {
         ...(pkg.title ? { title: pkg.title } : {}),
-        properties: { sheets: pkg.sheets },
+        properties: { sheets: names },
       },
       anchors: book.list(),
       warnings,

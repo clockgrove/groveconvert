@@ -78,3 +78,28 @@ test("a broken cue is a warning and the rest converts", async () => {
   assert.ok(result.warnings.length > 0);
   assert.ok(result.warnings.every((w) => w.code === "caption_parse_error"));
 });
+
+test("cue tags are stripped until none is left, and a voice class list is read", async () => {
+  const vtt =
+    "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v.loud.slow Bob>Hi</v> <<c>b>bold</b> <<i>script>x\n";
+  const result = await captionsConverter.convert({
+    ...input("talk.vtt", "text/vtt"),
+    bytes: new TextEncoder().encode(vtt),
+  });
+  const doc = toCanonical(result, "text/vtt", {
+    name: "@clockgrove/groveconvert",
+    version: "0.0.0",
+    converter: "captions",
+  });
+  assert.equal(doc.markdown, "Bob: Hi bold x\n");
+});
+
+test("a long run of dots after <v is matched in linear time", async () => {
+  const vtt = `WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v${".".repeat(50_000)}!\n`;
+  const started = Date.now();
+  await captionsConverter.convert({
+    ...input("talk.vtt", "text/vtt"),
+    bytes: new TextEncoder().encode(vtt),
+  });
+  assert.ok(Date.now() - started < 2000);
+});

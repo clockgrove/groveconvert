@@ -92,3 +92,27 @@ test("estimate counts rows", async () => {
     pagesExact: false,
   });
 });
+
+test("text is decoded as decodeText does: the encoding hint, then UTF-8, then windows-1252", async () => {
+  const bytes = new TextEncoder().encode("name,city\nJos\u00e9,Z\u00fcrich\n");
+  const cp1252 = Uint8Array.from("name,city\nJos\u00e9,Z\u00fcrich\n", (c) => c.charCodeAt(0));
+  for (const [data, hints] of [
+    [bytes, {}],
+    [cp1252, {}],
+    [cp1252, { encoding: "windows-1252" }],
+  ] as const) {
+    const doc = toCanonical(
+      await csvConverter.convert({ ...input(data, "text/csv"), hints }),
+      "text/csv",
+      producer,
+    );
+    assert.match(doc.markdown, /\| Jos\u00e9 \| Z\u00fcrich \|/);
+  }
+  const latin2 = Uint8Array.from([0x61, 0x0a, 0xb1]);
+  const hinted = toCanonical(
+    await csvConverter.convert({ ...input(latin2, "text/csv"), hints: { encoding: "iso-8859-2" } }),
+    "text/csv",
+    producer,
+  );
+  assert.match(hinted.markdown, /\u0105/);
+});

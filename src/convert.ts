@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
-import type { Converter, ConverterInput, Hints } from "./converter.ts";
+import type { Converter, ConverterInput, Estimate, Hints } from "./converter.ts";
 import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
@@ -23,7 +23,7 @@ export interface ConvertOptions {
   limits?: Partial<Limits>;
   /** Id of the converter to use; required for one that leaves the machine. */
   converter?: string;
-  /** Extra converters registered after the built-ins; conversion then runs in the calling thread. */
+  /** Extra converters registered after the built-ins; one of these, when selected, runs in the calling thread. */
   converters?: Converter[];
 }
 
@@ -118,55 +118,85 @@ export interface PipelineOptions {
   depth: number;
 }
 
+/** Detects the type, pre-scans a zip container and selects the converter. */
+async function prepare(
+  bytes: Uint8Array,
+  options: PipelineOptions,
+): Promise<{ converter: Converter; input: ConverterInput }> {
+  const { name, limits } = options;
+  const hints = options.hints ?? {};
+  const mediaType = await detectMediaType(bytes, name, hints);
+  if (zipTypes.has(mediaType)) scanZip(bytes, limits);
+  const converter = await options.registry.select(mediaType, options.converter);
+  const input: ConverterInput = { bytes, mediaType, hints, limits, depth: options.depth };
+  if (name !== undefined) input.name = name;
+  return { converter, input };
+}
+
+function failed(e: unknown, converter: Converter, mediaType: string): ConvertError {
+  if (e instanceof ConvertError) return e;
+  return new ConvertError(
+    "convert_failed",
+    e instanceof Error ? e.message : String(e),
+    { converter: converter.id, mediaType },
+    { cause: e },
+  );
+}
+
+/** Detects, pre-scans containers and forecasts the conversion without converting. */
+export async function runEstimate(bytes: Uint8Array, options: PipelineOptions): Promise<Estimate> {
+  const { converter, input } = await prepare(bytes, options);
+  try {
+    return await converter.estimate(input);
+  } catch (e) {
+    throw failed(e, converter, input.mediaType);
+  }
+}
+
 /** Detects, pre-scans containers, selects a converter and builds the canonical document. */
 export async function runPipeline(
   bytes: Uint8Array,
   options: PipelineOptions,
 ): Promise<CanonicalDocument> {
-  const { name, limits, registry, depth } = options;
-  const hints = options.hints ?? {};
-  const mediaType = await detectMediaType(bytes, name, hints);
-  if (zipTypes.has(mediaType)) scanZip(bytes, limits);
-  const converter = await registry.select(mediaType, options.converter);
-  const input: ConverterInput = {
-    bytes,
-    mediaType,
-    hints,
-    limits,
-    depth,
-    convertChild: async (child) => {
-      if (depth + 1 > limits.maxAttachmentDepth) {
-        throw refuse(
-          "maxAttachmentDepth",
-          `Attachments are nested deeper than the limit of ${limits.maxAttachmentDepth}`,
-        );
-      }
-      if (child.bytes.byteLength > limits.maxBytes) throw tooBig(limits);
-      return runPipeline(child.bytes, {
-        name: child.name,
-        hints: child.hints,
-        limits,
-        registry,
-        depth: depth + 1,
-      });
-    },
+  const { limits, registry, depth } = options;
+  const { converter, input } = await prepare(bytes, options);
+  const { mediaType } = input;
+  input.convertChild = async (child) => {
+    if (depth + 1 > limits.maxAttachmentDepth) {
+      throw refuse(
+        "maxAttachmentDepth",
+        `Attachments are nested deeper than the limit of ${limits.maxAttachmentDepth}`,
+      );
+    }
+    if (child.bytes.byteLength > limits.maxBytes) throw tooBig(limits);
+    return runPipeline(child.bytes, {
+      name: child.name,
+      hints: child.hints,
+      limits,
+      registry,
+      depth: depth + 1,
+    });
   };
-  if (name !== undefined) input.name = name;
   try {
+    const forecast = await converter.estimate(input);
+    if (forecast.pagesExact && forecast.pages > limits.maxPages) {
+      throw refuse(
+        "maxPages",
+        `The input has ${forecast.pages} pages, more than the limit of ${limits.maxPages}`,
+      );
+    }
     const result = await converter.convert(input);
+    const language = input.hints.language;
+    if (language && !result.metadata?.language) {
+      result.metadata = { ...result.metadata, language };
+    }
     return toCanonical(result, mediaType, {
       name: "@clockgrove/groveconvert",
       version: version(),
       converter: `${converter.id}@${converter.revision}`,
     });
   } catch (e) {
-    if (e instanceof ConvertError) throw e;
-    throw new ConvertError(
-      "convert_failed",
-      e instanceof Error ? e.message : String(e),
-      { converter: converter.id, mediaType },
-      { cause: e },
-    );
+    throw failed(e, converter, mediaType);
   }
 }
 
@@ -187,19 +217,27 @@ export async function withTimeout<T>(work: Promise<T>, limits: Limits): Promise<
   }
 }
 
-type WorkerReply = { ok: true; document: CanonicalDocument } | { ok: false; error: ErrorRecord };
+type Task = "convert" | "estimate";
+type WorkerReply = { ok: true; result: unknown } | { ok: false; error: ErrorRecord };
 
 export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints"> {
+  task: Task;
   hints?: Hints;
   bytes: Uint8Array;
 }
 
-function runInWorker(bytes: Uint8Array, options: ConvertOptions, limits: Limits) {
+function runInWorker<T>(
+  task: Task,
+  bytes: Uint8Array,
+  options: ConvertOptions,
+  limits: Limits,
+): Promise<T> {
   const workerUrl = new URL(
     import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js",
     import.meta.url,
   );
   const workerData: WorkerData = {
+    task,
     bytes,
     name: options.name,
     hints: options.hints,
@@ -207,7 +245,7 @@ function runInWorker(bytes: Uint8Array, options: ConvertOptions, limits: Limits)
     converter: options.converter,
     depth: 0,
   };
-  return new Promise<CanonicalDocument>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const worker = new Worker(workerUrl, {
       workerData,
       resourceLimits: {
@@ -227,7 +265,7 @@ function runInWorker(bytes: Uint8Array, options: ConvertOptions, limits: Limits)
     };
     const timer = setTimeout(() => finish(() => reject(timeoutError(limits))), limits.timeoutMs);
     worker.once("message", (reply: WorkerReply) =>
-      finish(() => (reply.ok ? resolve(reply.document) : reject(fromErrorRecord(reply.error)))),
+      finish(() => (reply.ok ? resolve(reply.result as T) : reject(fromErrorRecord(reply.error)))),
     );
     worker.once("error", (e: Error & { code?: string }) =>
       finish(() =>
@@ -246,28 +284,43 @@ function runInWorker(bytes: Uint8Array, options: ConvertOptions, limits: Limits)
   });
 }
 
+/**
+ * Runs `task` in a worker thread with resource limits. Only when the selected converter is one
+ * of the caller's own objects, which cannot cross a thread boundary, does it run in this thread.
+ */
+export async function dispatch<T>(
+  task: Task,
+  input: ConvertInput,
+  options: ConvertOptions,
+): Promise<T> {
+  const limits = resolveLimits(options.limits);
+  const bytes = await readInput(input, limits);
+  const own = options.converters ?? [];
+  if (own.length === 0) return runInWorker<T>(task, bytes, options, limits);
+  const { defaultRegistry } = await import("./converters/index.ts");
+  const registry = defaultRegistry();
+  for (const c of own) registry.register(c);
+  const mediaType = await detectMediaType(bytes, options.name, options.hints ?? {});
+  const chosen = await registry.select(mediaType, options.converter);
+  if (!own.includes(chosen)) {
+    return runInWorker<T>(task, bytes, { ...options, converter: chosen.id }, limits);
+  }
+  const pipeline = {
+    name: options.name,
+    hints: options.hints,
+    limits,
+    converter: options.converter,
+    registry,
+    depth: 0,
+  };
+  const work = task === "estimate" ? runEstimate(bytes, pipeline) : runPipeline(bytes, pipeline);
+  return withTimeout(work as Promise<T>, limits);
+}
+
 /** Converts a file to a canonical document. */
-export async function convert(
+export function convert(
   input: ConvertInput,
   options: ConvertOptions = {},
 ): Promise<CanonicalDocument> {
-  const limits = resolveLimits(options.limits);
-  const bytes = await readInput(input, limits);
-  if (options.converters) {
-    const { defaultRegistry } = await import("./converters/index.ts");
-    const registry = defaultRegistry();
-    for (const c of options.converters) registry.register(c);
-    return withTimeout(
-      runPipeline(bytes, {
-        name: options.name,
-        hints: options.hints,
-        limits,
-        converter: options.converter,
-        registry,
-        depth: 0,
-      }),
-      limits,
-    );
-  }
-  return runInWorker(bytes, options, limits);
+  return dispatch<CanonicalDocument>("convert", input, options);
 }

@@ -163,6 +163,7 @@ test("resolveLimits merges over the defaults and rejects bad values", () => {
     maxZipEntries: 10000,
     maxInflatedBytes: 536870912,
     maxAttachmentDepth: 3,
+    maxPages: 10000,
     timeoutMs: 60000,
     maxMemoryMb: 1024,
   });

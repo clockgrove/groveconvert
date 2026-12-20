@@ -89,3 +89,9 @@ test("javascript: URLs are dropped to plain text with a warning", async () => {
     ["script_removed", "unsafe_url_removed"],
   );
 });
+
+test("aria-hidden content is shown on the page, so it is kept", async () => {
+  const doc = await run(new TextEncoder().encode('<p><span aria-hidden="true">$</span>100</p>'));
+  assert.equal(doc.markdown, "\\$100\n");
+  assert.deepEqual(doc.warnings, []);
+});

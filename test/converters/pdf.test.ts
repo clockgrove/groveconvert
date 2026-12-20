@@ -99,3 +99,24 @@ test("estimate counts pages without converting", async () => {
     pagesExact: true,
   });
 });
+
+test("the word /Encrypt in page text is not encryption: only the trailer's entry is", async () => {
+  const report = input("report.pdf");
+  const text = Buffer.from(report.bytes).toString("latin1");
+  const changed = text.replace("(Quarterly report) Tj", "(See /Encrypt key) Tj");
+  assert.notEqual(changed, text);
+  // Same length, so the cross-reference offsets stay right.
+  assert.equal(changed.length, text.length);
+  const result = await pdfConverter.convert({ ...report, bytes: Buffer.from(changed, "latin1") });
+  const doc = toCanonical(result, "application/pdf", {
+    name: "@clockgrove/groveconvert",
+    version: "0.0.0",
+    converter: "pdf",
+  });
+  assert.match(doc.markdown, /See \/Encrypt key/);
+  const estimate = await pdfConverter.estimate({
+    ...report,
+    bytes: Buffer.from(changed, "latin1"),
+  });
+  assert.equal(estimate.pages, 2);
+});

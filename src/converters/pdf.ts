@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import type { Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
@@ -21,10 +22,9 @@ function load(): Promise<Wasm | undefined> {
   loading ??= (async () => {
     try {
       const entry = require.resolve("@firecrawl/pdf-inspector-wasm");
-      const wasm: Wasm = await import(entry);
-      wasm.initSync({
-        module: readFileSync(new URL("pdf_inspector_wasm_bg.wasm", `file://${entry}`)),
-      });
+      const url = pathToFileURL(entry);
+      const wasm: Wasm = await import(url.href);
+      wasm.initSync({ module: readFileSync(new URL("pdf_inspector_wasm_bg.wasm", url)) });
       return wasm;
     } catch {
       return undefined;
@@ -57,10 +57,53 @@ function activeNames(bytes: Uint8Array): string[] {
   return [...new Set([...text.matchAll(activeContent)].map((m) => m[1] as string))].sort();
 }
 
-const hasEncrypt = (bytes: Uint8Array) =>
-  /\/Encrypt(?![A-Za-z0-9])/.test(
-    Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1"),
-  );
+/** Trailer and cross-reference dictionaries are short; a longer one is not looked at. */
+const DICTIONARY_SPAN = 65536;
+
+/** The dictionary that opens at `start` (`<<`), skipping literal strings; undefined if unclosed. */
+function dictionaryAt(text: string, start: number): string | undefined {
+  let depth = 0;
+  const end = Math.min(text.length, start + DICTIONARY_SPAN);
+  for (let i = start; i < end; i++) {
+    const c = text[i];
+    if (c === "(") {
+      let nest = 1;
+      for (i++; i < end && nest > 0; i++) {
+        if (text[i] === "\\") i++;
+        else if (text[i] === "(") nest++;
+        else if (text[i] === ")") nest--;
+      }
+      i--;
+    } else if (c === "<" && text[i + 1] === "<") {
+      depth++;
+      i++;
+    } else if (c === ">" && text[i + 1] === ">") {
+      depth--;
+      i++;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether a trailer dictionary, or a cross-reference stream's dictionary that stands in for it,
+ * has an `/Encrypt` entry: where the PDF format records encryption. The engine cannot say,
+ * since an encrypted file only reads to it as having no readable pages.
+ */
+function hasEncrypt(bytes: Uint8Array): boolean {
+  const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
+  const key = /\/Encrypt(?![A-Za-z0-9])/;
+  for (const m of text.matchAll(/\btrailer\s*<</g)) {
+    const dict = dictionaryAt(text, (m.index ?? 0) + m[0].length - 2);
+    if (dict && key.test(dict)) return true;
+  }
+  for (const m of text.matchAll(/\bobj\s*<</g)) {
+    const dict = dictionaryAt(text, (m.index ?? 0) + m[0].length - 2);
+    if (dict && /\/Type\s*\/XRef(?![A-Za-z0-9])/.test(dict) && key.test(dict)) return true;
+  }
+  return false;
+}
 
 /** `D:YYYYMMDDHHmmSSOHH'mm'` to RFC 3339; undefined when it does not parse. */
 export function pdfDate(raw: string | undefined): string | undefined {

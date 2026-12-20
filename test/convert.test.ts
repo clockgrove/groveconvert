@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { zipSync } from "fflate";
 import { ConvertError, canonicalDocumentSchema, convert, estimate } from "../src/index.ts";
 import type { Converter } from "../src/index.ts";
+import { buildCfb } from "./support/cfb.ts";
 import { validate } from "./support/json-schema.ts";
 
 const fixture = (p: string) => new URL(`./fixtures/${p}`, import.meta.url);
@@ -109,9 +110,7 @@ test("a web stream is cancelled when it passes maxBytes", async () => {
 });
 
 test("legacy DOC bytes are unsupported_media", async () => {
-  const cfb = new Uint8Array(1024);
-  cfb.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-  cfb.set(Buffer.from("WordDocument", "utf16le"), 600);
+  const cfb = buildCfb([{ name: "WordDocument", data: new Uint8Array(16) }]);
   const err = await refused(convert(cfb));
   assert.equal(err.code, "unsupported_media");
   assert.equal(err.details.mediaType, "application/msword");
@@ -206,4 +205,22 @@ test("estimate reports pages and bytes without converting", async () => {
   assert.equal(e.bytes, pptx.byteLength);
   const doc = await convert(pptx);
   assert.equal(e.pages, doc.anchors.filter((a) => "slide" in a).length);
+});
+
+test("an input with more counted pages than maxPages is refused before converting", async () => {
+  const pdf = new Uint8Array(await readFile(fixture("pdf/report.pdf")));
+  const err = await refused(convert(pdf, { limits: { maxPages: 1 } }));
+  assert.equal(err.code, "input_refused");
+  assert.equal(err.details.limit, "maxPages");
+  const doc = await convert(pdf, { limits: { maxPages: 2 } });
+  assert.equal(doc.metadata.pageCount, 2);
+});
+
+test("hints.language fills metadata.language when the file names none", async () => {
+  const csv = new TextEncoder().encode("a,b\n1,2\n");
+  const doc = await convert(csv, { name: "x.csv", hints: { language: "de" } });
+  assert.equal(doc.metadata.language, "de");
+  const html = new TextEncoder().encode('<html lang="fr"><body><p>x</p></body></html>');
+  const named = await convert(html, { name: "x.html", hints: { language: "de" } });
+  assert.equal(named.metadata.language, "fr");
 });

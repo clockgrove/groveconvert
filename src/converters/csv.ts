@@ -3,6 +3,7 @@ import Papa from "papaparse";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Warning } from "../document.ts";
+import { decodeText } from "../text.ts";
 
 const CSV = "text/csv";
 const TSV = "text/tab-separated-values";
@@ -35,10 +36,6 @@ export function gfmTable(rows: string[][], width: number): Table {
   };
 }
 
-function decode(bytes: Uint8Array): string {
-  return new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/, "");
-}
-
 function sheetName(name: string | undefined): string {
   const base = (name ?? "").split(/[\\/]/).pop() ?? "";
   const stem = base.replace(/\.[^.]*$/, "");
@@ -47,7 +44,7 @@ function sheetName(name: string | undefined): string {
 
 function parse(input: ConverterInput): { rows: string[][]; errors: Papa.ParseError[] } {
   const tsv = input.mediaType === TSV;
-  const result = Papa.parse<string[]>(decode(input.bytes), {
+  const result = Papa.parse<string[]>(decodeText(input.bytes, input.hints.encoding), {
     delimiter: tsv ? "\t" : "",
     skipEmptyLines: "greedy",
   });

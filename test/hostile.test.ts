@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Zip, ZipDeflate, ZipPassThrough, strToU8, unzipSync, zipSync } from "fflate";
-import { ConvertError, convert } from "../src/index.ts";
+import { ConvertError, convert, estimate } from "../src/index.ts";
 
 const fixture = (file: string) => readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
 
@@ -47,8 +47,15 @@ function zipBomb(megabytes: number): Uint8Array {
   return out;
 }
 
+let bomb600: Uint8Array | undefined;
+/** One 600 MiB bomb shared by the tests that need it. */
+const sharedBomb = (): Uint8Array => {
+  bomb600 ??= zipBomb(600);
+  return bomb600;
+};
+
 test("a zip bomb is refused for its inflated size under the default limits", async () => {
-  const bomb = zipBomb(600);
+  const bomb = sharedBomb();
   assert.ok(bomb.length < 1024 * 1024, `bomb is ${bomb.length} bytes`);
   const e = await refusal(convert(bomb, { name: "bomb.docx" }));
   assert.equal(e.code, "input_refused");
@@ -143,4 +150,36 @@ test("a conversion that outlasts timeoutMs is refused", async () => {
   const e = await refusal(convert(fixture("pdf/report.pdf"), { limits: { timeoutMs: 1 } }));
   assert.equal(e.code, "input_refused");
   assert.equal(e.details.limit, "timeoutMs");
+});
+
+test("estimate pre-scans a zip bomb in the worker and is refused", async () => {
+  const started = Date.now();
+  const e = await refusal(
+    estimate(sharedBomb(), { name: "bomb.docx", limits: { maxInflatedBytes: 1048576 } }),
+  );
+  assert.equal(e.code, "input_refused");
+  assert.equal(e.details.limit, "maxInflatedBytes");
+  assert.ok(Date.now() - started < 1500, `took ${Date.now() - started} ms`);
+});
+
+test("a built-in converter runs in the killable worker even when the caller adds converters", async () => {
+  const own = {
+    id: "own-hosted",
+    revision: "1",
+    accepts: ["application/pdf"],
+    leavesMachine: true,
+    paid: false,
+    deterministic: true,
+    available: async () => true,
+    estimate: async () => ({ mediaType: "application/pdf", bytes: 0, pages: 1, pagesExact: false }),
+    convert: async () => assert.fail("never selected"),
+  };
+  // Pre-scanning 512 MiB of zeros takes seconds of synchronous work: only a worker is cut off on time.
+  const started = Date.now();
+  const e = await refusal(
+    convert(sharedBomb(), { name: "bomb.docx", converters: [own], limits: { timeoutMs: 100 } }),
+  );
+  assert.equal(e.code, "input_refused");
+  assert.equal(e.details.limit, "timeoutMs");
+  assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
 });

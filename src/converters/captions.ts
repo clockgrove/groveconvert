@@ -33,10 +33,13 @@ const entities: Record<string, string> = {
 
 /** Cue markup to plain text; a voice span `<v Name>` becomes the prefix `Name: `. */
 function plain(raw: string): string {
-  return raw
-    .replace(/<v(?:\.[^\s>]*)*\s+([^>]*)>/g, (_, name: string) => `${name.trim()}: `)
-    .replace(/<\/?[a-zA-Z][^>]*>|<\d{2}:\d{2}(?::\d{2})?\.\d{3}>/g, "")
-    .replace(/&(?:amp|lt|gt|nbsp|lrm|rlm);/g, (e) => entities[e] ?? e);
+  let text = raw.replace(/<v(?:\.[^\s>]*)?\s+([^>]*)>/g, (_, name: string) => `${name.trim()}: `);
+  // Strip tags until none is left, so that removing one cannot join the pieces of another.
+  for (let previous = ""; previous !== text; ) {
+    previous = text;
+    text = text.replace(/<\/?[a-zA-Z][^<>]*>|<\d{2}:\d{2}(?::\d{2})?\.\d{3}>/g, "");
+  }
+  return text.replace(/&(?:amp|lt|gt|nbsp|lrm|rlm);/g, (e) => entities[e] ?? e);
 }
 
 function paragraph(text: string): Paragraph {
@@ -59,7 +62,7 @@ export const captionsConverter: Converter = {
   deterministic: true,
   available: async () => true,
   async estimate(input): Promise<Estimate> {
-    const cues = decodeText(input.bytes)
+    const cues = decodeText(input.bytes, input.hints.encoding)
       .split(/\r\n|\r|\n/)
       .filter((l) => l.includes("-->")).length;
     return {
@@ -71,7 +74,7 @@ export const captionsConverter: Converter = {
   },
   async convert(input): Promise<ConverterResult> {
     const { parseText } = await loadCaptions();
-    const parsed = await parseText(decodeText(input.bytes), {
+    const parsed = await parseText(decodeText(input.bytes, input.hints.encoding), {
       type: isSrt(input) ? "srt" : "vtt",
       strict: false,
       errors: true,

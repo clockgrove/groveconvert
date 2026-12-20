@@ -18,7 +18,9 @@ import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Asset, DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError, refuse } from "../errors.ts";
+import { unescapeXml } from "../xml.ts";
 import { scanZip, zipEntryNames } from "../zip.ts";
+import { a1Column } from "./csv.ts";
 
 type Anydoc = typeof import("@firecrawl/anydoc-wasm");
 type Doc = ReturnType<Anydoc["toDocument"]>;
@@ -66,16 +68,6 @@ function load(): Promise<Anydoc> {
     throw error;
   });
   return loading;
-}
-
-const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-
-function unescapeXml(s: string): string {
-  return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi, (m, dec, hex, name) => {
-    if (name) return entities[name.toLowerCase()] ?? m;
-    const cp = dec ? Number(dec) : Number.parseInt(hex, 16);
-    return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
-  });
 }
 
 function tagTexts(xml: string, name: string): string[] {
@@ -450,13 +442,6 @@ function cellCount(b: Blk): number {
   return b.table ? Math.max(1, ...b.table.grid.map((r) => r.length)) : 0;
 }
 
-const columnName = (n: number): string => {
-  let s = "";
-  for (let i = n; i > 0; i = Math.floor((i - 1) / 26))
-    s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
-  return s;
-};
-
 type Placement =
   | { kind: "section" }
   | { kind: "slide"; slide: number }
@@ -512,12 +497,12 @@ class Mapper {
         if (!sheet) return undefined;
         const rows = next?.table?.grid.length ?? 1;
         const cols = next ? cellCount(next) || 1 : 1;
-        return { sheet, range: `A1:${columnName(cols)}${rows}` };
+        return { sheet, range: `A1:${a1Column(cols - 1)}${rows}` };
       }
       if (index === 0 && place.first) {
         const rows = b?.table?.grid.length ?? 1;
         const cols = b ? cellCount(b) || 1 : 1;
-        return { sheet: place.first, range: `A1:${columnName(cols)}${rows}` };
+        return { sheet: place.first, range: `A1:${a1Column(cols - 1)}${rows}` };
       }
       return undefined;
     };
@@ -568,40 +553,56 @@ class Mapper {
   }
 }
 
-/** Slide parts in presentation order, or undefined when the order cannot be read. */
-function ooxmlSlideVariants(bytes: Uint8Array): Uint8Array[] | undefined {
+/**
+ * One package per slide, each with only that slide listed, built on demand so that only one
+ * re-packed copy exists at a time; undefined when the slide order cannot be read.
+ */
+interface SlideVariants {
+  count: number;
+  build(index: number): Uint8Array;
+}
+
+function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   const files = unzipSync(bytes);
   const presentation = files["ppt/presentation.xml"];
   if (!presentation) return undefined;
   const xml = strFromU8(presentation);
   const list = /<(?:\w+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sldIdLst>/.exec(xml);
   if (!list) return undefined;
-  const items = [...(list[1] ?? "").matchAll(/<(?:\w+:)?sldId\b[^>]*\/>/g)].map((m) => m[0]);
+  const inner = list[1] ?? "";
+  const items = [...inner.matchAll(/<(?:\w+:)?sldId\b[^>]*\/>/g)].map((m) => m[0]);
   if (items.length === 0) return undefined;
-  return items.map((keep) => {
-    const only = (list[1] ?? "").replace(/<(?:\w+:)?sldId\b[^>]*\/>/g, (m) =>
-      m === keep ? m : "",
-    );
-    const kept = xml.replace(list[1] ?? "", only);
-    return zipSync(
-      { ...files, "ppt/presentation.xml": new TextEncoder().encode(kept) },
-      { level: 0 },
-    );
-  });
+  return {
+    count: items.length,
+    build(index) {
+      const keep = items[index];
+      const only = inner.replace(/<(?:\w+:)?sldId\b[^>]*\/>/g, (m) => (m === keep ? m : ""));
+      const kept = xml.replace(inner, only);
+      return zipSync(
+        { ...files, "ppt/presentation.xml": new TextEncoder().encode(kept) },
+        { level: 0 },
+      );
+    },
+  };
 }
 
-function odpSlideVariants(bytes: Uint8Array): Uint8Array[] | undefined {
+function odpSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   const files = unzipSync(bytes);
   const content = files["content.xml"];
   if (!content) return undefined;
   const xml = strFromU8(content);
-  const pages = [...xml.matchAll(/<draw:page\b[\s\S]*?<\/draw:page>/g)];
-  if (pages.length === 0) return undefined;
-  return pages.map((_, keep) => {
-    let i = -1;
-    const only = xml.replace(/<draw:page\b[\s\S]*?<\/draw:page>/g, (m) => (++i === keep ? m : ""));
-    return zipSync({ ...files, "content.xml": new TextEncoder().encode(only) }, { level: 0 });
-  });
+  const count = [...xml.matchAll(/<draw:page\b[\s\S]*?<\/draw:page>/g)].length;
+  if (count === 0) return undefined;
+  return {
+    count,
+    build(keep) {
+      let i = -1;
+      const only = xml.replace(/<draw:page\b[\s\S]*?<\/draw:page>/g, (m) =>
+        ++i === keep ? m : "",
+      );
+      return zipSync({ ...files, "content.xml": new TextEncoder().encode(only) }, { level: 0 });
+    },
+  };
 }
 
 function failure(error: unknown, id: string): ConvertError {
@@ -670,17 +671,17 @@ export const anydocConverter: Converter = {
     const parse = (bytes: Uint8Array): Doc => anydoc.toDocument(bytes, format);
 
     try {
-      let variants: Uint8Array[] | undefined;
+      let variants: SlideVariants | undefined;
       if (input.mediaType === PPTX || input.mediaType === PPTM)
         variants = ooxmlSlideVariants(input.bytes);
       else if (input.mediaType === ODP) variants = odpSlideVariants(input.bytes);
 
       if (variants) {
         let failed = 0;
-        variants.forEach((variant, i) => {
+        for (let i = 0; i < variants.count; i++) {
           const slide = i + 1;
           try {
-            mapper.add(parse(variant), { kind: "slide", slide }, `s${slide}-`);
+            mapper.add(parse(variants.build(i)), { kind: "slide", slide }, `s${slide}-`);
           } catch (error) {
             const code = (error as { code?: unknown } | null)?.code;
             if (code === "encrypted" || code === "resourceLimit") throw error;
@@ -691,8 +692,8 @@ export const anydocConverter: Converter = {
               anchor: mapper.book.add({ slide }),
             });
           }
-        });
-        if (failed === variants.length)
+        }
+        if (failed === variants.count)
           throw new ConvertError("convert_failed", "No slide could be converted", {
             converter: "anydoc",
           });

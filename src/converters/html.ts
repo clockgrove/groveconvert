@@ -82,7 +82,6 @@ const hiddenStyle =
 function isHidden(el: Element): boolean {
   const p = el.properties;
   if (p.hidden !== undefined && p.hidden !== false) return true;
-  if (String(p.ariaHidden).toLowerCase() === "true") return true;
   return typeof p.style === "string" && hiddenStyle.test(p.style);
 }
 

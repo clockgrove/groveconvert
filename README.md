@@ -24,15 +24,15 @@ console.log(doc.markdown, doc.anchors, doc.segments);
 
 `convert(input, options)` returns a `CanonicalDocument`. `input` is a `Uint8Array`, an `ArrayBuffer`, a web `ReadableStream` or any async iterable of bytes, such as a Node stream.
 
-| Option       | Meaning                                                                     |
-| ------------ | --------------------------------------------------------------------------- |
-| `name`       | File name; its extension is a detection hint for text formats               |
-| `hints`      | `{ mediaType, encoding, language }`                                         |
-| `limits`     | Partial override of the [limits](#limits)                                   |
-| `converter`  | Name one converter to use; required for a converter that leaves the machine |
-| `converters` | Extra converters to register                                                |
+| Option       | Meaning                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `name`       | File name; its extension is a detection hint for text formats                                      |
+| `hints`      | `{ mediaType, encoding, language }`; `language` fills `metadata.language` when the file names none |
+| `limits`     | Partial override of the [limits](#limits)                                                          |
+| `converter`  | Name one converter to use; required for a converter that leaves the machine                        |
+| `converters` | Extra converters to register; one of these, when selected, runs in the calling thread              |
 
-`estimate(input, options)` reads no more than needed and returns `{ mediaType, bytes, pages, pagesExact }`; `pagesExact` is false when the page count is a size-based guess.
+`estimate(input, options)` takes the same options, runs in a worker thread like `convert()` after the same zip pre-scan, and returns `{ mediaType, bytes, pages, pagesExact }`; `pagesExact` is false when the page count is a size-based guess.
 
 ## Formats
 
@@ -81,10 +81,11 @@ A failure of one page, sheet or attachment is not an error: it becomes an entry 
 | `maxZipEntries`      | 10 000                | Entries in a zip container             |
 | `maxInflatedBytes`   | 536 870 912 (512 MiB) | Total size after inflating a container |
 | `maxAttachmentDepth` | 3                     | Attachments inside attachments         |
+| `maxPages`           | 10 000                | Counted pages, slides or sheets        |
 | `timeoutMs`          | 60 000                | Conversion time                        |
 | `maxMemoryMb`        | 1 024                 | Memory for a conversion                |
 
-Each conversion runs in a worker thread with these resource limits and is terminated at the timeout. Zip containers are scanned before parsing for entry count, really inflated size, path traversal and encryption.
+Each conversion and estimate runs in a worker thread with these resource limits and is terminated at the timeout; only a converter of your own passed in `converters`, once selected, runs in the calling thread under the same timeout. An input whose counted pages exceed `maxPages` is refused before it is converted. Zip containers are scanned before parsing for entry count, really inflated size, path traversal and encryption.
 
 ## Safety
 

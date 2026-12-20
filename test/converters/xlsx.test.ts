@@ -98,3 +98,29 @@ test("garbage input is convert_failed", async () => {
     code: "convert_failed",
   });
 });
+
+test("sheet names come from read-excel-file: quoted, prefixed and numeric references", async () => {
+  const parts = unzipSync(fixture("budget.xlsx"));
+  const workbook = new TextDecoder().decode(parts["xl/workbook.xml"]);
+  parts["xl/workbook.xml"] = strToU8(
+    workbook
+      .replace(/<(\/?)(workbook|sheets|sheet)\b/g, "<$1x:$2")
+      .replace('xmlns="', 'xmlns:x="')
+      .replace('name="Budget"', "name='Bu&#38;dget'"),
+  );
+  const result = await xlsxConverter.convert(input(zipSync(parts), XLSX));
+  const doc = toCanonical(result, XLSX, producer);
+  assert.deepEqual(doc.metadata.properties?.sheets, ["Bu&dget", "Notes"]);
+  assert.ok(doc.markdown.startsWith("## Bu\\&dget\n") || doc.markdown.startsWith("## Bu&dget\n"));
+  assert.equal(doc.anchors[0]?.sheet, "Bu&dget");
+});
+
+test("a workbook with no sheets is convert_failed, not an empty document", async () => {
+  const parts = unzipSync(fixture("budget.xlsx"));
+  parts["xl/workbook.xml"] = strToU8(
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets/></workbook>',
+  );
+  await assert.rejects(xlsxConverter.convert(input(zipSync(parts), XLSX)), {
+    code: "convert_failed",
+  });
+});

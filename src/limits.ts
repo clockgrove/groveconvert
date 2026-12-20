@@ -8,6 +8,8 @@ export interface Limits {
   maxInflatedBytes: number;
   /** Deepest nesting of attachments inside attachments; the top-level file is depth 0. Default 3. */
   maxAttachmentDepth: number;
+  /** Most pages (PDF pages, slides, sheets, declared document pages) a counted input may have. Default 10000. */
+  maxPages: number;
   /** Conversion time allowed in milliseconds. Default 60000. */
   timeoutMs: number;
   /** Memory a conversion may use in MiB. Default 1024. */
@@ -19,6 +21,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   maxZipEntries: 10000,
   maxInflatedBytes: 536870912,
   maxAttachmentDepth: 3,
+  maxPages: 10000,
   timeoutMs: 60000,
   maxMemoryMb: 1024,
 });

@@ -54,20 +54,67 @@ function unsupported(mediaType: string): ConvertError {
   });
 }
 
-function hasUtf16(bytes: Uint8Array, text: string): boolean {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(
-    Buffer.from(text, "utf16le"),
-  );
+const END_OF_CHAIN = 0xfffffffe;
+
+/** Entry names from a compound file's directory, or undefined when the structure does not read. */
+export function cfbEntryNames(bytes: Uint8Array): string[] | undefined {
+  if (bytes.length < 512) return undefined;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const shift = dv.getUint16(0x1e, true);
+  if (shift !== 9 && shift !== 12) return undefined;
+  const size = 1 << shift;
+  const sector = (n: number): number | undefined => {
+    const at = (n + 1) * size;
+    return at + size <= bytes.length ? at : undefined;
+  };
+  // FAT sector numbers: 109 in the header, the rest in the DIFAT chain.
+  const fatSectors: number[] = [];
+  for (let i = 0; i < 109; i++) fatSectors.push(dv.getUint32(0x4c + i * 4, true));
+  const seen = new Set<number>();
+  for (let n = dv.getUint32(0x44, true); n < END_OF_CHAIN && !seen.has(n); ) {
+    seen.add(n);
+    const at = sector(n);
+    if (at === undefined) return undefined;
+    for (let i = 0; i < size / 4 - 1; i++) fatSectors.push(dv.getUint32(at + i * 4, true));
+    n = dv.getUint32(at + size - 4, true);
+  }
+  const fatCount = dv.getUint32(0x2c, true);
+  const fat = fatSectors.slice(0, fatCount).map(sector);
+  if (fat.some((at) => at === undefined)) return undefined;
+  const next = (n: number): number | undefined => {
+    const at = fat[Math.floor((n * 4) / size)];
+    return at === undefined ? undefined : dv.getUint32(at + ((n * 4) % size), true);
+  };
+  const names: string[] = [];
+  const visited = new Set<number>();
+  for (
+    let n: number | undefined = dv.getUint32(0x30, true);
+    n !== undefined && n < END_OF_CHAIN;
+  ) {
+    if (visited.has(n)) return undefined;
+    visited.add(n);
+    const at = sector(n);
+    if (at === undefined) return undefined;
+    for (let e = at; e < at + size; e += 128) {
+      const length = dv.getUint16(e + 0x40, true);
+      if (bytes[e + 0x42] === 0 || length < 2 || length > 64) continue;
+      names.push(Buffer.from(bytes.subarray(e, e + length - 2)).toString("utf16le"));
+    }
+    n = next(n);
+  }
+  return names;
 }
 
 function detectCfb(bytes: Uint8Array): string {
-  if (hasUtf16(bytes, "__substg1.0_") || hasUtf16(bytes, "__properties_version1.0")) {
+  const names = cfbEntryNames(bytes);
+  if (!names) throw unsupported("application/x-cfb");
+  const has = (name: string) => names.includes(name);
+  if (names.some((n) => n.startsWith("__substg1.0_")) || has("__properties_version1.0")) {
     return "application/vnd.ms-outlook";
   }
-  if (hasUtf16(bytes, "WordDocument")) throw unsupported("application/msword");
-  if (hasUtf16(bytes, "Workbook") || hasUtf16(bytes, "Book"))
-    throw unsupported("application/vnd.ms-excel");
-  if (hasUtf16(bytes, "PowerPoint Document")) throw unsupported("application/vnd.ms-powerpoint");
+  if (has("WordDocument")) throw unsupported("application/msword");
+  if (has("PowerPoint Document")) throw unsupported("application/vnd.ms-powerpoint");
+  if (has("Workbook") || has("Book")) throw unsupported("application/vnd.ms-excel");
   throw unsupported("application/x-cfb");
 }
 
@@ -104,8 +151,8 @@ function detectZip(bytes: Uint8Array, fallback: string): string {
   throw unsupported(fallback);
 }
 
-function isText(bytes: Uint8Array): string | undefined {
-  const text = decodeText(bytes);
+function isText(bytes: Uint8Array, encoding?: string): string | undefined {
+  const text = decodeText(bytes, encoding);
   return text.slice(0, 8192).includes("\0") ? undefined : text;
 }
 
@@ -137,7 +184,7 @@ export async function detectMediaType(
     return detectZip(bytes, mime ?? "application/zip");
   }
 
-  const text = isText(bytes);
+  const text = isText(bytes, hints?.encoding);
   const textish = mime === undefined || mime.startsWith("text/") || /xml|json/.test(mime);
   if (!textish || text === undefined) throw unsupported(mime ?? "application/octet-stream");
 

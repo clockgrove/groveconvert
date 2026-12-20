@@ -4,6 +4,7 @@ import { zipSync } from "fflate";
 import { detectMediaType } from "../src/detect.ts";
 import { ConvertError } from "../src/errors.ts";
 import { decodeText } from "../src/text.ts";
+import { buildCfb } from "./support/cfb.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const x = enc("x");
@@ -12,12 +13,8 @@ const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-function cfb(streamName: string): Uint8Array {
-  const out = new Uint8Array(2048);
-  out.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-  const name = Buffer.from(streamName, "utf16le");
-  out.set(name, 1024);
-  return out;
+function cfb(streamName: string, data = x): Uint8Array {
+  return buildCfb([{ name: streamName, data }]);
 }
 
 async function unsupported(bytes: Uint8Array, name?: string): Promise<ConvertError> {
@@ -127,6 +124,14 @@ test("legacy Office files are unsupported and named", async () => {
     assert.equal(e.details.mediaType, type);
     assert.ok(e.message.includes(type));
   }
+});
+
+test("a legacy type is named from the compound file's directory, not from text in a stream", async () => {
+  const slideText = Buffer.from("Book Workbook WordDocument __substg1.0_0037001F", "utf16le");
+  const e = await unsupported(cfb("PowerPoint Document", slideText));
+  assert.equal(e.details.mediaType, "application/vnd.ms-powerpoint");
+  const other = await unsupported(cfb("Other", slideText));
+  assert.equal(other.details.mediaType, "application/x-cfb");
 });
 
 test("an unrecognised zip is unsupported", async () => {
