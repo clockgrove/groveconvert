@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { memoryCache } from "../../src/cache.ts";
 import type { ConverterInput } from "../../src/converter.ts";
+import { ConvertError } from "../../src/errors.ts";
 import { convert } from "../../src/convert.ts";
 import { mistralOcrConverter } from "../../src/converters/mistral.ts";
 import { defaultLimits } from "../../src/limits.ts";
@@ -58,7 +59,7 @@ test("a PDF goes to /v1/ocr as a document_url and maps pages, tables and images"
   const env = "MISTRAL_TEST_KEY_PDF";
   process.env[env] = "sk-mistral-pdf-secret";
   const s = stub(ok(ocrPdf));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   const result = await c.convert(input({ keepAssets: true }));
   assert.equal(s.seen.length, 1);
   const [req] = s.seen as [Seen];
@@ -93,7 +94,12 @@ test("an image goes as an image_url", async () => {
   const env = "MISTRAL_TEST_KEY_IMG";
   process.env[env] = "sk-mistral-img";
   const s = stub(ok(ocrImage));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher, model: "mistral-ocr-4-1" });
+  const c = mistralOcrConverter({
+    retention: "provider-terms",
+    keyEnv: env,
+    fetch: s.fetcher,
+    model: "mistral-ocr-4-1",
+  });
   const result = await c.convert(input({ bytes: pngBytes, mediaType: "image/png" }));
   const body = s.seen[0]?.body as { model: string; document: { type: string; image_url: string } };
   assert.equal(body.model, "mistral-ocr-4-1");
@@ -106,7 +112,7 @@ test("through convert() the document validates and records the producer", async 
   const env = "MISTRAL_TEST_KEY_PIPE";
   process.env[env] = "sk-mistral-pipe";
   const s = stub(ok(ocrPdf));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   const { document, assets } = await convert(pdfBytes, {
     converters: [c],
     converter: "mistral-ocr",
@@ -116,6 +122,7 @@ test("through convert() the document validates and records the producer", async 
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
   assert.equal(document.producer.converter, "mistral-ocr@1");
   assert.equal(document.producer.leavesMachine, true);
+  assert.equal(document.producer.retention, "provider-terms");
   assert.match(document.markdown, /# Quarterly report/);
   assert.match(document.markdown, /!\[img-0\.jpeg\]\(page-2-img-0\.jpeg\)/);
   assert.ok(document.segments.length >= 2);
@@ -135,7 +142,7 @@ test("an unset key fails credential_missing before any request", async () => {
   const env = "MISTRAL_TEST_KEY_UNSET";
   delete process.env[env];
   const s = stub(ok(ocrPdf));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   await assert.rejects(c.convert(input()), { code: "credential_missing" });
   await assert.rejects(
     convert(pdfBytes, { converters: [c], converter: "mistral-ocr", cache: memoryCache() }),
@@ -162,7 +169,7 @@ test("a 401 that echoes the key leaves it out of the error and the console", asy
     console[m] = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
   let error: unknown;
   try {
-    const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+    const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
     await c.convert(input()).catch((e) => {
       error = e;
     });
@@ -185,7 +192,7 @@ test("a converter that is not named is never used", async () => {
   const env = "MISTRAL_TEST_KEY_UNNAMED";
   process.env[env] = "sk-unnamed";
   const s = stub(ok(ocrPdf));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   const document = await convert(pdfBytes, { converters: [c], cache: memoryCache() });
   assert.notEqual(document.producer.converter, "mistral-ocr@1");
   assert.equal(s.seen.length, 0);
@@ -195,7 +202,7 @@ test("estimate counts pages and calls without a key or a request", async () => {
   const env = "MISTRAL_TEST_KEY_EST";
   delete process.env[env];
   const s = stub(ok(ocrPdf));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   const e = await c.estimate(input());
   assert.equal(e.calls, 1);
   assert.deepEqual(e.price, {
@@ -209,7 +216,11 @@ test("estimate counts pages and calls without a key or a request", async () => {
 });
 
 test("a custom id keeps the model's price", async () => {
-  const c = mistralOcrConverter({ keyEnv: "MISTRAL_TEST_KEY_EST", id: "ocr-eu" });
+  const c = mistralOcrConverter({
+    retention: "provider-terms",
+    keyEnv: "MISTRAL_TEST_KEY_EST",
+    id: "ocr-eu",
+  });
   const e = await c.estimate(input());
   assert.equal(typeof e.price === "object" && e.price.usd, 0.008);
 });
@@ -220,7 +231,7 @@ test("AVIF is detected and, with Mistral OCR passed but not named, fails hosted_
     ...[0x6d, 0x69, 0x66, 0x31, 0x6d, 0x69, 0x61, 0x66],
     ...new Array(40).fill(0),
   ]);
-  const c = mistralOcrConverter({ keyEnv: "MISTRAL_TEST_KEY_AVIF" });
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: "MISTRAL_TEST_KEY_AVIF" });
   await assert.rejects(convert(avif, { converters: [c], cache: memoryCache() }), (e: unknown) => {
     const err = e as { code: string; details: { mediaType: string; converters: string[] } };
     return (
@@ -235,7 +246,7 @@ test("a second convert is served from the cache unless forced", async () => {
   const env = "MISTRAL_TEST_KEY_CACHE";
   process.env[env] = "sk-cache";
   const s = stub(ok(ocrPdf));
-  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   const cache = memoryCache();
   const opts = { converters: [c], converter: "mistral-ocr", cache };
   await convert(pdfBytes, opts);
@@ -243,4 +254,29 @@ test("a second convert is served from the cache unless forced", async () => {
   assert.equal(s.seen.length, 1);
   await convert(pdfBytes, { ...opts, force: true });
   assert.equal(s.seen.length, 2);
+});
+
+test("retention must be provider-terms, and it is part of the options", () => {
+  const env = "MISTRAL_TEST_KEY_RET";
+  const refused = (retention?: unknown) => {
+    try {
+      mistralOcrConverter({
+        keyEnv: env,
+        ...(retention === undefined ? {} : { retention }),
+      } as never);
+    } catch (e) {
+      return e as ConvertError;
+    }
+    return undefined;
+  };
+  for (const value of [undefined, "zero", "forever"]) {
+    const e = refused(value);
+    assert.equal(e?.code, "invalid_input", String(value));
+    assert.match(e?.message ?? "", /retention/);
+    assert.equal(e?.details?.option, "retention");
+  }
+  assert.match(refused()?.message ?? "", /"provider-terms"/);
+  const c = mistralOcrConverter({ keyEnv: env, retention: "provider-terms" });
+  assert.equal(c.retention, "provider-terms");
+  assert.equal(c.options?.retention, "provider-terms");
 });

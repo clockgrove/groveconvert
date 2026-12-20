@@ -14,6 +14,7 @@ import { ConvertError } from "../errors.ts";
 import {
   type HostedOptions,
   checkKeyEnv,
+  checkRetention,
   countPages,
   dataUrl,
   hostedFailure,
@@ -165,6 +166,14 @@ export function mistralOcrConverter(options: MistralOcrOptions): Converter {
   const id = options.id ?? "mistral-ocr";
   const model = options.model ?? "mistral-ocr-latest";
   const keyEnv = checkKeyEnv(id, options.keyEnv);
+  const retention = checkRetention(id, options.retention);
+  if (retention !== "provider-terms") {
+    throw new ConvertError(
+      "invalid_input",
+      `${id}: the Mistral API has no per-request zero-data-retention option, so documents are kept under your Mistral account's terms; pass retention: "provider-terms" to accept them`,
+      { converter: id, option: "retention" },
+    );
+  }
   return {
     id,
     revision: "1",
@@ -172,7 +181,8 @@ export function mistralOcrConverter(options: MistralOcrOptions): Converter {
     leavesMachine: true,
     paid: true,
     deterministic: false,
-    options: { model },
+    retention,
+    options: { model, retention },
     async available() {
       return (await loadSdk()) !== undefined;
     },
