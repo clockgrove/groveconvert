@@ -9,7 +9,10 @@ import { Registry } from "../src/registry.ts";
 import {
   loadError,
   loadNativePeer,
+  aiPeer,
   loadPeer,
+  mistralPeer,
+  openaiCompatiblePeer,
   loadWasmPeer,
   native,
   peerProblem,
@@ -103,15 +106,18 @@ test("a missing peer is named with its install command, and not as a load error"
 });
 
 test("pins equal package.json peerDependencies, all optional", () => {
-  for (const p of peers) {
+  const all = [...peers, mistralPeer, aiPeer, openaiCompatiblePeer];
+  for (const p of all) {
     assert.equal(pkg.peerDependencies[p.name], p.version);
     assert.equal(pkg.peerDependenciesMeta[p.name].optional, true);
   }
-  assert.equal(Object.keys(pkg.peerDependencies).length, peers.length);
+  assert.equal(Object.keys(pkg.peerDependencies).length, all.length);
 });
 
 test("install commands name the pinned package", () => {
-  for (const p of peers) assert.ok(p.install.includes(`${p.name}@${p.version}`));
+  for (const p of [...peers, mistralPeer, aiPeer, openaiCompatiblePeer]) {
+    assert.ok(p.install.includes(`${p.name}@${p.version}`));
+  }
 });
 
 const skip = (p: Peer) =>

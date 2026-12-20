@@ -7,6 +7,7 @@
 GroveConvert turns a file into one JSON document: its text as Markdown, its metadata, and anchors that tie each range of that Markdown to a page, section, time range, cell range, slide or HTML fragment in the source. Search indexes, retrieval pipelines and agent tools read that one shape for every format, and can cite the exact place behind a hit.
 
 - **Local.** Every built-in converter runs in this process, in pure JavaScript and WebAssembly. Nothing goes over the network, unless you allow OCR data downloads with `ocr.allowDownloads`.
+- **Hosted only when named.** `mistralOcrConverter` and `visionConverter` send a file to a service. They run only when you pass them in `converters` and name them in `converter`; see [docs/api.md](docs/api.md#hosted-converters).
 - **Bounded.** Each conversion runs in a worker thread with limits on bytes, pages, inflated size, memory and time.
 - **Checkable.** The output has TypeScript types and a JSON Schema.
 

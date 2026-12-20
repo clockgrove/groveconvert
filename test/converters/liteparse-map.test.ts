@@ -18,7 +18,12 @@ import { serialize, toCanonical, toMarkdownOptions } from "../../src/serialize.t
 import { load } from "../fixtures/liteparse/record.ts";
 import { validate } from "../support/json-schema.ts";
 
-const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "liteparse" };
+const producer = {
+  name: "@clockgrove/groveconvert",
+  version: "0.0.0",
+  converter: "liteparse",
+  leavesMachine: false,
+};
 const canonical = (r: LiteParseResult, needsOcr?: ReadonlySet<number>) =>
   toCanonical(mapLiteParse(r, needsOcr ? { needsOcr } : {}), "application/pdf", producer);
 const slices = (doc: ReturnType<typeof canonical>) =>

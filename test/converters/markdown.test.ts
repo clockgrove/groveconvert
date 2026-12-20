@@ -8,7 +8,12 @@ import { canonicalDocumentSchema } from "../../src/index.ts";
 import { toCanonical } from "../../src/serialize.ts";
 import { validate } from "../support/json-schema.ts";
 
-const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "markdown" };
+const producer = {
+  name: "@clockgrove/groveconvert",
+  version: "0.0.0",
+  converter: "markdown",
+  leavesMachine: false,
+};
 const input = (bytes: Uint8Array): ConverterInput => ({
   bytes,
   mediaType: "text/markdown",

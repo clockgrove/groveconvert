@@ -1,0 +1,19 @@
+{
+  "pages": [
+    {
+      "index": 0,
+      "markdown": "Scanned note\n",
+      "images": [],
+      "dimensions": {
+        "dpi": 200,
+        "height": 100,
+        "width": 100
+      }
+    }
+  ],
+  "model": "mistral-ocr-2512",
+  "usage_info": {
+    "pages_processed": 1,
+    "doc_size_bytes": 100
+  }
+}

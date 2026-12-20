@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Converter } from "../src/converter.ts";
 import { available, describe } from "../src/describe.ts";
 import { native, peerState, peers, wasm } from "../src/peers.ts";
 
@@ -30,6 +31,7 @@ test("describe() reports the converter that handles each media type", async () =
   const firstPdf = installed(native) ? "liteparse" : installed(wasm) ? "liteparse-wasm" : "pdf";
   assert.equal(pdf?.converter, firstPdf);
 
+  assert.deepEqual(pdf?.hosted, []);
   assert.equal(route("text/csv")?.converter, "csv");
 
   const png = route("image/png");
@@ -40,4 +42,31 @@ test("describe() reports the converter that handles each media type", async () =
       ? "liteparse-wasm"
       : undefined;
   assert.equal(png?.converter, firstImage);
+});
+
+test("describe() lists the caller's hosted converters apart from the chosen one, without any key", async () => {
+  process.env.GC_DESCRIBE_KEY = "sk-describe-secret-value";
+  const hosted: Converter = {
+    id: "remote",
+    revision: "1",
+    accepts: ["text/csv", "application/x-remote"],
+    leavesMachine: true,
+    paid: true,
+    deterministic: false,
+    options: { model: "m" },
+    available: async () => true,
+    estimate: async () => ({ mediaType: "text/csv", bytes: 0, pages: 1, pagesExact: false }),
+    convert: async () => {
+      throw new Error("must not run");
+    },
+  };
+  const routes = await describe({ converters: [hosted] });
+  const csv = routes.find((r) => r.mediaType === "text/csv");
+  assert.equal(csv?.converter, "csv");
+  assert.deepEqual(csv?.hosted, ["remote"]);
+  const only = routes.find((r) => r.mediaType === "application/x-remote");
+  assert.equal(only?.converter, undefined);
+  assert.deepEqual(only?.hosted, ["remote"]);
+  assert.ok(!JSON.stringify(routes).includes(process.env.GC_DESCRIBE_KEY));
+  delete process.env.GC_DESCRIBE_KEY;
 });

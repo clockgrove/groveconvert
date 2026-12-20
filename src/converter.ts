@@ -55,6 +55,19 @@ export interface Estimate {
   pagesExact: boolean;
   /** Pages with no usable text layer, when the converter can tell. */
   pagesNeedingOcr?: number;
+  /** Requests a hosted service would receive; absent for local converters. */
+  calls?: number;
+  /** What the conversion would cost; absent for local converters. */
+  price?: PriceQuote | "unknown";
+}
+
+export interface PriceQuote {
+  /** US dollars for the whole conversion. */
+  usd: number;
+  /** Vendor page the rate was read from. */
+  source: string;
+  /** Date the page was read, YYYY-MM-DD. */
+  read: string;
 }
 
 export interface OcrOptions {
@@ -79,6 +92,8 @@ export interface Converter {
   readonly paid: boolean;
   /** True when the same input and revision always give the same output. */
   readonly deterministic: boolean;
+  /** Settings that shape the output (model, route, prompt mode); hashed into the cache key of a non-deterministic converter. Never holds a credential. */
+  readonly options?: Readonly<Record<string, unknown>>;
   /** Whether the converter can run here (tool on PATH, key present). */
   available(): Promise<boolean>;
   /** Why `available()` is false, when the converter can say: a missing peer and its install command, or the error that stopped it loading. */

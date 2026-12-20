@@ -119,6 +119,8 @@ export interface Producer {
   name: string;
   version: string;
   converter: string;
+  /** True when the converter sent the content off this machine. */
+  leavesMachine: boolean;
 }
 
 /** Converted document: Markdown plus the structure needed to locate its content in the source. */

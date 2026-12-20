@@ -121,7 +121,7 @@ function doc(patch: Record<string, unknown> = {}): Record<string, unknown> {
     segments: [{ start: 0, end: 5, anchors: ["p1"] }],
     assets: [],
     warnings: [],
-    producer: { name: "x", version: "1", converter: "c" },
+    producer: { name: "x", version: "1", converter: "c", leavesMachine: false },
     ...patch,
   };
 }

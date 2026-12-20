@@ -55,7 +55,12 @@ into this document, saved as `guide.json`:
   "warnings": [
     { "code": "script_removed", "message": "Scripts, styles and embedded content were removed." }
   ],
-  "producer": { "name": "@clockgrove/groveconvert", "version": "0.1.0", "converter": "html@1" }
+  "producer": {
+    "name": "@clockgrove/groveconvert",
+    "version": "0.1.0",
+    "converter": "html@1",
+    "leavesMachine": false
+  }
 }
 ```
 
@@ -194,11 +199,12 @@ The format fixes no list of codes. [formats.md](formats.md) lists the codes the 
 
 The tool that made the document.
 
-| Field       | Required | Type   | Rule                                                                              |
-| ----------- | -------- | ------ | --------------------------------------------------------------------------------- |
-| `name`      | yes      | string | Non-empty. `@clockgrove/groveconvert` for `convert` output.                       |
-| `version`   | yes      | string | Non-empty. The tool's version.                                                    |
-| `converter` | yes      | string | Non-empty. Which converter ran; `convert` writes `id@revision`, such as `html@1`. |
+| Field           | Required | Type    | Rule                                                                              |
+| --------------- | -------- | ------- | --------------------------------------------------------------------------------- |
+| `name`          | yes      | string  | Non-empty. `@clockgrove/groveconvert` for `convert` output.                       |
+| `version`       | yes      | string  | Non-empty. The tool's version.                                                    |
+| `converter`     | yes      | string  | Non-empty. Which converter ran; `convert` writes `id@revision`, such as `html@1`. |
+| `leavesMachine` | yes      | boolean | True when the converter sent the content off this machine.                        |
 
 ## What the schema does not check
 

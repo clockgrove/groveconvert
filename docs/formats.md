@@ -18,6 +18,8 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | Markdown                             | `text/markdown`                                                                                                                                                        | `markdown`                    | `mdast-util-from-markdown` with GFM, math, YAML frontmatter            |
 | EML, MSG                             | `message/rfc822`, `application/vnd.ms-outlook`                                                                                                                         | `email`                       | `postal-mime`; `@kenjiuno/msgreader` and `rtf-stream-parser` for MSG   |
 | WebVTT, SRT                          | `text/vtt`, `application/x-subrip`                                                                                                                                     | `captions`                    | `media-captions`                                                       |
+| PDF, PNG, JPEG, WebP, AVIF, hosted   | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/avif`                                                                                               | `mistral-ocr` (named)         | `@mistralai/mistralai` (optional peer)                                 |
+| PDF, PNG, JPEG, WebP, GIF, hosted    | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/gif`                                                                                                | `vision` (named)              | `ai`, `@ai-sdk/openai-compatible` (optional peers)                     |
 
 `…` stands for `application/vnd.openxmlformats-officedocument.`.
 
@@ -107,3 +109,13 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Anchors:** `{ startS, endS }` in seconds, one per cue. Each cue becomes a paragraph; line breaks inside a cue are kept.
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
 - **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue.
+
+## Hosted: Mistral OCR and vision models
+
+These converters send the file to a service, so they run only when you construct them, pass them in `converters` and name them in `converter`; see [api.md](api.md#hosted-converters). `producer.leavesMachine` is true.
+
+- **Anchors:** `{ page }`, 1-based, one per page. The Mistral OCR converter adds `{ page, bbox }` to each image it finds, `bbox` being `[x0, y0, x1, y1]` in PDF points, top-left origin.
+- **Assets:** Mistral OCR returns the images of each page (`page-<n>-<id>`). The vision converter has none.
+- **Metadata:** `pageCount`.
+- **Warnings:** `image_missing` and `asset_over_limit` (Mistral OCR, for an image that came without bytes or passes `maxBytes`). `pages_unmarked` (vision, `pdf` mode, when the reply has no `<!-- page N -->` lines; all of it is placed on page 1). `page_marker_out_of_range` (vision, `pdf` mode, for a marker below 1 or past the counted pages; its text stays on the page before). `page_not_rendered` (vision, for a page LiteParse could not render; it is not sent).
+- **Output varies:** the converters are not deterministic, so results are cached; see [api.md](api.md#caching).

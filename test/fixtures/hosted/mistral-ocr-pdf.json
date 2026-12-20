@@ -1,0 +1,39 @@
+{
+  "pages": [
+    {
+      "index": 0,
+      "markdown": "# Quarterly report\n\n| Region | Revenue |\n| --- | --- |\n| North | 120 |\n| South | 95 |\n",
+      "images": [],
+      "dimensions": {
+        "dpi": 200,
+        "height": 2200,
+        "width": 1700
+      }
+    },
+    {
+      "index": 1,
+      "markdown": "## Chart\n\nRevenue by region.\n\n![img-0.jpeg](img-0.jpeg)\n",
+      "images": [
+        {
+          "id": "img-0.jpeg",
+          "top_left_x": 200,
+          "top_left_y": 400,
+          "bottom_right_x": 1000,
+          "bottom_right_y": 1200,
+          "image_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+          "image_annotation": null
+        }
+      ],
+      "dimensions": {
+        "dpi": 200,
+        "height": 2200,
+        "width": 1700
+      }
+    }
+  ],
+  "model": "mistral-ocr-2512",
+  "usage_info": {
+    "pages_processed": 2,
+    "doc_size_bytes": 3000
+  }
+}

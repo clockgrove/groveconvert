@@ -35,6 +35,7 @@ const run = async (file: string, mediaType: string) => {
     name: "@clockgrove/groveconvert",
     version: "0.0.0",
     converter: "captions",
+    leavesMachine: false,
   });
   return { result, doc };
 };
@@ -90,6 +91,7 @@ test("cue tags are stripped until none is left, and a voice class list is read",
     name: "@clockgrove/groveconvert",
     version: "0.0.0",
     converter: "captions",
+    leavesMachine: false,
   });
   assert.equal(doc.markdown, "Bob: Hi bold x\n");
 });

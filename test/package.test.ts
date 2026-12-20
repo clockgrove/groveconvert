@@ -68,7 +68,7 @@ const sample: CanonicalDocument = {
     },
   ],
   warnings: [{ code: "ocr-skipped", message: "Image text was not extracted.", anchor: "a1" }],
-  producer: { name: "converter", version: "1.2.3", converter: "local" },
+  producer: { name: "converter", version: "1.2.3", converter: "local", leavesMachine: false },
 };
 
 test("the packed tarball installs with only dist, LICENSE and README.md and validates a sample document", {

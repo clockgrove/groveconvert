@@ -137,8 +137,13 @@ export const canonicalDocumentSchema = {
     producer: {
       type: "object",
       additionalProperties: false,
-      required: ["name", "version", "converter"],
-      properties: { name: text, version: text, converter: text },
+      required: ["name", "version", "converter", "leavesMachine"],
+      properties: {
+        name: text,
+        version: text,
+        converter: text,
+        leavesMachine: { type: "boolean" },
+      },
     },
   },
 } as const;

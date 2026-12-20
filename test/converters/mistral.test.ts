@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { afterEach, test } from "node:test";
+import { memoryCache } from "../../src/cache.ts";
+import type { ConverterInput } from "../../src/converter.ts";
+import { convert } from "../../src/convert.ts";
+import { mistralOcrConverter } from "../../src/converters/mistral.ts";
+import { defaultLimits } from "../../src/limits.ts";
+import { canonicalDocumentSchema } from "../../src/index.ts";
+import { validate } from "../support/json-schema.ts";
+
+const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
+const pdfBytes = new Uint8Array(fixture("pdf/report.pdf"));
+const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const ocrPdf = fixture("hosted/mistral-ocr-pdf.json").toString();
+const ocrImage = fixture("hosted/mistral-ocr-image.json").toString();
+
+const saved = { ...process.env };
+afterEach(() => {
+  for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+  Object.assign(process.env, saved);
+});
+
+const input = (over: Partial<ConverterInput> = {}): ConverterInput => ({
+  bytes: pdfBytes,
+  mediaType: "application/pdf",
+  hints: {},
+  limits: defaultLimits,
+  depth: 0,
+  ...over,
+});
+
+interface Seen {
+  url: string;
+  method: string;
+  auth: string | null;
+  body: Record<string, unknown>;
+}
+
+function stub(reply: () => Response) {
+  const seen: Seen[] = [];
+  const fetcher = (async (req: Request) => {
+    seen.push({
+      url: req.url,
+      method: req.method,
+      auth: req.headers.get("authorization"),
+      body: JSON.parse(await req.text()),
+    });
+    return reply();
+  }) as unknown as typeof fetch;
+  return { seen, fetcher };
+}
+
+const ok = (body: string) => () =>
+  new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+
+test("a PDF goes to /v1/ocr as a document_url and maps pages, tables and images", async () => {
+  const env = "MISTRAL_TEST_KEY_PDF";
+  process.env[env] = "sk-mistral-pdf-secret";
+  const s = stub(ok(ocrPdf));
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const result = await c.convert(input({ keepAssets: true }));
+  assert.equal(s.seen.length, 1);
+  const [req] = s.seen as [Seen];
+  assert.equal(req.method, "POST");
+  assert.ok(new URL(req.url).pathname.endsWith("/v1/ocr"));
+  assert.equal(req.auth, "Bearer sk-mistral-pdf-secret");
+  assert.equal(req.body.model, "mistral-ocr-latest");
+  assert.equal(req.body.include_image_base64, true);
+  const doc = req.body.document as { type: string; document_url: string };
+  assert.equal(doc.type, "document_url");
+  assert.ok(doc.document_url.startsWith("data:application/pdf;base64,"));
+
+  assert.equal(result.metadata?.pageCount, 2);
+  assert.deepEqual(
+    result.anchors.filter((a) => !("bbox" in a)).map((a) => "page" in a && a.page),
+    [1, 2],
+  );
+  const types = result.tree.children.map((n) => n.type);
+  assert.deepEqual(types, ["heading", "table", "heading", "paragraph", "paragraph"]);
+  const [asset] = result.assets;
+  assert.ok(asset);
+  assert.equal(asset.name, "page-2-img-0.jpeg");
+  assert.equal(asset.mediaType, "image/jpeg");
+  const anchor = result.anchors.find((a) => a.id === asset.anchor);
+  assert.deepEqual(anchor, { id: asset.anchor, page: 2, bbox: [72, 144, 360, 432] });
+  assert.equal(result.assetBytes?.get(asset.sha256 as string)?.byteLength, asset.byteLength);
+  const image = JSON.stringify(result.tree).match(/"url":"([^"]+)"/);
+  assert.equal(image?.[1], "page-2-img-0.jpeg");
+});
+
+test("an image goes as an image_url", async () => {
+  const env = "MISTRAL_TEST_KEY_IMG";
+  process.env[env] = "sk-mistral-img";
+  const s = stub(ok(ocrImage));
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher, model: "mistral-ocr-2512" });
+  const result = await c.convert(input({ bytes: pngBytes, mediaType: "image/png" }));
+  const body = s.seen[0]?.body as { model: string; document: { type: string; image_url: string } };
+  assert.equal(body.model, "mistral-ocr-2512");
+  assert.equal(body.document.type, "image_url");
+  assert.ok(body.document.image_url.startsWith("data:image/png;base64,"));
+  assert.equal(result.metadata?.pageCount, 1);
+});
+
+test("through convert() the document validates and records the producer", async () => {
+  const env = "MISTRAL_TEST_KEY_PIPE";
+  process.env[env] = "sk-mistral-pipe";
+  const s = stub(ok(ocrPdf));
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const { document, assets } = await convert(pdfBytes, {
+    converters: [c],
+    converter: "mistral-ocr",
+    cache: memoryCache(),
+    assets: true,
+  });
+  assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
+  assert.equal(document.producer.converter, "mistral-ocr@1");
+  assert.equal(document.producer.leavesMachine, true);
+  assert.match(document.markdown, /# Quarterly report/);
+  assert.match(document.markdown, /!\[img-0\.jpeg\]\(page-2-img-0\.jpeg\)/);
+  assert.ok(document.segments.length >= 2);
+  const pages = new Set(
+    document.segments
+      .flatMap((seg) => seg.anchors.map((id) => document.anchors.find((a) => a.id === id)))
+      .map((a) => (a && "page" in a ? a.page : undefined)),
+  );
+  assert.deepEqual([...pages].sort(), [1, 2]);
+  const asset = document.assets[0];
+  assert.ok(asset);
+  assert.ok(assets.get(asset.sha256 as string)?.byteLength);
+  assert.equal(s.seen.length, 1);
+});
+
+test("an unset key fails credential_missing before any request", async () => {
+  const env = "MISTRAL_TEST_KEY_UNSET";
+  delete process.env[env];
+  const s = stub(ok(ocrPdf));
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  await assert.rejects(c.convert(input()), { code: "credential_missing" });
+  await assert.rejects(
+    convert(pdfBytes, { converters: [c], converter: "mistral-ocr", cache: memoryCache() }),
+    { code: "credential_missing" },
+  );
+  assert.equal(s.seen.length, 0);
+});
+
+test("a 401 that echoes the key leaves it out of the error and the console", async () => {
+  const env = "MISTRAL_TEST_KEY_401";
+  const key = "sk-mistral-echoed-secret-401";
+  process.env[env] = key;
+  const s = stub(
+    () =>
+      new Response(JSON.stringify({ message: `Unauthorized: bad key ${key}` }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  const logged: string[] = [];
+  const methods = ["log", "info", "warn", "error", "debug"] as const;
+  const originals = methods.map((m) => console[m]);
+  for (const m of methods)
+    console[m] = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+  let error: unknown;
+  try {
+    const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+    await c.convert(input()).catch((e) => {
+      error = e;
+    });
+    assert.ok(JSON.stringify(c.options) && !JSON.stringify(c.options).includes(key));
+  } finally {
+    methods.forEach((m, i) => {
+      console[m] = originals[i] as never;
+    });
+  }
+  const e = error as { code: string; message: string; details: unknown };
+  assert.equal(e.code, "convert_failed");
+  assert.ok(!e.message.includes(key));
+  assert.ok(!JSON.stringify(e.details).includes(key));
+  assert.ok(!JSON.stringify(e).includes(key));
+  assert.ok(!String((e as unknown as Error).stack).includes(key));
+  assert.ok(!logged.join("\n").includes(key));
+});
+
+test("a converter that is not named is never used", async () => {
+  const env = "MISTRAL_TEST_KEY_UNNAMED";
+  process.env[env] = "sk-unnamed";
+  const s = stub(ok(ocrPdf));
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const document = await convert(pdfBytes, { converters: [c], cache: memoryCache() });
+  assert.notEqual(document.producer.converter, "mistral-ocr@1");
+  assert.equal(s.seen.length, 0);
+});
+
+test("estimate counts pages and calls without a key or a request", async () => {
+  const env = "MISTRAL_TEST_KEY_EST";
+  delete process.env[env];
+  const s = stub(ok(ocrPdf));
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const e = await c.estimate(input());
+  assert.equal(e.calls, 1);
+  assert.deepEqual(e.price, {
+    usd: 0.008,
+    source: "https://docs.mistral.ai/inference/pricing",
+    read: "2026-12-20",
+  });
+  assert.equal(e.pages, 2);
+  assert.equal(s.seen.length, 0);
+  assert.equal(await c.available(), true);
+});
+
+test("a second convert is served from the cache unless forced", async () => {
+  const env = "MISTRAL_TEST_KEY_CACHE";
+  process.env[env] = "sk-cache";
+  const s = stub(ok(ocrPdf));
+  const c = mistralOcrConverter({ keyEnv: env, fetch: s.fetcher });
+  const cache = memoryCache();
+  const opts = { converters: [c], converter: "mistral-ocr", cache };
+  await convert(pdfBytes, opts);
+  await convert(pdfBytes, opts);
+  assert.equal(s.seen.length, 1);
+  await convert(pdfBytes, { ...opts, force: true });
+  assert.equal(s.seen.length, 2);
+});

@@ -134,7 +134,7 @@ test("AnchorBook numbers anchors and reuses identical ones", () => {
 });
 
 test("errors keep their code and details across a record", () => {
-  assert.equal(errorCodes.length, 6);
+  assert.equal(errorCodes.length, 7);
   const cause = new Error("root");
   const e = new ConvertError("unavailable", "no tool", { converter: "pandoc" }, { cause });
   assert.equal(e.name, "ConvertError");
@@ -185,7 +185,7 @@ test("toCanonical yields a document that satisfies the schema", () => {
   const child = toCanonical(
     { tree: { type: "root", children: [] }, anchors: [], warnings: [], assets: [] },
     "text/plain",
-    { name: "p", version: "1", converter: "c" },
+    { name: "p", version: "1", converter: "c", leavesMachine: false },
   );
   assert.equal("children" in child, false);
   const result: ConverterResult = {
@@ -196,7 +196,12 @@ test("toCanonical yields a document that satisfies the schema", () => {
     assets: [],
     children: [child],
   };
-  const doc = toCanonical(result, "text/plain", { name: "p", version: "1", converter: "c" });
+  const doc = toCanonical(result, "text/plain", {
+    name: "p",
+    version: "1",
+    converter: "c",
+    leavesMachine: false,
+  });
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(doc))), []);
   assert.deepEqual(doc.segments, [{ start: 0, end: 5, anchors: ["a1"] }]);
   assert.equal(doc.metadata.mediaType, "text/plain");

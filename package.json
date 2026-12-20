@@ -39,14 +39,18 @@
     "corpus": "node corpus/run.ts"
   },
   "devDependencies": {
+    "@ai-sdk/openai-compatible": "3.0.109",
     "@biomejs/biome": "2.6.10",
+    "@mistralai/mistralai": "4.2.0",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/node": "24.19.5",
     "@types/papaparse": "5.5.3",
+    "ai": "7.1.15",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
   },
   "dependencies": {
     "@firecrawl/anydoc-wasm": "0.2.5",
@@ -73,14 +77,26 @@
     "yaml": "2.9.1"
   },
   "peerDependencies": {
+    "@ai-sdk/openai-compatible": "3.0.109",
     "@llamaindex/liteparse": "2.26.0",
-    "@llamaindex/liteparse-wasm": "2.26.0"
+    "@llamaindex/liteparse-wasm": "2.26.0",
+    "@mistralai/mistralai": "4.2.0",
+    "ai": "7.1.15"
   },
   "peerDependenciesMeta": {
+    "@ai-sdk/openai-compatible": {
+      "optional": true
+    },
     "@llamaindex/liteparse": {
       "optional": true
     },
     "@llamaindex/liteparse-wasm": {
+      "optional": true
+    },
+    "@mistralai/mistralai": {
+      "optional": true
+    },
+    "ai": {
       "optional": true
     }
   }
