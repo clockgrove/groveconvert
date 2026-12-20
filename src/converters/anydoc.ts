@@ -91,7 +91,103 @@ const isOdf = (mediaType: string) => [ODT, ODS, ODP].includes(mediaType);
 
 const MAX_META_PART = 16 * 1024 * 1024;
 
-/** Inflates only the parts `wanted` selects. */
+/** Visits each BIFF12 record of a binary workbook part: its type and payload bounds. */
+function biffRecords(
+  data: Uint8Array,
+  visit: (type: number, start: number, end: number) => void,
+): void {
+  const varint = (at: number, max: number): [number, number] => {
+    let value = 0;
+    for (let i = 0; i < max; i++) {
+      const byte = data[at + i] ?? 0;
+      value |= (byte & 0x7f) << (7 * i);
+      if (!(byte & 0x80)) return [value, at + i + 1];
+    }
+    return [value, at + max];
+  };
+  let pos = 0;
+  while (pos < data.length) {
+    const [type, afterType] = varint(pos, 2);
+    const [size, start] = varint(afterType, 4);
+    visit(type, start, Math.min(start + size, data.length));
+    pos = start + size;
+  }
+}
+
+/** The sheets a binary workbook lists, in order, with the relationship id of each sheet part. */
+function xlsbSheets(bytes: Uint8Array): Array<{ name: string; relId: string }> {
+  const raw = unzipSync(bytes, {
+    filter: (f) => f.name === "xl/workbook.bin" && f.originalSize <= MAX_META_PART,
+  });
+  const data = raw["xl/workbook.bin"];
+  if (!data) return [];
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const utf16 = new TextDecoder("utf-16le");
+  const wide = (at: number): [string, number] => {
+    const length = view.getUint32(at, true);
+    return [utf16.decode(data.subarray(at + 4, at + 4 + length * 2)), at + 4 + length * 2];
+  };
+  const sheets: Array<{ name: string; relId: string }> = [];
+  biffRecords(data, (type, start, end) => {
+    if (type !== 156 || start + 12 > end) return;
+    const [relId, at] = wide(start + 8);
+    const [name] = wide(at);
+    if (name) sheets.push({ name, relId });
+  });
+  return sheets;
+}
+
+/** BIFF12 cell records that hold a value: RK, error, bool, real, string, shared string, the four formula kinds and rich string; a blank cell (1) holds none. */
+const XLSB_VALUE_CELLS = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 62]);
+
+/**
+ * Each sheet's used range in a binary workbook, from the cells that hold a value. anydoc drops
+ * a sheet's leading empty rows and columns, so its table alone cannot place the range.
+ */
+function xlsbUsedRanges(bytes: Uint8Array): Map<string, string> {
+  const ranges = new Map<string, string>();
+  try {
+    const sheets = xlsbSheets(bytes);
+    const rels = readParts(bytes, (n) => n === "xl/_rels/workbook.bin.rels")[
+      "xl/_rels/workbook.bin.rels"
+    ];
+    const targets = new Map<string, string>();
+    for (const m of (rels ?? "").matchAll(/<Relationship\b[^>]*>/g)) {
+      const id = /\bId="([^"]*)"/.exec(m[0])?.[1];
+      const raw = /\bTarget="([^"]*)"/.exec(m[0])?.[1];
+      if (!id || !raw) continue;
+      const target = unescapeXml(raw);
+      targets.set(id, target.startsWith("/") ? target.slice(1) : `xl/${target}`);
+    }
+    const wanted = new Set(sheets.map((s) => targets.get(s.relId)));
+    const parts = unzipSync(bytes, { filter: (f) => wanted.has(f.name) });
+    for (const { name, relId } of sheets) {
+      const data = parts[targets.get(relId) ?? ""];
+      if (!data) continue;
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      let row = 0;
+      let top = Number.POSITIVE_INFINITY;
+      let left = Number.POSITIVE_INFINITY;
+      let bottom = -1;
+      let right = -1;
+      biffRecords(data, (type, start, end) => {
+        if (start + 4 > end) return;
+        if (type === 0) row = view.getUint32(start, true);
+        else if (XLSB_VALUE_CELLS.has(type)) {
+          const col = view.getUint32(start, true);
+          top = Math.min(top, row);
+          bottom = Math.max(bottom, row);
+          left = Math.min(left, col);
+          right = Math.max(right, col);
+        }
+      });
+      if (bottom >= 0)
+        ranges.set(name, `${a1Column(left)}${top + 1}:${a1Column(right)}${bottom + 1}`);
+    }
+  } catch {}
+  return ranges;
+}
+
 /** Name of the first sheet, read from the container; anydoc names sheets only when there are several. */
 function firstSheetName(bytes: Uint8Array, mediaType: string): string | undefined {
   try {
@@ -100,38 +196,12 @@ function firstSheetName(bytes: Uint8Array, mediaType: string): string | undefine
       const name = /<table:table\b[^>]*\btable:name="([^"]*)"/.exec(xml)?.[1];
       return name ? unescapeXml(name) : undefined;
     }
-    const raw = unzipSync(bytes, {
-      filter: (f) => f.name === "xl/workbook.bin" && f.originalSize <= MAX_META_PART,
-    });
-    const data = raw["xl/workbook.bin"];
-    if (!data) return undefined;
-    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const varint = (at: number, max: number): [number, number] => {
-      let value = 0;
-      for (let i = 0; i < max; i++) {
-        const byte = data[at + i] ?? 0;
-        value |= (byte & 0x7f) << (7 * i);
-        if (!(byte & 0x80)) return [value, at + i + 1];
-      }
-      return [value, at + max];
-    };
-    let pos = 0;
-    while (pos < data.length) {
-      const [type, afterType] = varint(pos, 2);
-      const [size, start] = varint(afterType, 4);
-      if (type === 156 && start + 12 <= data.length) {
-        let at = start + 8;
-        at += 4 + view.getUint32(at, true) * 2;
-        const length = view.getUint32(at, true);
-        const chars = data.subarray(at + 4, at + 4 + length * 2);
-        return new TextDecoder("utf-16le").decode(chars) || undefined;
-      }
-      pos = start + size;
-    }
+    return xlsbSheets(bytes)[0]?.name;
   } catch {}
   return undefined;
 }
 
+/** Inflates only the parts `wanted` selects. */
 function readParts(bytes: Uint8Array, wanted: (name: string) => boolean): Record<string, string> {
   const raw = unzipSync(bytes, {
     filter: (f) => wanted(f.name) && f.originalSize <= MAX_META_PART,
@@ -438,14 +508,32 @@ function block(b: Blk, ctx: Ctx): RootContent[] {
   }
 }
 
-function cellCount(b: Blk): number {
-  return b.table ? Math.max(1, ...b.table.grid.map((r) => r.length)) : 0;
+/**
+ * A sheet table's used range, from the grid positions that hold content. anydoc keeps an ODS
+ * sheet's leading empty rows and columns, so grid indexes are true A1 offsets there.
+ */
+function usedRange(b: Blk | undefined): string {
+  let top = Number.POSITIVE_INFINITY;
+  let left = Number.POSITIVE_INFINITY;
+  let bottom = 0;
+  let right = 0;
+  b?.table?.grid.forEach((row, r) => {
+    row.forEach((slot, c) => {
+      if (slot.kind !== "origin" || !slot.cell?.blocks.length) return;
+      top = Math.min(top, r);
+      bottom = Math.max(bottom, r);
+      left = Math.min(left, c);
+      right = Math.max(right, c);
+    });
+  });
+  if (top === Number.POSITIVE_INFINITY) return "A1:A1";
+  return `${a1Column(left)}${top + 1}:${a1Column(right)}${bottom + 1}`;
 }
 
 type Placement =
   | { kind: "section" }
   | { kind: "slide"; slide: number }
-  | { kind: "sheet"; first?: string };
+  | { kind: "sheet"; first?: string; ranges?: Map<string, string> };
 
 class Mapper {
   readonly book = new AnchorBook();
@@ -491,19 +579,15 @@ class Mapper {
     const sheetOf = (index: number): { sheet: string; range: string } | undefined => {
       if (place.kind !== "sheet") return undefined;
       const b = blocks[index];
+      const at = (sheet: string, table: Blk | undefined) => ({
+        sheet,
+        range: place.ranges?.get(sheet) ?? usedRange(table),
+      });
       if (b?.kind === "heading") {
-        const next = blocks[index + 1];
         const sheet = plain(b.content);
-        if (!sheet) return undefined;
-        const rows = next?.table?.grid.length ?? 1;
-        const cols = next ? cellCount(next) || 1 : 1;
-        return { sheet, range: `A1:${a1Column(cols - 1)}${rows}` };
+        return sheet ? at(sheet, blocks[index + 1]) : undefined;
       }
-      if (index === 0 && place.first) {
-        const rows = b?.table?.grid.length ?? 1;
-        const cols = b ? cellCount(b) || 1 : 1;
-        return { sheet: place.first, range: `A1:${a1Column(cols - 1)}${rows}` };
-      }
+      if (index === 0 && place.first) return at(place.first, b);
       return undefined;
     };
     let sheetAnchor: string | undefined;
@@ -700,7 +784,11 @@ export const anydocConverter: Converter = {
       } else {
         const place: Placement =
           input.mediaType === ODS || input.mediaType === XLSB
-            ? { kind: "sheet", first: firstSheetName(input.bytes, input.mediaType) }
+            ? {
+                kind: "sheet",
+                first: firstSheetName(input.bytes, input.mediaType),
+                ranges: input.mediaType === XLSB ? xlsbUsedRanges(input.bytes) : undefined,
+              }
             : { kind: "section" };
         mapper.add(parse(input.bytes), place);
       }
