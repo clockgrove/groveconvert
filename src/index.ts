@@ -1,4 +1,24 @@
 export type {
+  Converter,
+  ConverterInput,
+  ConverterResult,
+  Estimate,
+  Hints,
+} from "./converter.ts";
+export type { ConvertInput, ConvertOptions } from "./convert.ts";
+export { convert } from "./convert.ts";
+export {
+  anydocConverter,
+  captionsConverter,
+  csvConverter,
+  defaultRegistry,
+  htmlConverter,
+  markdownConverter,
+  pdfConverter,
+  xlsxConverter,
+} from "./converters/index.ts";
+export { detectMediaType } from "./detect.ts";
+export type {
   Anchor,
   Asset,
   BoundingBox,
@@ -14,5 +34,13 @@ export type {
   TimeAnchor,
   Warning,
 } from "./document.ts";
+export type { ErrorCode, ErrorDetails } from "./errors.ts";
+export { ConvertError, errorCodes } from "./errors.ts";
+export { estimate } from "./estimate.ts";
+export type { Limits } from "./limits.ts";
+export { defaultLimits } from "./limits.ts";
+export { Registry } from "./registry.ts";
 export type { CanonicalDocumentSchema } from "./schema.ts";
 export { canonicalDocumentSchema } from "./schema.ts";
+export { AnchorBook } from "./anchors.ts";
+export { serialize, toMarkdownOptions } from "./serialize.ts";
