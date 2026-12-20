@@ -23,6 +23,7 @@ const run = async (file: string) => {
     name: "@clockgrove/groveconvert",
     version: "0.0.0",
     converter: "pdf",
+    leavesMachine: false,
   });
   return { result, doc };
 };
@@ -112,6 +113,7 @@ test("the word /Encrypt in page text is not encryption: only the trailer's entry
     name: "@clockgrove/groveconvert",
     version: "0.0.0",
     converter: "pdf",
+    leavesMachine: false,
   });
   assert.match(doc.markdown, /See \/Encrypt key/);
   const estimate = await pdfConverter.estimate({

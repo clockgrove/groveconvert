@@ -9,6 +9,7 @@ import type {
   Hints,
   OcrOptions,
 } from "./converter.ts";
+import { type ConversionCache, cacheKey, memoryCache, optionsHash } from "./cache.ts";
 import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
@@ -35,6 +36,10 @@ export interface ConvertOptions {
   converter?: string;
   /** Extra converters registered after the built-ins; one of these, when selected, runs in the calling thread. */
   converters?: Converter[];
+  /** Where results of non-deterministic converters are kept; default: one in-memory cache per process. */
+  cache?: ConversionCache;
+  /** Run the converter again even when the cache holds a result, and replace it. */
+  force?: boolean;
 }
 
 export interface ConvertAssetsOptions extends ConvertOptions {
@@ -254,6 +259,7 @@ export async function runPipeline(
       name: "@clockgrove/groveconvert",
       version: version(),
       converter: `${converter.id}@${converter.revision}`,
+      leavesMachine: converter.leavesMachine,
     });
   } catch (e) {
     throw failed(e, converter, mediaType);
@@ -345,6 +351,8 @@ function runInWorker<T>(
   });
 }
 
+const defaultCache = memoryCache();
+
 /**
  * Runs `task` in a worker thread with resource limits. Only when the selected converter is one
  * of the caller's own objects, which cannot cross a thread boundary, does it run in this thread.
@@ -375,16 +383,49 @@ export async function dispatch<T>(
     registry,
     depth: 0,
   };
-  if (task === "convertAssets") {
-    const assets: AssetStore = { bytes: new Map(), total: 0 };
-    const work = runPipeline(bytes, { ...pipeline, assets }).then((document) => ({
-      document,
-      assets: assets.bytes,
-    }));
+  const run = async (): Promise<T> => {
+    if (task === "convertAssets") {
+      const assets: AssetStore = { bytes: new Map(), total: 0 };
+      const work = runPipeline(bytes, { ...pipeline, assets }).then((document) => ({
+        document,
+        assets: assets.bytes,
+      }));
+      return withTimeout(work as Promise<T>, limits);
+    }
+    const work = task === "estimate" ? runEstimate(bytes, pipeline) : runPipeline(bytes, pipeline);
     return withTimeout(work as Promise<T>, limits);
+  };
+  if (chosen.deterministic || task === "estimate") return run();
+  const cache = options.cache ?? defaultCache;
+  const key = cacheKey({
+    source: createHash("sha256").update(bytes).digest("hex"),
+    converter: chosen.id,
+    revision: chosen.revision,
+    options: optionsHash({
+      converter: chosen.options ?? {},
+      hints: options.hints ?? {},
+      ocr: options.ocr ?? null,
+      assets: task === "convertAssets",
+    }),
+  });
+  if (options.force !== true) {
+    const hit = await cache.get(key);
+    if (hit !== undefined) {
+      return (
+        task === "convertAssets"
+          ? { document: hit.document, assets: hit.assets ?? new Map() }
+          : hit.document
+      ) as T;
+    }
   }
-  const work = task === "estimate" ? runEstimate(bytes, pipeline) : runPipeline(bytes, pipeline);
-  return withTimeout(work as Promise<T>, limits);
+  const result = await run();
+  if (task === "convertAssets") {
+    const { document, assets } = result as DocumentWithAssets;
+    await cache.set(key, { document, assets });
+  } else {
+    await cache.set(key, { document: result as CanonicalDocument });
+  }
+  return result;
 }
 
 /** Converts a file to a canonical document. */

@@ -43,7 +43,7 @@ function sample(anchor: Anchor, full = false): CanonicalDocument {
     warnings: [
       { code: "ocr-skipped", message: "Image text was not extracted.", anchor: anchor.id },
     ],
-    producer: { name: "converter", version: "1.2.3", converter: "local" },
+    producer: { name: "converter", version: "1.2.3", converter: "local", leavesMachine: false },
     ...(full ? { children: [sample(anchor)] } : {}),
   };
 }

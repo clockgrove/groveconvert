@@ -23,7 +23,12 @@ const types = {
   rtf: "application/rtf",
 };
 
-const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "anydoc" };
+const producer = {
+  name: "@clockgrove/groveconvert",
+  version: "0.0.0",
+  converter: "anydoc",
+  leavesMachine: false,
+};
 
 const bytesOf = (file: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/office/${file}`, import.meta.url)));

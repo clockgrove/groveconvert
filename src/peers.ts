@@ -29,6 +29,27 @@ export const native: Peer = peer("@llamaindex/liteparse", "liteparse");
 export const wasm: Peer = peer("@llamaindex/liteparse-wasm", "liteparse-wasm");
 export const peers: readonly Peer[] = [native, wasm];
 
+const aiInstall = "npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
+/** Hosted SDK peers; kept out of `peers`, which lists the ones default converters use. */
+export const mistralPeer: Peer = {
+  name: "@mistralai/mistralai",
+  version: "4.2.0",
+  converter: "mistral-ocr",
+  install: "npm install --save-exact @mistralai/mistralai@4.2.0",
+};
+export const aiPeer: Peer = {
+  name: "ai",
+  version: "7.1.15",
+  converter: "vision",
+  install: aiInstall,
+};
+export const openaiCompatiblePeer: Peer = {
+  name: "@ai-sdk/openai-compatible",
+  version: "3.0.109",
+  converter: "vision",
+  install: aiInstall,
+};
+
 export interface PeerState {
   peer: Peer;
   installed: boolean;
@@ -75,15 +96,15 @@ function wrap(raw: RawModule, convert: (data: Uint8Array) => Buffer | Uint8Array
   return { LiteParse: Wrapped };
 }
 
-const loading = new Map<Peer, Promise<LiteParseModule | undefined>>();
+const loading = new Map<Peer, Promise<unknown>>();
 const loadErrors = new Map<Peer, string>();
 
 /** Loads an installed peer once; a load failure is kept for `loadError()` and `peerProblem()`. */
-export function loadPeer(
+export function loadPeer<T>(
   peer: Peer,
-  load: () => Promise<LiteParseModule>,
+  load: () => Promise<T>,
   resolve: (specifier: string) => string = require.resolve,
-): Promise<LiteParseModule | undefined> {
+): Promise<T | undefined> {
   let pending = loading.get(peer);
   if (pending === undefined) {
     pending = (async () => {
@@ -97,7 +118,7 @@ export function loadPeer(
     })();
     loading.set(peer, pending);
   }
-  return pending;
+  return pending as Promise<T | undefined>;
 }
 
 /** Why an installed peer at the pinned version failed to load; undefined when it loaded or was not tried. */

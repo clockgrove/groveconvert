@@ -63,10 +63,12 @@ interface Estimate {
   pages: number; // pages, slides or sheets
   pagesExact: boolean;
   pagesNeedingOcr?: number; // pages with no usable text layer, when the converter can tell
+  calls?: number; // requests a hosted service would receive; absent for local converters
+  price?: { usd: number; source: string; read: string } | "unknown"; // hosted converters only
 }
 ```
 
-`pagesExact` is true when the converter counted the pages: PDF, images, XLSX, XLSM, and the Office and OpenDocument formats whose package declares a count. Otherwise `pages` is a guess from the size, and `pagesExact` is false. `pagesNeedingOcr` is set by the LiteParse converters, from LiteParse's own page check; the `pdf` converter leaves it out.
+`pagesExact` is true when the converter counted the pages: PDF, images, XLSX, XLSM, and the Office and OpenDocument formats whose package declares a count. Otherwise `pages` is a guess from the size, and `pagesExact` is false. `pagesNeedingOcr` is set by the LiteParse converters, from LiteParse's own page check; the `pdf` converter leaves it out. `calls` and `price` are set only by converters that leave the machine. `price` comes from a checked-in table that records the vendor page (`source`) and the date it was read (`read`); it is `"unknown"` when no such page was read.
 
 ## Options
 
@@ -169,14 +171,15 @@ class ConvertError extends Error {
 }
 ```
 
-| Code                | When                                                                                                                                                      | `details`                                                                                                                                                 |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unsupported_media` | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                                                                     | `mediaType`                                                                                                                                               |
-| `input_refused`     | The input is encrypted, holds a zip entry with a `..` path, is an SVG with an external reference, passes a limit, or a `limits` value is invalid          | `reason` (`"encrypted"`, `"path_traversal"`, `"external_reference"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"` |
-| `convert_failed`    | The parser failed on malformed input, or every slide of a presentation failed                                                                             | `converter`, `mediaType`                                                                                                                                  |
-| `converter_missing` | No converter has the id in `converter`, or that converter does not accept the type                                                                        | `converter`, `mediaType`                                                                                                                                  |
-| `unavailable`       | The chosen converter reports it cannot run here, such as a missing LiteParse peer, a peer that fails to load, or OCR data missing from `ocr.tessdataPath` | `converter` or `mediaType`; `reasons`, each converter's own explanation (a missing peer with its install command, or its load error)                      |
-| `hosted_not_named`  | Only converters that leave the machine accept the type, and `converter` names none of them                                                                | `mediaType`                                                                                                                                               |
+| Code                 | When                                                                                                                                                      | `details`                                                                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unsupported_media`  | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                                                                     | `mediaType`                                                                                                                                               |
+| `input_refused`      | The input is encrypted, holds a zip entry with a `..` path, is an SVG with an external reference, passes a limit, or a `limits` value is invalid          | `reason` (`"encrypted"`, `"path_traversal"`, `"external_reference"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"` |
+| `convert_failed`     | The parser failed on malformed input, or every slide of a presentation failed                                                                             | `converter`, `mediaType`                                                                                                                                  |
+| `converter_missing`  | No converter has the id in `converter`, or that converter does not accept the type                                                                        | `converter`, `mediaType`                                                                                                                                  |
+| `unavailable`        | The chosen converter reports it cannot run here, such as a missing LiteParse peer, a peer that fails to load, or OCR data missing from `ocr.tessdataPath` | `converter` or `mediaType`; `reasons`, each converter's own explanation (a missing peer with its install command, or its load error)                      |
+| `hosted_not_named`   | Only converters that leave the machine accept the type, and `converter` names none of them                                                                | `mediaType`, `hint` and `converters`: the hosted converters that accept the type, and how to name one                                                     |
+| `credential_missing` | A hosted converter's key is not set in the environment variable named by its `keyEnv`; no request was made                                                | `converter`, `keyEnv` (the name, never the value)                                                                                                         |
 
 `errorCodes` exports the codes as an array.
 

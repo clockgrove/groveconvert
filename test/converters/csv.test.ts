@@ -7,7 +7,12 @@ import { canonicalDocumentSchema } from "../../src/schema.ts";
 import { csvConverter } from "../../src/converters/csv.ts";
 import { validate } from "../support/json-schema.ts";
 
-const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "csv" };
+const producer = {
+  name: "@clockgrove/groveconvert",
+  version: "0.0.0",
+  converter: "csv",
+  leavesMachine: false,
+};
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/csv/${name}`, import.meta.url)));
 const input = (bytes: Uint8Array, mediaType: string, name?: string) => ({

@@ -91,7 +91,7 @@ const { convert, estimate } = await import(indexUrl);
 let converted = 0;
 let failed = 0;
 for (const dir of readdirSync(root)) {
-  if (dir === "hostile" || dir === "liteparse") continue;
+  if (dir === "hostile" || dir === "liteparse" || dir === "hosted") continue;
   for (const name of readdirSync(root + dir)) {
     if (name.endsWith(".ts")) continue;
     const bytes = readFileSync(root + dir + "/" + name);

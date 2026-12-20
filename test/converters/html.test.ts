@@ -8,7 +8,12 @@ import { canonicalDocumentSchema } from "../../src/index.ts";
 import { toCanonical } from "../../src/serialize.ts";
 import { validate } from "../support/json-schema.ts";
 
-const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "html" };
+const producer = {
+  name: "@clockgrove/groveconvert",
+  version: "0.0.0",
+  converter: "html",
+  leavesMachine: false,
+};
 const run = async (bytes: Uint8Array) => {
   const input: ConverterInput = {
     bytes,

@@ -14,7 +14,12 @@ import { validate } from "../support/json-schema.ts";
 
 const EML = "message/rfc822";
 const MSG = "application/vnd.ms-outlook";
-const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "email" };
+const producer = {
+  name: "@clockgrove/groveconvert",
+  version: "0.0.0",
+  converter: "email",
+  leavesMachine: false,
+};
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/email/${name}`, import.meta.url)));
 

@@ -1,6 +1,15 @@
 import type { Converter } from "./converter.ts";
 import { ConvertError } from "./errors.ts";
 
+function hostedHint(ids: string[]): string {
+  const [first] = ids;
+  if (ids.length === 1) {
+    return `Pass { converter: "${first}" } to send it to ${first} (it leaves this machine)`;
+  }
+  const named = ids.map((id) => `{ converter: "${id}" }`).join(" or ");
+  return `Pass ${named} to send it to ${ids.join(" or ")} (they leave this machine)`;
+}
+
 /** Holds converters and picks one for a media type: local ones first, hosted ones only when named. */
 export class Registry {
   readonly #converters: Converter[] = [];
@@ -52,6 +61,7 @@ export class Registry {
     }
     const candidates = this.#converters.filter((c) => c.accepts.includes(mediaType));
     const local = candidates.filter((c) => !c.leavesMachine);
+    const hosted = candidates.filter((c) => c.leavesMachine).map((c) => c.id);
     for (const c of local) if (await c.available()) return c;
     if (local.length > 0) {
       const reasons: string[] = [];
@@ -63,14 +73,19 @@ export class Registry {
       throw new ConvertError(
         "unavailable",
         `No local converter for ${mediaType} is available${why}`,
-        reasons.length === 0 ? { mediaType } : { mediaType, reasons },
+        {
+          mediaType,
+          ...(reasons.length === 0 ? {} : { reasons }),
+          ...(hosted.length === 0 ? {} : { hint: hostedHint(hosted), converters: hosted }),
+        },
       );
     }
-    if (candidates.length > 0) {
+    if (hosted.length > 0) {
+      const hint = hostedHint(hosted);
       throw new ConvertError(
         "hosted_not_named",
-        `Only converters that leave this machine handle ${mediaType}; name one to use it`,
-        { mediaType },
+        `Only converters that leave this machine handle ${mediaType}; name one to use it. ${hint}`,
+        { mediaType, hint, converters: hosted },
       );
     }
     throw new ConvertError("converter_missing", `No converter for ${mediaType}`, { mediaType });

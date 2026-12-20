@@ -10,7 +10,12 @@ import { validate } from "../support/json-schema.ts";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
-const producer = { name: "@clockgrove/groveconvert", version: "0.0.0", converter: "xlsx" };
+const producer = {
+  name: "@clockgrove/groveconvert",
+  version: "0.0.0",
+  converter: "xlsx",
+  leavesMachine: false,
+};
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../fixtures/xlsx/${name}`, import.meta.url)));
 const input = (bytes: Uint8Array, mediaType: string) => ({

@@ -6,6 +6,7 @@ export type ErrorCode =
   | "converter_missing"
   | "input_refused"
   | "hosted_not_named"
+  | "credential_missing"
   | "convert_failed"
   | "unavailable";
 
@@ -14,6 +15,7 @@ export const errorCodes: readonly ErrorCode[] = [
   "converter_missing",
   "input_refused",
   "hosted_not_named",
+  "credential_missing",
   "convert_failed",
   "unavailable",
 ];

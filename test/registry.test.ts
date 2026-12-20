@@ -72,6 +72,33 @@ test("only hosted converters give hosted_not_named and never run", async () => {
   const err = await code(new Registry([hosted]).select("text/csv"));
   assert.equal(err.code, "hosted_not_named");
   assert.equal(hosted.calls, 0);
+  assert.deepEqual(err.details.converters, ["hosted"]);
+  assert.equal(
+    err.details.hint,
+    'Pass { converter: "hosted" } to send it to hosted (it leaves this machine)',
+  );
+  assert.ok(err.message.endsWith(err.details.hint as string));
+});
+
+test("several hosted candidates are all listed in the hint", async () => {
+  const err = await code(
+    new Registry([stub("h1", { leavesMachine: true }), stub("h2", { leavesMachine: true })]).select(
+      "text/csv",
+    ),
+  );
+  assert.deepEqual(err.details.converters, ["h1", "h2"]);
+  assert.match(err.details.hint as string, /"h1".*"h2"/);
+});
+
+test("unavailable local converters name the hosted ones that could take over", async () => {
+  const r = new Registry([
+    stub("local", { available: false }),
+    stub("hosted", { leavesMachine: true }),
+  ]);
+  const err = await code(r.select("text/csv"));
+  assert.equal(err.code, "unavailable");
+  assert.deepEqual(err.details.converters, ["hosted"]);
+  assert.match(err.details.hint as string, /hosted/);
 });
 
 test("no converter for the type is converter_missing", async () => {

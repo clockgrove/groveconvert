@@ -1,3 +1,4 @@
+import type { Converter } from "./converter.ts";
 import { defaultRegistry } from "./converters/index.ts";
 import { loadError, type Peer, peerState, peers } from "./peers.ts";
 
@@ -26,6 +27,8 @@ export interface MediaTypeRoute {
   converter?: string;
   /** Every converter that accepts the type, in registry order. */
   candidates: string[];
+  /** The candidates that send content off this machine; never the chosen `converter`. */
+  hosted: string[];
 }
 
 /** Which default converters can run here and which optional peers are missing. */
@@ -59,17 +62,27 @@ export function missingPeer(
 }
 
 /** Which converter handles each media type any default converter accepts. */
-export async function describe(): Promise<MediaTypeRoute[]> {
+export async function describe(
+  options: { converters?: Converter[] } = {},
+): Promise<MediaTypeRoute[]> {
   const registry = defaultRegistry();
+  for (const c of options.converters ?? []) registry.register(c);
   const all = registry.list();
   const types = [...new Set(all.flatMap((c) => c.accepts))].sort();
   const routes: MediaTypeRoute[] = [];
   for (const mediaType of types) {
-    const candidates = all.filter((c) => c.accepts.includes(mediaType)).map((c) => c.id);
+    const accepting = all.filter((c) => c.accepts.includes(mediaType));
+    const candidates = accepting.map((c) => c.id);
+    const hosted = accepting.filter((c) => c.leavesMachine).map((c) => c.id);
     try {
-      routes.push({ mediaType, converter: (await registry.select(mediaType)).id, candidates });
+      routes.push({
+        mediaType,
+        converter: (await registry.select(mediaType)).id,
+        candidates,
+        hosted,
+      });
     } catch {
-      routes.push({ mediaType, candidates });
+      routes.push({ mediaType, candidates, hosted });
     }
   }
   return routes;
