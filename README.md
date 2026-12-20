@@ -87,18 +87,18 @@ The frontmatter became metadata. Each segment is a range of the Markdown with th
 
 The type comes from the file's bytes. The file name only tells text formats apart.
 
-| Format                               | Anchors                                                    |
-| ------------------------------------ | ---------------------------------------------------------- |
-| PDF                                  | `{ page }`; with LiteParse, `{ page, bbox }` per block     |
-| DOCX, DOCM, ODT, RTF, EPUB           | `{ section }`                                              |
-| PPTX, PPTM, ODP                      | `{ slide }`                                                |
-| XLSX, XLSM, XLSB, ODS                | `{ sheet, range }`                                         |
-| CSV, TSV                             | `{ sheet, range }`                                         |
-| HTML                                 | `{ section }`, `{ fragment }`                              |
-| Markdown                             | `{ section }`                                              |
-| EML, MSG                             | `{ section }`; attachments become `children`               |
-| WebVTT, SRT                          | `{ startS, endS }`                                         |
-| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`; LiteParse peers only                     |
+| Format                               | Anchors                                                |
+| ------------------------------------ | ------------------------------------------------------ |
+| PDF                                  | `{ page }`; with LiteParse, `{ page, bbox }` per block |
+| DOCX, DOCM, ODT, RTF, EPUB           | `{ section }`                                          |
+| PPTX, PPTM, ODP                      | `{ slide }`                                            |
+| XLSX, XLSM, XLSB, ODS                | `{ sheet, range }`                                     |
+| CSV, TSV                             | `{ sheet, range }`                                     |
+| HTML                                 | `{ section }`, `{ fragment }`                          |
+| Markdown                             | `{ section }`                                          |
+| EML, MSG                             | `{ section }`; attachments become `children`           |
+| WebVTT, SRT                          | `{ startS, endS }`                                     |
+| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`; LiteParse peers only                 |
 
 Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other type fail with `unsupported_media`. [docs/formats.md](docs/formats.md) lists each format's metadata and warnings.
 
