@@ -249,6 +249,8 @@ test("pdf mode drops page markers outside the PDF's pages with a warning", async
     result.warnings.map((w) => w.code),
     ["page_marker_out_of_range", "page_marker_out_of_range"],
   );
+  assert.match(result.warnings[0]!.message, /marked page 0,/);
+  assert.match(result.warnings[1]!.message, /marked page 7,/);
   const doc = await convert(pdfBytes, {
     converters: [c],
     converter: "vision",
@@ -257,6 +259,25 @@ test("pdf mode drops page markers outside the PDF's pages with a warning", async
   assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
   assert.ok(!doc.markdown.includes("page 7"));
   assert.match(doc.markdown, /zero[\s\S]*one[\s\S]*seven/);
+});
+
+test("pdf mode with only out-of-range markers drops them and keeps the PDF's page count", async () => {
+  const keyEnv = envName();
+  const r = replay("openrouter", ["<!-- page 9 -->\nnine"]);
+  const c = visionConverter({ route: "openrouter", model: "m", keyEnv, pdf: true, fetch: r.fetch });
+  const doc = await convert(pdfBytes, {
+    converters: [c],
+    converter: "vision",
+    cache: memoryCache(),
+  });
+  assert.equal(doc.metadata.pageCount, 2);
+  assert.deepEqual(
+    doc.warnings.map((w) => w.code),
+    ["page_marker_out_of_range", "pages_unmarked"],
+  );
+  assert.ok(!doc.markdown.includes("page 9"));
+  assert.match(doc.markdown, /nine/);
+  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
 });
 
 test("rendered pages are anchored by LiteParse's page number; a skipped page is warned", async () => {

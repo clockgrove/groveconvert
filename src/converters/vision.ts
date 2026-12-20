@@ -73,13 +73,14 @@ function stripFence(text: string): string {
 const marker = /^[ \t]*<!--\s*page\s+(\d+)\s*-->[ \t]*$/gim;
 
 /**
- * Splits a whole-PDF reply at its page markers; null when it has no marker in 1..`max`.
- * Markers outside that range are dropped, their text kept on the page before, and listed in `bad`.
+ * Splits a whole-PDF reply at its page markers; `pages` is null when it has no marker in 1..`max`.
+ * Markers outside that range are dropped, their text kept on the page before, and listed in `bad`;
+ * `text` is the reply without them.
  */
 function splitPages(
   text: string,
   max: number,
-): { pages: Map<number, string>; bad: number[] } | null {
+): { pages: Map<number, string> | null; bad: number[]; text: string } {
   const all = [...text.matchAll(marker)];
   const bad: number[] = [];
   for (const m of all) {
@@ -90,9 +91,9 @@ function splitPages(
     const n = Number(m[1]);
     return n >= 1 && n <= max;
   });
-  if (kept.length === 0) return null;
   const clean = (t: string) =>
     t.replace(marker, (line, n) => (bad.includes(Number(n)) ? "" : line));
+  if (kept.length === 0) return { pages: null, bad, text: clean(text).trim() };
   const pages = new Map<number, string>();
   kept.forEach((m, i) => {
     const n = Number(m[1]);
@@ -103,7 +104,7 @@ function splitPages(
     const chunk = preamble === "" ? body : `${preamble}\n\n${body}`;
     pages.set(n, pages.has(n) ? `${pages.get(n)}\n\n${chunk}` : chunk);
   });
-  return { pages, bad };
+  return { pages, bad, text };
 }
 
 export function visionConverter(options: VisionOptions): Converter {
@@ -259,20 +260,21 @@ export function visionConverter(options: VisionOptions): Converter {
           data: input.bytes,
           mediaType: "application/pdf",
         });
-        const { pages: counted, pagesExact } = await countPages(input);
-        const split = splitPages(text, pagesExact ? counted : Number.POSITIVE_INFINITY);
-        pageCount = Math.max(counted, ...(split?.pages.keys() ?? []));
-        for (const n of split?.bad ?? []) {
+        // The page count is measured from the PDF; the model's reply is untrusted and never sets it.
+        const { pages: counted } = await countPages(input);
+        pageCount = Math.max(1, counted);
+        const split = splitPages(text, pageCount);
+        for (const n of split.bad) {
           warnings.push({
             code: "page_marker_out_of_range",
-            message: `the model's reply marked page ${n}, outside the PDF's ${counted} pages; its text is kept on the page before`,
+            message: `the model's reply marked page ${n}, outside the PDF's ${pageCount} pages; its text is kept on the page before`,
             anchor: book.add({ page: 1 }),
           });
         }
-        if (split) {
+        if (split.pages) {
           for (const [n, md] of split.pages) pages.set(n, md);
         } else {
-          pages.set(1, text);
+          pages.set(1, split.text);
           warnings.push({
             code: "pages_unmarked",
             message: "the model's reply had no page markers; all of it is placed on page 1",
