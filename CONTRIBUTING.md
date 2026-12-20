@@ -1,8 +1,8 @@
-# Contributing to groveconvert
+# Contributing to GroveConvert
 
-Until 1.0, groveconvert does not accept pull requests from outside contributors: the design is still changing quickly. Issues are welcome, and so are private security reports ([SECURITY.md](SECURITY.md)).
+Until 1.0, GroveConvert does not accept pull requests from outside contributors: the design is still changing quickly. Issues are welcome, and so are private security reports ([SECURITY.md](SECURITY.md)).
 
-groveconvert is licensed under the [MIT License](LICENSE). Contributions are accepted under the MIT License: by opening a pull request you agree that your contribution is licensed under it, and you confirm that you have the right to license it so.
+GroveConvert is licensed under the [MIT License](LICENSE). Contributions are accepted under the MIT License: by opening a pull request you agree that your contribution is licensed under it, and you confirm that you have the right to license it so.
 
 Read [AGENTS.md](AGENTS.md) for the repository rules; they apply to human and agent contributors alike.
 
