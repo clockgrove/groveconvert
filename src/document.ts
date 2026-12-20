@@ -114,6 +114,12 @@ export interface Warning {
   anchor?: string;
 }
 
+/**
+ * The data-retention terms a hosted request ran under: "zero" means zero data retention was asked
+ * on every request; "provider-terms" means the provider's own retention terms applied.
+ */
+export type Retention = "zero" | "provider-terms";
+
 /** Tool that produced the document. */
 export interface Producer {
   name: string;
@@ -121,6 +127,8 @@ export interface Producer {
   converter: string;
   /** True when the converter sent the content off this machine. */
   leavesMachine: boolean;
+  /** The retention terms that applied when the content left the machine; absent for local converters. */
+  retention?: Retention;
 }
 
 /** Converted document: Markdown plus the structure needed to locate its content in the source. */

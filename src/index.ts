@@ -47,6 +47,7 @@ export type {
   FragmentAnchor,
   PageAnchor,
   Producer,
+  Retention,
   SectionAnchor,
   Segment,
   SheetAnchor,

@@ -199,12 +199,13 @@ The format fixes no list of codes. [formats.md](formats.md) lists the codes the 
 
 The tool that made the document.
 
-| Field           | Required | Type    | Rule                                                                              |
-| --------------- | -------- | ------- | --------------------------------------------------------------------------------- |
-| `name`          | yes      | string  | Non-empty. `@clockgrove/groveconvert` for `convert` output.                       |
-| `version`       | yes      | string  | Non-empty. The tool's version.                                                    |
-| `converter`     | yes      | string  | Non-empty. Which converter ran; `convert` writes `id@revision`, such as `html@1`. |
-| `leavesMachine` | yes      | boolean | True when the converter sent the content off this machine.                        |
+| Field           | Required | Type    | Rule                                                                                           |
+| --------------- | -------- | ------- | ---------------------------------------------------------------------------------------------- |
+| `name`          | yes      | string  | Non-empty. `@clockgrove/groveconvert` for `convert` output.                                    |
+| `version`       | yes      | string  | Non-empty. The tool's version.                                                                 |
+| `converter`     | yes      | string  | Non-empty. Which converter ran; `convert` writes `id@revision`, such as `html@1`.              |
+| `leavesMachine` | yes      | boolean | True when the converter sent the content off this machine.                                     |
+| `retention`     | no       | string  | `zero` or `provider-terms`: the retention terms of a hosted converter. Absent for a local one. |
 
 ## What the schema does not check
 

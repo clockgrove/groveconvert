@@ -260,6 +260,8 @@ export async function runPipeline(
       version: version(),
       converter: `${converter.id}@${converter.revision}`,
       leavesMachine: converter.leavesMachine,
+      // A hosted converter that declares no terms made no zero-retention request.
+      ...(converter.leavesMachine ? { retention: converter.retention ?? "provider-terms" } : {}),
     });
   } catch (e) {
     throw failed(e, converter, mediaType);

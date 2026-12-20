@@ -315,7 +315,7 @@ test("a 401 that echoes the key fails without the key in the error or the logs",
 test("describe-style output holds no key", () => {
   const c = visionConverter({ route: "openrouter", model: "m", keyEnv: envName() });
   assert.ok(!JSON.stringify(c.options).includes(KEY));
-  assert.deepEqual(c.options, { route: "openrouter", model: "m" });
+  assert.deepEqual(c.options, { route: "openrouter", model: "m", retention: "zero" });
 });
 
 test("a missing LiteParse peer makes a PDF unavailable", async () => {
@@ -473,3 +473,122 @@ test("the prompt asks for a figure line only for a figure on the page", () => {
   assert.match(visionPrompt, /Only when the page shows a figure/);
   assert.match(visionPrompt, /never note that there is no figure, that the page is blank/);
 });
+
+const imageInput = () => input({ bytes: new Uint8Array([1]), mediaType: "image/png" });
+const noZdrReply = (route: VisionRoute) => (_i: number, body: Call["body"]) => {
+  const asksZdr =
+    route === "vercel-ai-gateway"
+      ? body.providerOptions !== undefined
+      : body.provider !== undefined;
+  return asksZdr
+    ? route === "vercel-ai-gateway"
+      ? new Response(
+          JSON.stringify({ error: { message: "x", type: "no_zdr_providers_available" } }),
+          {
+            status: 400,
+          },
+        )
+      : new Response(
+          JSON.stringify({ error: { message: "No endpoints found matching your data policy" } }),
+          { status: 404 },
+        )
+    : new Response(JSON.stringify(okBody(route)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+};
+const okBody = (route: VisionRoute) => {
+  const b = fixture(route);
+  b.choices[0].message.content = "ok";
+  return b;
+};
+function retainingHostOnly(route: VisionRoute) {
+  const calls: Call[] = [];
+  const fetchFn = (async (url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Call["body"];
+    calls.push({ url: String(url), headers: new Headers(init?.headers), body });
+    return noZdrReply(route)(calls.length - 1, body);
+  }) as typeof fetch;
+  return { calls, fetch: fetchFn };
+}
+
+for (const route of ["vercel-ai-gateway", "openrouter"] as const) {
+  test(`${route}: retention "provider-terms" omits the ZDR requirement and converts on a retaining host`, async () => {
+    const r = retainingHostOnly(route);
+    const c = visionConverter({
+      route,
+      model: "m",
+      keyEnv: envName(),
+      fetch: r.fetch,
+      retention: "provider-terms",
+    });
+    await c.convert(imageInput());
+    const body = r.calls[0]!.body;
+    assert.ok(!("providerOptions" in body));
+    assert.ok(!("provider" in body));
+    assert.equal(c.retention, "provider-terms");
+    assert.deepEqual(c.options, { route, model: "m", retention: "provider-terms" });
+  });
+
+  for (const retention of [undefined, "zero"] as const) {
+    test(`${route}: retention ${retention ?? "omitted"} asks for ZDR and a retaining-only model is unavailable`, async () => {
+      const r = retainingHostOnly(route);
+      const c = visionConverter({
+        route,
+        model: "m",
+        keyEnv: envName(),
+        fetch: r.fetch,
+        ...(retention ? { retention } : {}),
+      });
+      await assert.rejects(
+        c.convert(imageInput()),
+        (e) =>
+          e instanceof ConvertError &&
+          e.code === "unavailable" &&
+          e.details.reason === "no_zdr_host" &&
+          e.message.includes("provider-terms"),
+      );
+      const body = r.calls[0]!.body;
+      if (route === "vercel-ai-gateway") {
+        assert.deepEqual(body.providerOptions, { gateway: { zeroDataRetention: true } });
+      } else assert.deepEqual(body.provider, { zdr: true });
+      assert.equal(c.retention, "zero");
+      assert.deepEqual(c.options, { route, model: "m", retention: "zero" });
+    });
+  }
+}
+
+test("an invalid retention is invalid_input naming the option", () => {
+  assert.throws(
+    () =>
+      visionConverter({
+        route: "openrouter",
+        model: "m",
+        keyEnv: envName(),
+        retention: "forever" as unknown as "zero",
+      }),
+    (e) =>
+      e instanceof ConvertError && e.code === "invalid_input" && e.details.option === "retention",
+  );
+});
+
+for (const retention of ["zero", "provider-terms"] as const) {
+  test(`producer.retention records ${retention}`, async () => {
+    const r = replay("openrouter", ["x"]);
+    const doc = await convert(pdfBytes, {
+      converters: [
+        visionConverter({
+          route: "openrouter",
+          model: "m",
+          keyEnv: envName(),
+          fetch: r.fetch,
+          liteparse: fakeLiteParse().load,
+          retention,
+        }),
+      ],
+      converter: "vision",
+      cache: memoryCache(),
+    });
+    assert.equal(doc.producer.retention, retention);
+  });
+}

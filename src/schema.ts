@@ -143,6 +143,7 @@ export const canonicalDocumentSchema = {
         version: text,
         converter: text,
         leavesMachine: { type: "boolean" },
+        retention: { enum: ["zero", "provider-terms"] },
       },
     },
   },

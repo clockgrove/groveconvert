@@ -8,7 +8,8 @@ export type ErrorCode =
   | "hosted_not_named"
   | "credential_missing"
   | "convert_failed"
-  | "unavailable";
+  | "unavailable"
+  | "invalid_input";
 
 export const errorCodes: readonly ErrorCode[] = [
   "unsupported_media",
@@ -18,6 +19,7 @@ export const errorCodes: readonly ErrorCode[] = [
   "credential_missing",
   "convert_failed",
   "unavailable",
+  "invalid_input",
 ];
 
 /** Structured context of an error. */

@@ -82,15 +82,15 @@ The frontmatter became metadata. Each segment is a range of the Markdown with th
 
 `convert` returns one canonical document, a JSON object with seven fields:
 
-| Field      | Holds                                                                                                           |
-| ---------- | --------------------------------------------------------------------------------------------------------------- |
-| `markdown` | The text, as CommonMark with GFM extensions.                                                                    |
-| `metadata` | `mediaType`, and when the file has them `title`, `authors`, `language`, dates and more.                         |
-| `anchors`  | Places in the source: a page, section, time range, cell range, slide or HTML fragment. Each has an `id`.        |
-| `segments` | Ranges `[start, end)` of `markdown`, each listing the anchor ids it came from.                                  |
-| `assets`   | Embedded files and page images, listed by byte length and sha256. The bytes come back only with `assets: true`. |
-| `warnings` | What was skipped or guessed, each with a `code` and a `message`.                                                |
-| `producer` | The package and version, the converter and its revision, and whether content left the machine.                  |
+| Field      | Holds                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markdown` | The text, as CommonMark with GFM extensions.                                                                                                |
+| `metadata` | `mediaType`, and when the file has them `title`, `authors`, `language`, dates and more.                                                     |
+| `anchors`  | Places in the source: a page, section, time range, cell range, slide or HTML fragment. Each has an `id`.                                    |
+| `segments` | Ranges `[start, end)` of `markdown`, each listing the anchor ids it came from.                                                              |
+| `assets`   | Embedded files and page images, listed by byte length and sha256. The bytes come back only with `assets: true`.                             |
+| `warnings` | What was skipped or guessed, each with a `code` and a `message`.                                                                            |
+| `producer` | The package and version, the converter and its revision, whether content left the machine and, for a hosted converter, the retention terms. |
 
 An email also carries `children`: one full document per attachment. Save this as `dump.mjs`:
 
@@ -267,19 +267,19 @@ markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email
 
 Built-in converters never open a connection, and LiteParse runs in this process. OCR data is read from local disk; nothing is downloaded at run time.
 
-| What                                                     | When                                                                                   | Where it goes                                                                                                                                                            |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The file, for `mistral-ocr`                              | Only when `mistralOcrConverter(...)` is in `converters` and `converter: "mistral-ocr"` | The Mistral API, at the SDK's default URL or your `serverURL`. How long Mistral keeps it follows the terms of your Mistral account.                                      |
-| Each page as an image, or the image itself, for `vision` | Only when `visionConverter(...)` is in `converters` and `converter: "vision"`          | `https://ai-gateway.vercel.sh/v1` for `route: "vercel-ai-gateway"`, `https://openrouter.ai/api/v1` for `route: "openrouter"`. Each request asks for zero data retention. |
+| What                                                     | When                                                                                   | Where it goes                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The file, for `mistral-ocr`                              | Only when `mistralOcrConverter(...)` is in `converters` and `converter: "mistral-ocr"` | The Mistral API, at the SDK's default URL or your `serverURL`. How long Mistral keeps it follows the terms of your Mistral account; its API has no per-request retention flag, so the converter needs `retention: "provider-terms"`.                                                   |
+| Each page as an image, or the image itself, for `vision` | Only when `visionConverter(...)` is in `converters` and `converter: "vision"`          | `https://ai-gateway.vercel.sh/v1` for `route: "vercel-ai-gateway"`, `https://openrouter.ai/api/v1` for `route: "openrouter"`. With the default `retention: "zero"` each request asks for zero data retention; with `"provider-terms"` it does not, and the provider's own terms apply. |
 
-A hosted converter is never picked for you. If only a hosted one accepts the type, the call fails with `hosted_not_named`. Its key is read at convert time from the environment variable you name in `keyEnv`; if that is unset or empty the call fails with `credential_missing` before any request, and the key never appears in an error. A result converted this way has `producer.leavesMachine: true`. Both are paid, so `estimate()` makes no request and reports `calls` and `price` first. Pass `fetch` to route or fake the requests. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed (`npm install --save-exact @mistralai/mistralai@4.2.0`; without it `estimate()` fails with `unavailable`), a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
+A hosted converter is never picked for you. If only a hosted one accepts the type, the call fails with `hosted_not_named`. Its key is read at convert time from the environment variable you name in `keyEnv`; if that is unset or empty the call fails with `credential_missing` before any request, and the key never appears in an error. `retention` is `"zero"` or `"provider-terms"`, default `"zero"`; an invalid value fails at construction with `invalid_input`. A result converted this way has `producer.leavesMachine: true` and `producer.retention`, the terms that applied. Both are paid, so `estimate()` makes no request and reports `calls` and `price` first. Pass `fetch` to route or fake the requests. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed (`npm install --save-exact @mistralai/mistralai@4.2.0`; without it `estimate()` fails with `unavailable`), a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
 
 ```js
 import { readFile } from "node:fs/promises";
 import { convert, estimate, mistralOcrConverter } from "@clockgrove/groveconvert";
 
 const bytes = await readFile(process.argv[2]);
-const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY" });
+const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY", retention: "provider-terms" });
 const options = { converters: [mistral], converter: "mistral-ocr" };
 
 const plan = await estimate(bytes, options);
