@@ -5,7 +5,12 @@ export type {
   Estimate,
   Hints,
 } from "./converter.ts";
-export type { ConvertInput, ConvertOptions } from "./convert.ts";
+export type {
+  ConvertAssetsOptions,
+  ConvertInput,
+  ConvertOptions,
+  DocumentWithAssets,
+} from "./convert.ts";
 export { convert } from "./convert.ts";
 export {
   anydocConverter,
