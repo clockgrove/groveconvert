@@ -147,3 +147,56 @@ test("decodeText honours BOM, hint, UTF-8 and the windows-1252 fallback", () => 
   assert.equal(decodeText(enc("é")), "é");
   assert.equal(decodeText(Uint8Array.of(0x80, 0xe9)), "€é");
 });
+
+const bytesOf = (...parts: Array<number[] | string>) =>
+  Uint8Array.from(
+    parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)),
+  );
+
+test("raster images are detected from magic bytes", async () => {
+  const zeros = (n: number) => new Array<number>(n).fill(0);
+  const cases: Array<[Uint8Array, string]> = [
+    [
+      bytesOf(
+        [0x89],
+        "PNG\r\n",
+        [0x1a, 0x0a, 0, 0, 0, 13],
+        "IHDR",
+        [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0],
+      ),
+      "image/png",
+    ],
+    [bytesOf([0xff, 0xd8, 0xff, 0xe0, 0, 16], "JFIF", zeros(20)), "image/jpeg"],
+    [bytesOf("GIF89a", [1, 0, 1, 0, 0, 0, 0], ";"), "image/gif"],
+    [bytesOf("BM", [58, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0], zeros(40)), "image/bmp"],
+    [bytesOf("II*", [0, 8, 0, 0, 0], zeros(30)), "image/tiff"],
+    [bytesOf("RIFF", [26, 0, 0, 0], "WEBPVP8 ", zeros(20)), "image/webp"],
+  ];
+  for (const [bytes, expected] of cases) {
+    assert.equal(await detectMediaType(bytes), expected);
+    assert.equal(await detectMediaType(bytes, "x.txt"), expected);
+  }
+});
+
+test("SVG is detected from content, XML prolog and extension", async () => {
+  const svg = "image/svg+xml";
+  assert.equal(await detectMediaType(enc('<svg xmlns="http://www.w3.org/2000/svg"/>')), svg);
+  assert.equal(
+    await detectMediaType(
+      enc('\uFEFF\n<?xml version="1.0"?>\n<!-- c -->\n<!DOCTYPE svg PUBLIC "a" "b">\n<svg/>'),
+    ),
+    svg,
+  );
+  assert.equal(await detectMediaType(enc("<g/>"), "x.SVG"), svg);
+  assert.equal(await detectMediaType(enc("<g/>"), "x", { mediaType: svg }), svg);
+  assert.equal((await unsupported(enc("<g/>"), "x.xml")).details.mediaType, "text/plain");
+});
+
+test("an image type that is not listed is unsupported", async () => {
+  const ico = bytesOf(
+    [0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 32, 0, 40, 0, 0, 0, 22, 0, 0, 0],
+    [0, 0, 0, 0],
+  );
+  const e = await unsupported(ico, "x.png");
+  assert.match(String(e.details.mediaType), /^image\//);
+});

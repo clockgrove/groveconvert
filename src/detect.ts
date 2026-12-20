@@ -29,6 +29,16 @@ const textTypes = new Set([
   "text/vtt",
   "application/x-subrip",
   "message/rfc822",
+  "image/svg+xml",
+]);
+
+const rasterImages = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/tiff",
+  "image/webp",
+  "image/bmp",
+  "image/gif",
 ]);
 
 const extensions: Record<string, string> = {
@@ -46,6 +56,7 @@ const extensions: Record<string, string> = {
   mdown: "text/markdown",
   mkd: "text/markdown",
   mkdn: "text/markdown",
+  svg: "image/svg+xml",
 };
 
 function unsupported(mediaType: string): ConvertError {
@@ -159,6 +170,10 @@ function isText(bytes: Uint8Array, encoding?: string): string | undefined {
 function sniff(text: string): string | undefined {
   const head = text.replace(/^\uFEFF/, "").trimStart();
   if (head.startsWith("WEBVTT")) return "text/vtt";
+  const prolog = /^(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!doctype[^>[]*(?:\[[\s\S]*?\])?\s*>)\s*/i;
+  let rest = head;
+  for (let m = prolog.exec(rest); m; m = prolog.exec(rest)) rest = rest.slice(m[0].length);
+  if (/^<svg[\s>/]/.test(rest)) return "image/svg+xml";
   if (/^<!doctype html|^<html[\s>]/i.test(head)) return "text/html";
   if (/^\d+\r?\n\d{1,2}:\d\d:\d\d[,.]\d{3} --> /.test(head)) return "application/x-subrip";
   const block = head.split(/\r?\n\r?\n/, 1)[0] ?? "";
@@ -168,7 +183,7 @@ function sniff(text: string): string | undefined {
   return undefined;
 }
 
-/** Media type from the bytes; the extension and hint only decide among text formats. Throws `unsupported_media` naming the type. */
+/** Media type from the bytes (PDF, RTF, Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF); the extension and hint only decide among text formats, which include SVG. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
   name?: string,
@@ -183,6 +198,7 @@ export async function detectMediaType(
   if ((mime && isZipMime(mime)) || (mime === undefined && startsWith(bytes, "PK\x03\x04"))) {
     return detectZip(bytes, mime ?? "application/zip");
   }
+  if (mime && rasterImages.has(mime)) return mime;
 
   const text = isText(bytes, hints?.encoding);
   const textish = mime === undefined || mime.startsWith("text/") || /xml|json/.test(mime);
