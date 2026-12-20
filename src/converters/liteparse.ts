@@ -5,6 +5,7 @@ import { ConvertError } from "../errors.ts";
 import type { LiteParseConfig, LiteParseModule, PageComplexity } from "../liteparse-types.ts";
 import { loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
 import { svgExternalReference } from "../svg.ts";
+import { bundledTessdata } from "../tessdata.ts";
 import { mapLiteParse } from "./liteparse-map.ts";
 import { activeNames, hasEncrypt } from "./pdf.ts";
 
@@ -24,41 +25,51 @@ const language = /^[A-Za-z0-9_]+$/;
 const encrypted = (message: string) =>
   new ConvertError("input_refused", message, { reason: "encrypted" });
 
-/** Whether Tesseract data may be used, and where from; throws before parsing when a file is missing. */
+/** Validates the OCR option; throws before parsing when a language needs data the caller did not give. */
 function ocrSettings(
   id: string,
   input: ConverterInput,
-): { ocrEnabled: boolean; tessdataPath?: string; language: string } {
+): { tessdataPath?: string; language: string } {
   const ocr = input.ocr;
   const lang = ocr?.language ?? "eng";
   const tessdataPath = ocr?.tessdataPath;
-  const download = ocr?.allowDownloads?.includes("tessdata") === true;
-  if (tessdataPath === undefined && !download) return { ocrEnabled: false, language: lang };
   for (const part of lang.split("+")) {
     if (!language.test(part)) {
       throw new ConvertError("unavailable", `OCR language "${part}" is not a valid language code`, {
         converter: id,
       });
     }
-    const file = tessdataPath === undefined ? undefined : join(tessdataPath, `${part}.traineddata`);
-    if (file !== undefined && !existsSync(file)) {
+    if (tessdataPath === undefined) {
+      if (part !== "eng") {
+        throw new ConvertError(
+          "unavailable",
+          `OCR language "${part}" needs ocr.tessdataPath, a folder holding ${part}.traineddata`,
+          { converter: id },
+        );
+      }
+      continue;
+    }
+    const file = join(tessdataPath, `${part}.traineddata`);
+    if (!existsSync(file)) {
       throw new ConvertError("unavailable", `OCR data file ${file} does not exist`, {
         converter: id,
       });
     }
   }
-  return tessdataPath === undefined
-    ? { ocrEnabled: true, language: lang }
-    : { ocrEnabled: true, tessdataPath, language: lang };
+  return tessdataPath === undefined ? { language: lang } : { tessdataPath, language: lang };
 }
 
-function configFor(id: string, input: ConverterInput): LiteParseConfig {
+function configFor(
+  id: string,
+  input: ConverterInput,
+  tessdataPath: string | undefined,
+): LiteParseConfig {
   const ocr = ocrSettings(id, input);
   return {
-    ocrEnabled: ocr.ocrEnabled,
+    ocrEnabled: true,
     ocrBackend: "tesseract",
     ocrLanguage: ocr.language,
-    tessdataPath: ocr.tessdataPath,
+    tessdataPath,
     extractBlocks: true,
     extractScreenshots: true,
     extractImages: true,
@@ -71,13 +82,13 @@ function configFor(id: string, input: ConverterInput): LiteParseConfig {
   };
 }
 
-/** A converter backed by the LiteParse peer; `load` supplies the module, `problem` why the peer cannot be used. */
+/** A converter backed by LiteParse; `load` supplies the module, `problem` why it cannot be used, `tessdata` the folder with the bundled English data. */
 export function liteparseConverterWith(
   id: string,
   load: () => Promise<LiteParseModule | undefined>,
-  options: { problem?: () => string | undefined } = {},
+  options: { problem?: () => string | undefined; tessdata?: () => Promise<string> } = {},
 ): Converter {
-  const { problem } = options;
+  const { problem, tessdata = bundledTessdata } = options;
 
   async function module(): Promise<LiteParseModule> {
     const mod = await load();
@@ -85,7 +96,7 @@ export function liteparseConverterWith(
       const reason = problem?.();
       throw new ConvertError(
         "unavailable",
-        `the LiteParse peer could not be loaded${reason === undefined ? "" : `: ${reason}`}`,
+        `LiteParse could not be loaded${reason === undefined ? "" : `: ${reason}`}`,
         { converter: id },
       );
     }
@@ -150,7 +161,11 @@ export function liteparseConverterWith(
       const mod = await module();
       guard(input);
       try {
-        const stats = await complexity(mod, configFor(id, input), input);
+        const stats = await complexity(
+          mod,
+          { ...configFor(id, input, input.ocr?.tessdataPath), ocrEnabled: false },
+          input,
+        );
         return {
           mediaType: input.mediaType,
           bytes: input.bytes.byteLength,
@@ -165,7 +180,8 @@ export function liteparseConverterWith(
     async convert(input): Promise<ConverterResult> {
       const mod = await module();
       guard(input);
-      const config = configFor(id, input);
+      ocrSettings(id, input);
+      const config = configFor(id, input, input.ocr?.tessdataPath ?? (await tessdata()));
       let result: ConverterResult;
       try {
         const stats = await complexity(mod, config, input);

@@ -43,7 +43,7 @@ test("a caller's own converter receives the ocr options exactly as given, and no
     },
   });
   const csv = () => new TextEncoder().encode("a,b\n1,2\n");
-  const ocr = { tessdataPath: "/data/tess", language: "eng+deu", allowDownloads: ["tessdata"] };
+  const ocr = { tessdataPath: "/data/tess", language: "eng+deu" };
   await convert(csv(), { name: "x.csv", ocr, converters: [spy], converter: "spy" });
   await convert(csv(), { name: "x.csv", converters: [spy], converter: "spy" });
   assert.deepEqual(seen[0]?.ocr, ocr);

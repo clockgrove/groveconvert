@@ -139,7 +139,7 @@ export function peerProblem(
   return error === undefined ? undefined : `${peer.name} could not be loaded: ${error}`;
 }
 
-/** Loads the native peer once; undefined when it is missing, at another version, or fails to load. */
+/** Loads LiteParse once, a dependency pinned to its exact version; undefined when it is missing, at another version, or fails to load. */
 export function loadNativePeer(): Promise<LiteParseModule | undefined> {
   return loadPeer(native, async () => {
     const raw: RawModule = await import(pathToFileURL(require.resolve(native.name)).href);

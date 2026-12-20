@@ -71,12 +71,10 @@ export interface PriceQuote {
 }
 
 export interface OcrOptions {
-  /** Directory holding Tesseract `<language>.traineddata` files; OCR data loads only from here unless a download is allowed. */
+  /** Folder holding a Tesseract `<language>.traineddata` file for each language; without it the bundled English data is used. */
   tessdataPath?: string;
   /** Tesseract language codes joined by `+`; default `eng`. */
   language?: string;
-  /** Downloads the caller allows by name; `"tessdata"` lets a converter fetch Tesseract data for `language`. Nothing is downloaded otherwise. */
-  allowDownloads?: string[];
 }
 
 export interface Converter {
