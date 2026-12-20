@@ -6,10 +6,11 @@ import { math } from "micromark-extension-math";
 import type { Root, RootContent } from "mdast";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
-import type { Warning } from "../document.ts";
+import type { Retention, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import {
   checkKeyEnv,
+  checkRetention,
   countPages,
   type HostedOptions,
   hostedFailure,
@@ -47,7 +48,8 @@ const common =
 export const visionPrompt: string = `${common} The image is one page of a document.`;
 
 /** The request body each route needs on top of the chat completion. */
-function routeBody(route: VisionRoute): Record<string, unknown> {
+function routeBody(route: VisionRoute, retention: Retention): Record<string, unknown> {
+  if (retention === "provider-terms") return {};
   return route === "vercel-ai-gateway"
     ? { providerOptions: { gateway: { zeroDataRetention: true } } }
     : { provider: { zdr: true } };
@@ -102,14 +104,15 @@ export function visionConverter(options: VisionOptions): Converter {
     });
   }
   const keyEnv = checkKeyEnv(id, options.keyEnv);
+  const retention = checkRetention(id, options.retention);
   const dpi = options.dpi ?? 150;
   const loadLiteParse = options.liteparse ?? loadNativePeer;
 
   const classify = ({ body }: { body?: string }): ConvertError | undefined =>
-    noZdrHost(route, body)
+    retention === "zero" && noZdrHost(route, body)
       ? new ConvertError(
           "unavailable",
-          `${id}: ${route} has no zero-data-retention host for ${model}; choose a model that has one`,
+          `${id}: ${route} has no zero-data-retention host for ${model}; choose a model that has one, or pass retention: "provider-terms" to accept the provider's retention terms`,
           { converter: id, reason: "no_zdr_host", route, model },
         )
       : undefined;
@@ -125,7 +128,7 @@ export function visionConverter(options: VisionOptions): Converter {
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
       if (!ai || !provider)
         throw new ConvertError("unavailable", unavailable() ?? "peer missing", { converter: id });
-      const extra = routeBody(route);
+      const extra = routeBody(route, retention);
       const openai = provider.createOpenAICompatible({
         name: route,
         baseURL: baseUrls[route],
@@ -204,9 +207,10 @@ export function visionConverter(options: VisionOptions): Converter {
     revision: "2",
     accepts,
     leavesMachine: true,
+    retention,
     paid: true,
     deterministic: false,
-    options: { route, model },
+    options: { route, model, retention },
     async available() {
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
       return ai !== undefined && provider !== undefined;
