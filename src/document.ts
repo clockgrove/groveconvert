@@ -1,47 +1,62 @@
 /** Axis-aligned box on a page: `[x0, y0, x1, y1]`. */
 export type BoundingBox = [x0: number, y0: number, x1: number, y1: number];
 
+/** Every key that names an anchor's kind or its location. */
+type AnchorKey =
+  | "page"
+  | "bbox"
+  | "section"
+  | "startS"
+  | "endS"
+  | "sheet"
+  | "range"
+  | "slide"
+  | "fragment";
+
+/** `T` with every other kind's keys marked absent, so an anchor is exactly one kind. */
+type Exclusive<T> = T & { [K in Exclude<AnchorKey, keyof T>]?: never };
+
 /** Location in a paginated source. */
-export interface PageAnchor {
+export type PageAnchor = Exclusive<{
   id: string;
   /** 1-based page number. */
   page: number;
   bbox?: BoundingBox;
-}
+}>;
 
 /** Location in a named section of the source. */
-export interface SectionAnchor {
+export type SectionAnchor = Exclusive<{
   id: string;
   section: string;
-}
+}>;
 
 /** Time range in seconds. */
-export interface TimeAnchor {
+export type TimeAnchor = Exclusive<{
   id: string;
   startS: number;
   endS: number;
-}
+}>;
 
 /** Cell range in a spreadsheet. */
-export interface SheetAnchor {
+export type SheetAnchor = Exclusive<{
   id: string;
   sheet: string;
   /** A1 notation. */
   range: string;
-}
+}>;
 
 /** Location on a presentation slide. */
-export interface SlideAnchor {
+export type SlideAnchor = Exclusive<{
   id: string;
   /** 1-based slide number. */
   slide: number;
-}
+}>;
 
 /** Location by fragment identifier. */
-export interface FragmentAnchor {
+export type FragmentAnchor = Exclusive<{
   id: string;
   fragment: string;
-}
+}>;
 
 /** Any anchor kind. */
 export type Anchor =

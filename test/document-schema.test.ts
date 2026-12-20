@@ -62,10 +62,24 @@ test("the schema declares draft 2020-12", () => {
   assert.equal(canonicalDocumentSchema.$schema, "https://json-schema.org/draft/2020-12/schema");
 });
 
-test("the validator rejects keywords it does not check", () => {
-  assert.throws(() => validate({ type: "string", maxLength: 3 }, "abc"), /maxLength/);
-  assert.throws(() => validate({ type: "string", format: "email" }, "a@b.c"), /email/);
-  assert.throws(() => validate({ $ref: "https://example.com/x" }, 1), /\$ref/);
+test("the validator rejects keywords and formats it does not know", () => {
+  assert.throws(() => validate({ type: "string", maxLenght: 3 }, "abc"), /maxLenght/);
+  assert.throws(
+    () => validate({ type: "string", format: "no-such-format" }, "a"),
+    /no-such-format/,
+  );
+});
+
+test("the types reject an anchor mixing two kinds", () => {
+  const mixed: Anchor[] = [
+    // @ts-expect-error a page anchor has no slide
+    { id: "a1", page: 1, slide: 2 },
+    // @ts-expect-error a time anchor has no sheet or range
+    { id: "a1", startS: 0, endS: 1, sheet: "s", range: "A1" },
+    // @ts-expect-error a section anchor has no fragment
+    { id: "a1", section: "s", fragment: "f" },
+  ];
+  assert.notDeepEqual(errorsFor({ ...clone(sample(anchors.page as Anchor)), anchors: mixed }), []);
 });
 
 const rejections: Array<[string, (doc: Record<string, unknown>) => unknown]> = [
@@ -73,6 +87,12 @@ const rejections: Array<[string, (doc: Record<string, unknown>) => unknown]> = [
   ["an anchor with no kind", (d) => ({ ...d, anchors: [{ id: "a1" }] })],
   ["a missing producer", ({ producer: _, ...rest }) => rest],
   ["an extra top-level key", (d) => ({ ...d, extra: true })],
+  ...["constructor", "toString", "valueOf", "__proto__", "hasOwnProperty"].map(
+    (key): [string, (doc: Record<string, unknown>) => unknown] => [
+      `an extra ${key} key`,
+      (d) => JSON.parse(JSON.stringify(d).replace('"producer":{', `"producer":{"${key}":1,`)),
+    ],
+  ),
   ["page 0", (d) => ({ ...d, anchors: [{ id: "a1", page: 0 }] })],
   ["a bbox with 3 numbers", (d) => ({ ...d, anchors: [{ id: "a1", page: 1, bbox: [1, 2, 3] }] })],
   [
