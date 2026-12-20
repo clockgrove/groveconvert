@@ -1,12 +1,13 @@
 # GroveConvert
 
-Turns any file into canonical markdown and metadata for search and agents: local converters first, tools on your PATH and hosted OCR only when you name them. Published as `@clockgrove/groveconvert`.
+Converts files to canonical markdown and metadata for search and agents. Published as `@clockgrove/groveconvert`. Entry points: `convert` (`src/convert.ts`), the converters (`src/converters/`), the format's types (`src/document.ts`) and JSON Schema (`src/schema.ts`). User docs: `README.md`, `docs/api.md`, `docs/formats.md`, `docs/format.md`, `docs/recipes.md`.
 
 ## Commands
 
 - `corepack pnpm install --frozen-lockfile`
 - `corepack pnpm check`: Biome lint and format check, then `tsc --noEmit`.
 - `corepack pnpm test`: the Node test runner over `test/**/*.test.ts`.
+- `corepack pnpm build`: compile `src/` to `dist/`, the files npm ships.
 
 ## Rules
 
@@ -16,4 +17,4 @@ Turns any file into canonical markdown and metadata for search and agents: local
 - A converter that sends content off the machine runs only when the caller names it, with its key from a named environment variable.
 - Input is untrusted: limits on bytes, pages and inflated size; no macros, scripts or external references; conversion runs with a timeout.
 - Every issue goes through `pendulum file-issue` with a native type and one priority label; every pull request closes one (`Fixes #N`).
-- Docs state what holds now.
+- Docs state what holds now. A change to the API, a converter's output, the types or the schema updates the matching doc and its examples in the same pull request.

@@ -1,0 +1,292 @@
+# Recipes
+
+Each recipe runs on Node 24 or later with `@clockgrove/groveconvert` installed, as an `.mjs` file. Recipes that read a document use `guide.json` from the [format example](format.md#example). Recipes that convert a file use `notes.md` from the [README quick start](../README.md#quick-start).
+
+- [Handle errors](#handle-errors)
+- [Convert a large file from a stream](#convert-a-large-file-from-a-stream)
+- [Validate a document](#validate-a-document)
+- [Validate a document in TypeScript](#validate-a-document-in-typescript)
+- [Check what the schema cannot](#check-what-the-schema-cannot)
+- [Cite the source of a search hit](#cite-the-source-of-a-search-hit)
+- [Add your own converter](#add-your-own-converter)
+- [Export the schema as a JSON file](#export-the-schema-as-a-json-file)
+
+## Handle errors
+
+Branch on `code`, not on the message. `details` says what was refused and why.
+
+```js
+import { readFile } from "node:fs/promises";
+import { ConvertError, convert } from "@clockgrove/groveconvert";
+
+for (const [name, options] of [
+  ["notes.md", { limits: { maxBytes: 10 } }],
+  ["notes.txt", {}],
+]) {
+  try {
+    await convert(await readFile("notes.md"), { name, ...options });
+  } catch (e) {
+    if (!(e instanceof ConvertError)) throw e;
+    console.log(e.code, e.details);
+  }
+}
+```
+
+Output:
+
+```console
+input_refused { limit: 'maxBytes' }
+unsupported_media { mediaType: 'text/plain' }
+```
+
+The second call fails because the `.txt` name gives no text format, and plain text is not a supported type.
+
+## Convert a large file from a stream
+
+Pass a Node stream; it is read up to `maxBytes` and no further. Call `estimate` first to see the page count, and raise only the limits you need for the one call.
+
+```js
+import { createReadStream } from "node:fs";
+import { convert, estimate } from "@clockgrove/groveconvert";
+
+const limits = { maxBytes: 500 * 1024 * 1024, timeoutMs: 300_000, maxMemoryMb: 2048 };
+console.log(await estimate(createReadStream("notes.md"), { name: "notes.md", limits }));
+const doc = await convert(createReadStream("notes.md"), { name: "notes.md", limits });
+console.log(doc.producer);
+```
+
+Output:
+
+```console
+{ mediaType: 'text/markdown', bytes: 129, pages: 1, pagesExact: false }
+{
+  name: '@clockgrove/groveconvert',
+  version: '0.1.0',
+  converter: 'markdown@1'
+}
+```
+
+A stream can be read once, so open a new one for each call.
+
+## Validate a document
+
+Validate a document that comes from outside your process, such as a store, a queue or another tool. Install a draft 2020-12 validator with `date-time` support:
+
+```sh
+npm install ajv ajv-formats
+```
+
+Save this as `validate.mjs`:
+
+```js
+import { readFileSync } from "node:fs";
+import { canonicalDocumentSchema } from "@clockgrove/groveconvert";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+
+const ajv = new Ajv2020({ strict: true, allErrors: true });
+addFormats(ajv);
+const validate = ajv.compile(canonicalDocumentSchema);
+
+const doc = JSON.parse(readFileSync(process.argv[2], "utf8"));
+if (validate(doc)) {
+  console.log("valid");
+} else {
+  for (const e of validate.errors) console.log(`${e.instancePath || "/"} ${e.message}`);
+  process.exitCode = 1;
+}
+```
+
+```console
+$ node validate.mjs guide.json
+valid
+```
+
+Remove `producer` and set `metadata.created` to `"yesterday"`, and the same command reports both problems and exits 1:
+
+```console
+$ node validate.mjs bad.json
+/ must have required property 'producer'
+/metadata/created must match format "date-time"
+```
+
+## Validate a document in TypeScript
+
+Compile the schema once and reuse the function. Ajv's compiled validator narrows the value's type when it passes.
+
+```ts
+import { type CanonicalDocument, canonicalDocumentSchema } from "@clockgrove/groveconvert";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+
+const ajv = new Ajv2020({ strict: true, allErrors: true });
+addFormats.default(ajv);
+const validate = ajv.compile<CanonicalDocument>(canonicalDocumentSchema);
+
+export function parseDocument(json: string): CanonicalDocument {
+  const doc: unknown = JSON.parse(json);
+  if (!validate(doc)) {
+    const detail = validate.errors?.map((e) => `${e.instancePath || "/"} ${e.message}`);
+    throw new Error(`not a canonical document: ${detail?.join("; ")}`);
+  }
+  return doc;
+}
+```
+
+In TypeScript with `"module": "nodenext"`, call `addFormats.default(ajv)`. In plain JavaScript, `addFormats(ajv)` works.
+
+## Check what the schema cannot
+
+The schema does not follow ids between fields or compare offsets with the Markdown's length ([why](format.md#what-the-schema-does-not-check)). Run this after the schema passes:
+
+```js
+/** Returns the problems the JSON Schema cannot see; [] when there are none. */
+export function checkReferences(doc) {
+  const problems = [];
+  const ids = new Set(doc.anchors.map((a) => a.id));
+  for (const a of doc.anchors) {
+    if ("startS" in a && a.endS < a.startS) problems.push(`anchor "${a.id}" ends before it starts`);
+  }
+  doc.segments.forEach((s, i) => {
+    if (s.start > s.end || s.end > doc.markdown.length) {
+      problems.push(`segment ${i} [${s.start}, ${s.end}) is outside the markdown`);
+    }
+    for (const id of s.anchors) {
+      if (!ids.has(id)) problems.push(`segment ${i} names unknown anchor "${id}"`);
+    }
+  });
+  doc.warnings.forEach((w, i) => {
+    if (w.anchor !== undefined && !ids.has(w.anchor)) {
+      problems.push(`warning ${i} names unknown anchor "${w.anchor}"`);
+    }
+  });
+  (doc.children ?? []).forEach((child, i) => {
+    for (const p of checkReferences(child)) problems.push(`child ${i}: ${p}`);
+  });
+  return problems;
+}
+```
+
+On `guide.json` it returns `[]`. Point the first segment at anchor `a9` and stretch the last segment's `end` to 500, and it returns:
+
+```console
+[
+  'segment 0 names unknown anchor "a9"',
+  'segment 3 [42, 500) is outside the markdown'
+]
+```
+
+## Cite the source of a search hit
+
+A search index matches text in `markdown`. To show where the match came from, find the segments that cover its offset and read their anchors.
+
+```js
+import { readFileSync } from "node:fs";
+
+/** The anchors of every segment that covers `offset` in the markdown. */
+function locate(doc, offset) {
+  const byId = new Map(doc.anchors.map((a) => [a.id, a]));
+  return doc.segments
+    .filter((s) => s.start <= offset && offset < s.end)
+    .flatMap((s) => s.anchors.map((id) => byId.get(id)));
+}
+
+const doc = JSON.parse(readFileSync("guide.json", "utf8"));
+const hit = doc.markdown.indexOf("heart-shaped");
+console.log(hit, locate(doc, hit));
+```
+
+Output:
+
+```console
+61 [ { id: 'a2', section: 'Owls > Barn owl' } ]
+```
+
+For a PDF the same lookup gives a page; for captions, `startS` and `endS`, which a player can seek to.
+
+To index by chunk, split `markdown` along segment boundaries. Each chunk then carries its anchors with it.
+
+## Add your own converter
+
+A converter returns an mdast tree whose top-level blocks carry anchor ids in `data.anchors`. The package writes the Markdown and the segments. Pass it in `converters`, and name it in `converter` when a built-in also accepts the type.
+
+This one keeps a CSV file verbatim in a code block instead of a table:
+
+```js
+import { readFile } from "node:fs/promises";
+import { convert } from "@clockgrove/groveconvert";
+
+/** Keeps a CSV file verbatim in one fenced code block. */
+const csvVerbatim = {
+  id: "csv-verbatim",
+  revision: "1",
+  accepts: ["text/csv"],
+  leavesMachine: false,
+  paid: false,
+  deterministic: true,
+  available: async () => true,
+  estimate: async (input) => ({
+    mediaType: input.mediaType,
+    bytes: input.bytes.byteLength,
+    pages: 1,
+    pagesExact: false,
+  }),
+  async convert(input) {
+    const value = new TextDecoder().decode(input.bytes).trimEnd();
+    const anchor = { id: "a1", section: input.name ?? "data" };
+    const code = { type: "code", lang: "csv", value, data: { anchors: [anchor.id] } };
+    return {
+      tree: { type: "root", children: [code] },
+      anchors: [anchor],
+      warnings: [],
+      assets: [],
+    };
+  },
+};
+
+const doc = await convert(await readFile("prices.csv"), {
+  name: "prices.csv",
+  converters: [csvVerbatim],
+  converter: "csv-verbatim",
+});
+console.log(doc.markdown);
+console.log(doc.segments, doc.producer.converter);
+```
+
+With `prices.csv` holding three lines (`item,price`, `apple,1.20`, `pear,0.95`), it prints:
+
+````console
+```csv
+item,price
+apple,1.20
+pear,0.95
+```
+
+[ { start: 0, end: 42, anchors: [ 'a1' ] } ] csv-verbatim@1
+````
+
+Your converter runs in the calling thread, under `timeoutMs` but without the worker's memory cap ([why](api.md#isolation)). In TypeScript, type it as `Converter` from the package and add `@types/mdast` for the tree.
+
+## Export the schema as a JSON file
+
+Tools outside JavaScript, such as editors and validators in other languages, read the schema from a file:
+
+```sh
+node --input-type=module -e '
+import { writeFileSync } from "node:fs";
+import { canonicalDocumentSchema } from "@clockgrove/groveconvert";
+writeFileSync("canonical-document.schema.json", `${JSON.stringify(canonicalDocumentSchema, null, 2)}\n`);
+'
+```
+
+The file starts:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Canonical document",
+  "description": "Markdown plus metadata, anchors, segments, assets, warnings and producer for a converted document.",
+  "type": "object",
+```
+
+Add an `$id` to the file if you register it with other schemas.
