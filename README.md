@@ -197,7 +197,7 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Markdown                             | `{ section }`                                          |
 | EML, MSG                             | `{ section }`; attachments become `children`           |
 | WebVTT, SRT                          | `{ startS, endS }`                                     |
-| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`; LiteParse peers only                 |
+| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`; LiteParse peer only                  |
 
 Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other type fail with `unsupported_media`. [docs/formats.md](docs/formats.md) lists each format's metadata and warnings.
 
@@ -205,20 +205,19 @@ Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and every other 
 
 One row per converter id. Every default converter is in the default install. A peer or hosted converter needs the package named in Built on, installed at the pinned version.
 
-| Converter        | Kind          | Formats                                                | Built on                                                  | Licence                | Install size                        |
-| ---------------- | ------------- | ------------------------------------------------------ | --------------------------------------------------------- | ---------------------- | ----------------------------------- |
-| `pdf`            | default       | PDF                                                    | `@firecrawl/pdf-inspector-wasm`                           | MIT                    | 6.0 MB                              |
-| `anydoc`         | default       | DOCX, DOCM, ODT, RTF, EPUB, PPTX, PPTM, ODP, XLSB, ODS | `@firecrawl/anydoc-wasm`                                  | MIT                    | 6.7 MB                              |
-| `xlsx`           | default       | XLSX, XLSM                                             | `read-excel-file`                                         | MIT                    | 2.9 MB                              |
-| `csv`            | default       | CSV, TSV                                               | `papaparse`, `chardet`                                    | MIT                    | 0.7 MB                              |
-| `html`           | default       | HTML                                                   | `hast-util-from-html`, `hast-util-to-mdast`               | MIT                    | 0.2 MB                              |
-| `markdown`       | default       | Markdown                                               | `mdast-util-*`, `micromark-extension-*`, `yaml`           | MIT; ISC for `yaml`    | 1.2 MB                              |
-| `email`          | default       | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser` | MIT-0; Apache-2.0; MIT | 1.8 MB                              |
-| `captions`       | default       | WebVTT, SRT                                            | `media-captions`                                          | MIT                    | 0.2 MB                              |
-| `liteparse-wasm` | optional peer | PDF, images                                            | `@llamaindex/liteparse-wasm@2.26.0`                       | Apache-2.0             | 23.6 MB                             |
-| `liteparse`      | optional peer | PDF, images                                            | `@llamaindex/liteparse@2.26.0`                            | Apache-2.0             | 71.2 MB (with the linux-x64 binary) |
-| `mistral-ocr`    | hosted        | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                              | Apache-2.0             | 44.0 MB                             |
-| `vision`         | hosted        | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`          | Apache-2.0             | 21.0 MB                             |
+| Converter     | Kind          | Formats                                                | Built on                                                  | Licence                | Install size                        |
+| ------------- | ------------- | ------------------------------------------------------ | --------------------------------------------------------- | ---------------------- | ----------------------------------- |
+| `pdf`         | default       | PDF                                                    | `@firecrawl/pdf-inspector-wasm`                           | MIT                    | 6.0 MB                              |
+| `anydoc`      | default       | DOCX, DOCM, ODT, RTF, EPUB, PPTX, PPTM, ODP, XLSB, ODS | `@firecrawl/anydoc-wasm`                                  | MIT                    | 6.7 MB                              |
+| `xlsx`        | default       | XLSX, XLSM                                             | `read-excel-file`                                         | MIT                    | 2.9 MB                              |
+| `csv`         | default       | CSV, TSV                                               | `papaparse`, `chardet`                                    | MIT                    | 0.7 MB                              |
+| `html`        | default       | HTML                                                   | `hast-util-from-html`, `hast-util-to-mdast`               | MIT                    | 0.2 MB                              |
+| `markdown`    | default       | Markdown                                               | `mdast-util-*`, `micromark-extension-*`, `yaml`           | MIT; ISC for `yaml`    | 1.2 MB                              |
+| `email`       | default       | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser` | MIT-0; Apache-2.0; MIT | 1.8 MB                              |
+| `captions`    | default       | WebVTT, SRT                                            | `media-captions`                                          | MIT                    | 0.2 MB                              |
+| `liteparse`   | optional peer | PDF, images                                            | `@llamaindex/liteparse@2.26.0`                            | Apache-2.0             | 71.2 MB (with the linux-x64 binary) |
+| `mistral-ocr` | hosted        | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                              | Apache-2.0             | 44.0 MB                             |
+| `vision`      | hosted        | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`          | Apache-2.0             | 21.0 MB                             |
 
 Licence is the `license` field of each package. GroveConvert itself is MIT.
 
@@ -229,7 +228,6 @@ Install sizes are the bytes of the package files on disk. For a default converte
 Install a peer to add its converter. Each is pinned to the exact version:
 
 ```sh
-npm install --save-exact @llamaindex/liteparse-wasm@2.26.0   # WebAssembly, no OCR, no assets
 npm install --save-exact @llamaindex/liteparse@2.26.0        # native Node-API, prebuilt binaries per platform
 npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrConverter
 npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
@@ -248,34 +246,33 @@ const pdf = (await describe()).find((route) => route.mediaType === "application/
 console.log(pdf);
 ```
 
-With neither LiteParse peer installed it prints:
+Without the LiteParse peer installed it prints:
 
 ```console
 $ node peers.mjs
 markdown, html, csv, xlsx, captions, pdf, anydoc, email
 npm install --save-exact @llamaindex/liteparse@2.26.0
-npm install --save-exact @llamaindex/liteparse-wasm@2.26.0
 {
   mediaType: 'application/pdf',
   converter: 'pdf',
-  candidates: [ 'liteparse', 'liteparse-wasm', 'pdf' ],
+  candidates: [ 'liteparse', 'pdf' ],
   hosted: []
 }
 ```
 
-**LiteParse.** For PDF the preference order is `liteparse`, `liteparse-wasm`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by the LiteParse peers only; they are detected from their bytes, SVG from its text or a `.svg` name. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. The native peer adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets. The wasm peer has no OCR and no assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converters).
+**LiteParse.** For PDF the preference order is `liteparse`, `pdf`; `converter: "pdf"` picks the text-layer engine. Images are converted by the LiteParse peer only; they are detected from their bytes, SVG from its text or a `.svg` name. A LiteParse `bbox` is `[x0, y0, x1, y1]` in PDF points, top-left origin. It adds page screenshots (`page-<n>.png`, anchor `{ page }`) and embedded images (anchor `{ page, bbox }`) as assets. A page that fails becomes a `page_failed` warning. `estimate()` adds `pagesNeedingOcr` when the converter can tell (the LiteParse converter).
 
-**OCR.** The `ocr` option, `{ tessdataPath, language, allowDownloads }`, applies only to the native LiteParse peer, with Tesseract. OCR data loads only from `tessdataPath`: each `<lang>.traineddata` must exist there, else the call fails with `unavailable`. Without `ocr`, no OCR data is loaded or fetched, and pages without text get the warning `needs_ocr`.
+**OCR.** The `ocr` option, `{ tessdataPath, language, allowDownloads }`, applies only to the LiteParse peer, with Tesseract. OCR data loads only from `tessdataPath`: each `<lang>.traineddata` must exist there, else the call fails with `unavailable`. Without `ocr`, no OCR data is loaded or fetched, and pages without text get the warning `needs_ocr`.
 
 ## What leaves the machine
 
-Built-in converters never open a connection, and the LiteParse peers run in this process.
+Built-in converters never open a connection, and the LiteParse peer runs in this process.
 
-| What                                                | When                                                                                   | Where it goes                                                                                                                 |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Tesseract language data (a download, not your file) | Only with `ocr: { allowDownloads: ["tessdata"] }` and the native LiteParse peer        | The host LiteParse downloads Tesseract data from, when no `tessdataPath` is given. Without the option nothing is fetched.     |
-| The file, or its pages as images, for `mistral-ocr` | Only when `mistralOcrConverter(...)` is in `converters` and `converter: "mistral-ocr"` | The Mistral API, at the SDK's default URL or your `serverURL`.                                                                |
-| The file, or its pages as images, for `vision`      | Only when `visionConverter(...)` is in `converters` and `converter: "vision"`          | `https://ai-gateway.vercel.sh/v1` for `route: "vercel-ai-gateway"`, `https://openrouter.ai/api/v1` for `route: "openrouter"`. |
+| What                                                     | When                                                                                   | Where it goes                                                                                                                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tesseract language data (a download, not your file)      | Only with `ocr: { allowDownloads: ["tessdata"] }` and the LiteParse peer               | The host LiteParse downloads Tesseract data from, when no `tessdataPath` is given. Without the option nothing is fetched.                                                |
+| The file, for `mistral-ocr`                              | Only when `mistralOcrConverter(...)` is in `converters` and `converter: "mistral-ocr"` | The Mistral API, at the SDK's default URL or your `serverURL`. How long Mistral keeps it follows the terms of your Mistral account.                                      |
+| Each page as an image, or the image itself, for `vision` | Only when `visionConverter(...)` is in `converters` and `converter: "vision"`          | `https://ai-gateway.vercel.sh/v1` for `route: "vercel-ai-gateway"`, `https://openrouter.ai/api/v1` for `route: "openrouter"`. Each request asks for zero data retention. |
 
 A hosted converter is never picked for you. If only a hosted one accepts the type, the call fails with `hosted_not_named`. Its key is read at convert time from the environment variable you name in `keyEnv`; if that is unset or empty the call fails with `credential_missing` before any request, and the key never appears in an error. A result converted this way has `producer.leavesMachine: true`. Both are paid, so `estimate()` makes no request and reports `calls` and `price` first. Pass `fetch` to route or fake the requests. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed (`npm install --save-exact @mistralai/mistralai@4.2.0`; without it `estimate()` fails with `unavailable`), a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
 

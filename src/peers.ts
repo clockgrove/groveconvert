@@ -26,8 +26,7 @@ const peer = (name: string, converter: string): Peer => ({
 });
 
 export const native: Peer = peer("@llamaindex/liteparse", "liteparse");
-export const wasm: Peer = peer("@llamaindex/liteparse-wasm", "liteparse-wasm");
-export const peers: readonly Peer[] = [native, wasm];
+export const peers: readonly Peer[] = [native];
 
 const aiInstall = "npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
 /** Hosted SDK peers; kept out of `peers`, which lists the ones default converters use. */
@@ -145,18 +144,5 @@ export function loadNativePeer(): Promise<LiteParseModule | undefined> {
   return loadPeer(native, async () => {
     const raw: RawModule = await import(pathToFileURL(require.resolve(native.name)).href);
     return wrap(raw, (data) => Buffer.from(data.buffer, data.byteOffset, data.byteLength));
-  });
-}
-
-/** Loads the wasm peer and instantiates its module once; undefined when that fails. */
-export function loadWasmPeer(): Promise<LiteParseModule | undefined> {
-  return loadPeer(wasm, async () => {
-    const manifest = pathToFileURL(require.resolve(`${wasm.name}/package.json`));
-    const url = new URL("pkg/liteparse_wasm.js", manifest);
-    const raw: RawModule & { initSync(init: { module: Uint8Array }): unknown } = await import(
-      url.href
-    );
-    raw.initSync({ module: readFileSync(new URL("liteparse_wasm_bg.wasm", url)) });
-    return wrap(raw, (data) => data);
   });
 }

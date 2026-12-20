@@ -24,7 +24,6 @@ export {
   emailConverter,
   htmlConverter,
   liteparseConverter,
-  liteparseWasmConverter,
   markdownConverter,
   pdfConverter,
   xlsxConverter,
@@ -32,7 +31,7 @@ export {
 export type { MistralOcrOptions } from "./converters/mistral.ts";
 export { mistralOcrConverter } from "./converters/mistral.ts";
 export type { VisionOptions, VisionRoute } from "./converters/vision.ts";
-export { visionConverter, visionPdfPrompt, visionPrompt } from "./converters/vision.ts";
+export { visionConverter, visionPrompt } from "./converters/vision.ts";
 export type { CacheKeyParts, CachedConversion, ConversionCache } from "./cache.ts";
 export { cacheKey, directoryCache, memoryCache } from "./cache.ts";
 export type { HostedOptions } from "./hosted.ts";

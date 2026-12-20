@@ -15,13 +15,11 @@ import {
   loadPeer,
   mistralPeer,
   openaiCompatiblePeer,
-  loadWasmPeer,
   native,
   peerProblem,
   type Peer,
   peers,
   peerState,
-  wasm,
 } from "../src/peers.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -47,10 +45,10 @@ test("peerState reports a peer at another version as not installed", () => {
 });
 
 test("peerState accepts exactly the pinned version", () => {
-  assert.deepEqual(peerState(wasm, fakeResolve(wasm.version)), {
-    peer: wasm,
+  assert.deepEqual(peerState(native, fakeResolve(native.version)), {
+    peer: native,
     installed: true,
-    found: wasm.version,
+    found: native.version,
   });
 });
 
@@ -80,7 +78,6 @@ test("a pinned peer that fails to load keeps its error, and available() and conv
   });
 
   const converter = liteparseConverterWith("broken", load, {
-    native: true,
     problem: () => peerProblem(broken, resolve),
   });
   const reported = (e: unknown) => {
@@ -101,10 +98,10 @@ test("a pinned peer that fails to load keeps its error, and available() and conv
 test("a missing peer is named with its install command, and not as a load error", () => {
   const resolve = fakeResolve(undefined);
   assert.equal(
-    peerProblem(wasm, resolve),
-    `${wasm.name}@2.26.0 is needed and is not installed; install it with: ${wasm.install}`,
+    peerProblem(native, resolve),
+    `${native.name}@2.26.0 is needed and is not installed; install it with: ${native.install}`,
   );
-  assert.equal(missingPeer(wasm, resolve)?.error, undefined);
+  assert.equal(missingPeer(native, resolve)?.error, undefined);
 });
 
 test("pins equal package.json peerDependencies, all optional", () => {
@@ -143,4 +140,3 @@ async function parsesReport(load: () => Promise<LiteParseModule | undefined>) {
 test("the native peer parses the report", { skip: skip(native) }, () =>
   parsesReport(loadNativePeer),
 );
-test("the wasm peer parses the report", { skip: skip(wasm) }, () => parsesReport(loadWasmPeer));

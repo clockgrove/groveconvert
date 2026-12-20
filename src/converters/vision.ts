@@ -43,22 +43,14 @@ const common =
   "Otherwise write no such line: never note that there is no figure, that the page is blank, or how " +
   "the page looks.";
 
-// Changing either prompt changes the output: bump `revision` below.
+// Changing the prompt changes the output: bump `revision` below.
 export const visionPrompt: string = `${common} The image is one page of a document.`;
-export const visionPdfPrompt: string =
-  `${common} The file is a whole PDF. Begin each page with a line "<!-- page N -->", ` +
-  "where N is the page number counted from 1.";
 
 /** The request body each route needs on top of the chat completion. */
-function routeBody(route: VisionRoute, pdf: boolean): Record<string, unknown> {
-  if (route === "vercel-ai-gateway") {
-    return { providerOptions: { gateway: { zeroDataRetention: true } } };
-  }
-  return {
-    provider: { zdr: true },
-    // The PDF goes to the model as a file; no paid parser turns it into text first.
-    ...(pdf ? { plugins: [{ id: "file-parser", pdf: { engine: "native" } }] } : {}),
-  };
+function routeBody(route: VisionRoute): Record<string, unknown> {
+  return route === "vercel-ai-gateway"
+    ? { providerOptions: { gateway: { zeroDataRetention: true } } }
+    : { provider: { zdr: true } };
 }
 
 /** Whether a failed reply says the route has no zero-data-retention host for the model. */
@@ -73,8 +65,6 @@ export interface VisionOptions extends HostedOptions {
   route: VisionRoute;
   /** The model id, as the route names it (e.g. "openai/gpt-5-mini"); the caller's choice. */
   model: string;
-  /** Send the whole PDF in one call, for a model that reads PDFs; default false (render each page). */
-  pdf?: boolean;
   /** Converter id; default "vision". */
   id?: string;
   /** DPI pages are rendered at; default 150. */
@@ -92,43 +82,6 @@ const loadProvider = () =>
 function stripFence(text: string): string {
   const m = /^\s*```(?:markdown|md)?[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(text);
   return (m ? (m[1] ?? "") : text).trim();
-}
-
-const marker = /^[ \t]*<!--\s*page\s+(\d+)\s*-->[ \t]*$/gim;
-
-/**
- * Splits a whole-PDF reply at its page markers; `pages` is null when it has no marker in 1..`max`.
- * Markers outside that range are dropped, their text kept on the page before, and listed in `bad`;
- * `text` is the reply without them.
- */
-function splitPages(
-  text: string,
-  max: number,
-): { pages: Map<number, string> | null; bad: number[]; text: string } {
-  const all = [...text.matchAll(marker)];
-  const bad: number[] = [];
-  for (const m of all) {
-    const n = Number(m[1]);
-    if (n < 1 || n > max) bad.push(n);
-  }
-  const kept = all.filter((m) => {
-    const n = Number(m[1]);
-    return n >= 1 && n <= max;
-  });
-  const clean = (t: string) =>
-    t.replace(marker, (line, n) => (bad.includes(Number(n)) ? "" : line));
-  if (kept.length === 0) return { pages: null, bad, text: clean(text).trim() };
-  const pages = new Map<number, string>();
-  kept.forEach((m, i) => {
-    const n = Number(m[1]);
-    const start = (m.index ?? 0) + m[0].length;
-    const end = kept[i + 1]?.index ?? text.length;
-    const body = clean(text.slice(start, end)).trim();
-    const preamble = i === 0 ? clean(text.slice(0, m.index ?? 0)).trim() : "";
-    const chunk = preamble === "" ? body : `${preamble}\n\n${body}`;
-    pages.set(n, pages.has(n) ? `${pages.get(n)}\n\n${chunk}` : chunk);
-  });
-  return { pages, bad, text };
 }
 
 export function visionConverter(options: VisionOptions): Converter {
@@ -149,7 +102,6 @@ export function visionConverter(options: VisionOptions): Converter {
     });
   }
   const keyEnv = checkKeyEnv(id, options.keyEnv);
-  const pdfMode = options.pdf === true;
   const dpi = options.dpi ?? 150;
   const loadLiteParse = options.liteparse ?? loadNativePeer;
 
@@ -173,7 +125,7 @@ export function visionConverter(options: VisionOptions): Converter {
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
       if (!ai || !provider)
         throw new ConvertError("unavailable", unavailable() ?? "peer missing", { converter: id });
-      const extra = routeBody(route, part.mediaType === "application/pdf");
+      const extra = routeBody(route);
       const openai = provider.createOpenAICompatible({
         name: route,
         baseURL: baseUrls[route],
@@ -197,34 +149,6 @@ export function visionConverter(options: VisionOptions): Converter {
       };
     } catch (e) {
       throw hostedFailure(id, key, keyEnv, e, classify);
-    }
-  }
-
-  /**
-   * Fails when the route's model metadata says the model takes no file input. When the metadata
-   * cannot be read, the request goes ahead and the provider's own error decides.
-   */
-  async function checkReadsPdf(input: ConverterInput): Promise<void> {
-    const url = `${baseUrls[route]}/models/${model.split("/").map(encodeURIComponent).join("/")}/endpoints`;
-    let modalities: unknown;
-    try {
-      const res = await (options.fetch ?? globalThis.fetch)(url, {
-        signal: AbortSignal.timeout(input.limits.timeoutMs),
-      });
-      if (!res.ok) return;
-      const json = (await res.json()) as {
-        data?: { architecture?: { input_modalities?: unknown } };
-      };
-      modalities = json.data?.architecture?.input_modalities;
-    } catch {
-      return;
-    }
-    if (Array.isArray(modalities) && !modalities.includes("file")) {
-      throw new ConvertError(
-        "unavailable",
-        `${id}: ${model} on ${route} cannot read PDFs, so pdf mode cannot use it; choose a model that reads PDFs or leave pdf off to send each page as an image`,
-        { converter: id, reason: "pdf_unsupported", route, model },
-      );
     }
   }
 
@@ -262,7 +186,7 @@ export function visionConverter(options: VisionOptions): Converter {
       const shots = [...(result.screenshots ?? [])]
         .sort((a, b) => a.pageNum - b.pageNum)
         .flatMap((s) => {
-          const bytes = s.imageBuffer ?? (s.imageBytes ? Uint8Array.from(s.imageBytes) : undefined);
+          const bytes = s.imageBuffer;
           return bytes && s.pageNum >= 1 ? [{ page: s.pageNum, bytes }] : [];
         });
       return { total: result.totalPages, shots };
@@ -276,13 +200,13 @@ export function visionConverter(options: VisionOptions): Converter {
 
   return {
     id,
-    // Bump when visionPrompt or visionPdfPrompt changes.
+    // Bump when visionPrompt changes.
     revision: "2",
     accepts,
     leavesMachine: true,
     paid: true,
     deterministic: false,
-    options: { route, model, pdf: pdfMode },
+    options: { route, model },
     async available() {
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
       return ai !== undefined && provider !== undefined;
@@ -293,7 +217,7 @@ export function visionConverter(options: VisionOptions): Converter {
     },
     async estimate(input): Promise<Estimate> {
       const { pages, pagesExact } = await countPages(input);
-      const whole = input.mediaType !== "application/pdf" || pdfMode;
+      const whole = input.mediaType !== "application/pdf";
       return {
         mediaType: input.mediaType,
         bytes: input.bytes.byteLength,
@@ -318,33 +242,6 @@ export function visionConverter(options: VisionOptions): Converter {
       };
       if (!isPdf) {
         pages.set(1, await ask(visionPrompt, input.bytes, input.mediaType));
-      } else if (pdfMode) {
-        if (hasEncrypt(input.bytes)) {
-          throw new ConvertError("input_refused", "the PDF is encrypted", { reason: "encrypted" });
-        }
-        await checkReadsPdf(input);
-        const text = await ask(visionPdfPrompt, input.bytes, "application/pdf");
-        // The page count is measured from the PDF; the model's reply is untrusted and never sets it.
-        const { pages: counted } = await countPages(input);
-        pageCount = Math.max(1, counted);
-        const split = splitPages(text, pageCount);
-        for (const n of split.bad) {
-          warnings.push({
-            code: "page_marker_out_of_range",
-            message: `the model's reply marked page ${n}, outside the PDF's ${pageCount} pages; its text is kept on the page before`,
-            anchor: book.add({ page: 1 }),
-          });
-        }
-        if (split.pages) {
-          for (const [n, md] of split.pages) pages.set(n, md);
-        } else {
-          pages.set(1, split.text);
-          warnings.push({
-            code: "pages_unmarked",
-            message: "the model's reply had no page markers; all of it is placed on page 1",
-            anchor: book.add({ page: 1 }),
-          });
-        }
       } else {
         const { total, shots } = await renderPages(input);
         if (shots.length === 0) {

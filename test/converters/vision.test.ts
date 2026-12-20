@@ -4,12 +4,7 @@ import { afterEach, test } from "node:test";
 import { convert } from "../../src/convert.ts";
 import { memoryCache } from "../../src/cache.ts";
 import type { ConverterInput } from "../../src/converter.ts";
-import {
-  visionConverter,
-  type VisionRoute,
-  visionPdfPrompt,
-  visionPrompt,
-} from "../../src/converters/vision.ts";
+import { visionConverter, type VisionRoute, visionPrompt } from "../../src/converters/vision.ts";
 import { ConvertError } from "../../src/errors.ts";
 import { defaultLimits } from "../../src/limits.ts";
 import type { LiteParseConfig, LiteParseModule } from "../../src/liteparse-types.ts";
@@ -49,7 +44,6 @@ interface Body {
   model: string;
   provider?: unknown;
   providerOptions?: unknown;
-  plugins?: unknown;
   messages: {
     content: {
       type: string;
@@ -64,19 +58,9 @@ interface Call {
   headers: Headers;
   body: Body;
 }
-function replay(
-  route: VisionRoute,
-  contents: string[] | ((i: number) => Response),
-  inputModalities: string[] = ["text", "image", "file"],
-) {
+function replay(route: VisionRoute, contents: string[] | ((i: number) => Response)) {
   const calls: Call[] = [];
-  const metadata: string[] = [];
   const fetchFn = (async (url: unknown, init?: RequestInit) => {
-    if (init?.body === undefined) {
-      metadata.push(String(url));
-      const data = { data: { architecture: { input_modalities: inputModalities } } };
-      return new Response(JSON.stringify(data), { status: 200 });
-    }
     const i = calls.length;
     calls.push({
       url: String(url),
@@ -91,7 +75,7 @@ function replay(
       headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;
-  return { calls, metadata, fetch: fetchFn };
+  return { calls, fetch: fetchFn };
 }
 
 type Shot = {
@@ -99,12 +83,11 @@ type Shot = {
   width: number;
   height: number;
   imageBuffer?: Uint8Array;
-  imageBytes?: number[];
 };
 function fakeLiteParse(
   screenshots: Shot[] = [
     { pageNum: 1, width: 1, height: 1, imageBuffer: new Uint8Array([1, 2, 3]) },
-    { pageNum: 2, width: 1, height: 1, imageBytes: [4, 5, 6] },
+    { pageNum: 2, width: 1, height: 1, imageBuffer: new Uint8Array([4, 5, 6]) },
   ],
   totalPages = 2,
 ) {
@@ -217,82 +200,6 @@ test("the document records that content left the machine", async () => {
   assert.ok(!JSON.stringify(doc).includes(KEY));
 });
 
-test("pdf mode sends the whole PDF and splits the reply at page markers", async () => {
-  const keyEnv = envName();
-  const reply = "<!-- page 1 -->\n# One\n\nfirst\n\n<!-- page 2 -->\nsecond";
-  const r = replay("vercel-ai-gateway", [reply]);
-  const lp = fakeLiteParse();
-  const c = visionConverter({
-    route: "vercel-ai-gateway",
-    model: "google/gemini-2.5-flash",
-    keyEnv,
-    pdf: true,
-    fetch: r.fetch,
-    liteparse: lp.load,
-  });
-  const result = await c.convert(input());
-  assert.equal(r.calls.length, 1);
-  assert.equal(lp.state.loads, 0);
-
-  assert.equal(part(r.calls[0]!, 0).text, visionPdfPrompt);
-  assert.equal(part(r.calls[0]!, 1).type, "file");
-  assert.match(part(r.calls[0]!, 1).file.file_data, /^data:application\/pdf;base64,/);
-  assert.deepEqual(
-    result.anchors.map((a) => (a as { page: number }).page),
-    [1, 2],
-  );
-  assert.equal(result.metadata?.pageCount, 2);
-  assert.deepEqual(result.warnings, []);
-  const anchored = result.tree.children.map((b) => b.data?.anchors);
-  assert.deepEqual(anchored, [["a1"], ["a1"], ["a2"]]);
-});
-
-test("pdf mode drops page markers outside the PDF's pages with a warning", async () => {
-  const keyEnv = envName();
-  const reply = "<!-- page 0 -->\nzero\n\n<!-- page 1 -->\none\n\n<!-- page 7 -->\nseven";
-  const r = replay("openrouter", [reply]);
-  const c = visionConverter({ route: "openrouter", model: "m", keyEnv, pdf: true, fetch: r.fetch });
-  const result = await c.convert(input());
-  assert.deepEqual(
-    result.anchors.map((a) => (a as { page: number }).page),
-    [1],
-  );
-  assert.equal(result.metadata?.pageCount, 2);
-  assert.deepEqual(
-    result.warnings.map((w) => w.code),
-    ["page_marker_out_of_range", "page_marker_out_of_range"],
-  );
-  assert.match(result.warnings[0]!.message, /marked page 0,/);
-  assert.match(result.warnings[1]!.message, /marked page 7,/);
-  const doc = await convert(pdfBytes, {
-    converters: [c],
-    converter: "vision",
-    cache: memoryCache(),
-  });
-  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
-  assert.ok(!doc.markdown.includes("page 7"));
-  assert.match(doc.markdown, /zero[\s\S]*one[\s\S]*seven/);
-});
-
-test("pdf mode with only out-of-range markers drops them and keeps the PDF's page count", async () => {
-  const keyEnv = envName();
-  const r = replay("openrouter", ["<!-- page 9 -->\nnine"]);
-  const c = visionConverter({ route: "openrouter", model: "m", keyEnv, pdf: true, fetch: r.fetch });
-  const doc = await convert(pdfBytes, {
-    converters: [c],
-    converter: "vision",
-    cache: memoryCache(),
-  });
-  assert.equal(doc.metadata.pageCount, 2);
-  assert.deepEqual(
-    doc.warnings.map((w) => w.code),
-    ["page_marker_out_of_range", "pages_unmarked"],
-  );
-  assert.ok(!doc.markdown.includes("page 9"));
-  assert.match(doc.markdown, /nine/);
-  assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
-});
-
 test("rendered pages are anchored by LiteParse's page number; a skipped page is warned", async () => {
   const keyEnv = envName();
   const r = replay("openrouter", ["first page", "third page"]);
@@ -324,15 +231,6 @@ test("rendered pages are anchored by LiteParse's page number; a skipped page is 
   assert.equal(skipped.length, 1);
   assert.equal(doc.anchors.find((a) => a.id === skipped[0]!.anchor)?.page, 2);
   assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
-});
-
-test("a PDF reply without markers lands on page 1 with a warning", async () => {
-  const keyEnv = envName();
-  const r = replay("openrouter", ["just text"]);
-  const c = visionConverter({ route: "openrouter", model: "m", keyEnv, pdf: true, fetch: r.fetch });
-  const result = await c.convert(input());
-  assert.equal(result.warnings[0]?.code, "pages_unmarked");
-  assert.equal(result.tree.children.length, 1);
 });
 
 test("an image is sent directly without loading LiteParse", async () => {
@@ -417,10 +315,10 @@ test("a 401 that echoes the key fails without the key in the error or the logs",
 test("describe-style output holds no key", () => {
   const c = visionConverter({ route: "openrouter", model: "m", keyEnv: envName() });
   assert.ok(!JSON.stringify(c.options).includes(KEY));
-  assert.deepEqual(c.options, { route: "openrouter", model: "m", pdf: false });
+  assert.deepEqual(c.options, { route: "openrouter", model: "m" });
 });
 
-test("a missing LiteParse peer makes a PDF in page mode unavailable", async () => {
+test("a missing LiteParse peer makes a PDF unavailable", async () => {
   const keyEnv = envName();
   const r = replay("openrouter", ["x"]);
   const c = visionConverter({
@@ -449,18 +347,9 @@ test("estimate counts pages and calls, quotes unknown, and sends nothing", async
   delete process.env[keyEnv];
   const r = replay("openrouter", ["x"]);
   const pages = visionConverter({ route: "openrouter", model: "m", keyEnv, fetch: r.fetch });
-  const whole = visionConverter({
-    route: "openrouter",
-    model: "m",
-    keyEnv,
-    pdf: true,
-    fetch: r.fetch,
-  });
   const a = await pages.estimate(input());
-  const b = await whole.estimate(input());
   assert.ok(a.pages >= 1);
   assert.equal(a.calls, a.pages);
-  assert.equal(b.calls, 1);
   assert.equal(a.price, "unknown");
   assert.equal(
     (await pages.estimate(input({ bytes: new Uint8Array([1]), mediaType: "image/png" }))).calls,
@@ -489,28 +378,22 @@ test("through convert() the second call is cached and force runs again", async (
   assert.equal(r.calls.length, 4);
 });
 
-test("each route asks for zero data retention with no vendor pin; OpenRouter reads PDFs natively", async () => {
+test("each route asks for zero data retention with no vendor pin", async () => {
   const keyEnv = envName();
-  const gw = replay("vercel-ai-gateway", ["<!-- page 1 -->\nx"]);
+  const image = () => input({ bytes: new Uint8Array([1]), mediaType: "image/png" });
+  const gw = replay("vercel-ai-gateway", ["x"]);
   await visionConverter({
     route: "vercel-ai-gateway",
     model: "m/a",
     keyEnv,
-    pdf: true,
     fetch: gw.fetch,
-  }).convert(input());
+  }).convert(image());
   assert.deepEqual(gw.calls[0]!.body.providerOptions, { gateway: { zeroDataRetention: true } });
-  const or = replay("openrouter", ["<!-- page 1 -->\nx"]);
-  await visionConverter({
-    route: "openrouter",
-    model: "m/a",
-    keyEnv,
-    pdf: true,
-    fetch: or.fetch,
-  }).convert(input());
+  const or = replay("openrouter", ["x"]);
+  await visionConverter({ route: "openrouter", model: "m/a", keyEnv, fetch: or.fetch }).convert(
+    image(),
+  );
   assert.deepEqual(or.calls[0]!.body.provider, { zdr: true });
-  assert.deepEqual(or.calls[0]!.body.plugins, [{ id: "file-parser", pdf: { engine: "native" } }]);
-  assert.deepEqual(or.metadata, ["https://openrouter.ai/api/v1/models/m/a/endpoints"]);
 });
 
 for (const [route, status, body] of [
@@ -547,25 +430,6 @@ for (const [route, status, body] of [
     );
   });
 }
-
-test("pdf mode refuses a model whose metadata takes no file input, before any request", async () => {
-  const r = replay("vercel-ai-gateway", ["x"], ["text", "image"]);
-  const c = visionConverter({
-    route: "vercel-ai-gateway",
-    model: "m/a",
-    keyEnv: envName(),
-    pdf: true,
-    fetch: r.fetch,
-  });
-  await assert.rejects(
-    c.convert(input()),
-    (e) =>
-      e instanceof ConvertError &&
-      e.code === "unavailable" &&
-      e.details.reason === "pdf_unsupported",
-  );
-  assert.equal(r.calls.length, 0);
-});
 
 test("the replies' reported cost is recorded in metadata.properties.costUsd", async () => {
   const r = replay("openrouter", ["one", "two"]);
@@ -606,8 +470,6 @@ test("images go as file parts, so the SDK prints no image-part deprecation", asy
 });
 
 test("the prompt asks for a figure line only for a figure on the page", () => {
-  for (const p of [visionPrompt, visionPdfPrompt]) {
-    assert.match(p, /Only when the page shows a figure/);
-    assert.match(p, /never note that there is no figure, that the page is blank/);
-  }
+  assert.match(visionPrompt, /Only when the page shows a figure/);
+  assert.match(visionPrompt, /never note that there is no figure, that the page is blank/);
 });

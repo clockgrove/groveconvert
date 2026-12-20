@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { native, peerState, wasm } from "../src/peers.ts";
+import { native, peerState } from "../src/peers.ts";
 
 // `--import` takes a module specifier, so a file URL: a bare Windows path (D:\...) reads as scheme "d:".
 const trap = new URL("./support/no-network.ts", import.meta.url).href;
@@ -202,9 +202,7 @@ test("converting an image and a scanned PDF with default options opens no connec
   // With the native peer installed it handles both, with OCR possible but not allowed.
   const expected = peerState(native).installed
     ? ["liteparse@1", "liteparse@1"]
-    : peerState(wasm).installed
-      ? ["liteparse-wasm@1", "liteparse-wasm@1"]
-      : ["unavailable", "pdf@1"];
+    : ["unavailable", "pdf@1"];
   assert.deepEqual(outcomes, expected);
 });
 

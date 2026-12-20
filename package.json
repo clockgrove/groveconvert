@@ -79,7 +79,6 @@
   "peerDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",
     "@llamaindex/liteparse": "2.26.0",
-    "@llamaindex/liteparse-wasm": "2.26.0",
     "@mistralai/mistralai": "4.2.0",
     "ai": "7.1.15"
   },
@@ -88,9 +87,6 @@
       "optional": true
     },
     "@llamaindex/liteparse": {
-      "optional": true
-    },
-    "@llamaindex/liteparse-wasm": {
       "optional": true
     },
     "@mistralai/mistralai": {

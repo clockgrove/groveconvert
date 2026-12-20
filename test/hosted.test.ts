@@ -112,7 +112,7 @@ test("Mistral OCR is priced from the vendor page; vision and unlisted models are
     source: "https://docs.mistral.ai/inference/pricing",
     read: "2026-12-20",
   });
-  assert.equal((quote("mistral-ocr", "mistral-ocr-2512", 3) as { usd: number }).usd, 0.006);
+  assert.equal((quote("mistral-ocr", "mistral-ocr-4-1", 3) as { usd: number }).usd, 0.012);
   assert.equal(quote("mistral-ocr", "some-other-model", 3), "unknown");
   assert.equal(quote("vision:openrouter", "any/model", 3), "unknown");
   assert.equal(quote("vision:vercel-ai-gateway", "any/model", 3), "unknown");

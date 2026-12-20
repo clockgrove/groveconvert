@@ -10,7 +10,7 @@ import { convert } from "../../src/convert.ts";
 import { defaultLimits } from "../../src/limits.ts";
 import type { LiteParseConfig, LiteParseModule } from "../../src/liteparse-types.ts";
 import { estimate } from "../../src/estimate.ts";
-import { native, peerState, wasm } from "../../src/peers.ts";
+import { native, peerState } from "../../src/peers.ts";
 
 const fixture = (name: string) => new URL(`../fixtures/${name}`, import.meta.url);
 const bytes = (name: string) => new Uint8Array(readFileSync(fixture(name)));
@@ -54,7 +54,7 @@ function standIn(needsOcr: number[] = []) {
     },
   };
   return {
-    converter: liteparseConverterWith("liteparse", async () => mod, { native: true }),
+    converter: liteparseConverterWith("liteparse", async () => mod),
     configs,
     parses: () => parses,
   };
@@ -204,9 +204,7 @@ test("a PDF with active content is converted with a warning", async () => {
 });
 
 const nativeOk = peerState(native).installed;
-const wasmOk = peerState(wasm).installed;
 const skipNative = nativeOk ? false : `${native.name} ${native.version} is not installed`;
-const skipWasm = wasmOk ? false : `${wasm.name} ${wasm.version} is not installed`;
 const tessdataDir = process.env.GROVECONVERT_TEST_TESSDATA;
 const skipOcr = !nativeOk
   ? skipNative
@@ -253,35 +251,6 @@ test("native peer: OCR reads a rendered page from the caller's data", {
   assert.match(doc.markdown, /Quarterly report/);
   assert.match(doc.markdown, /Revenue grew/);
   assert.ok(doc.anchors.some((a) => "bbox" in a));
-});
-
-test("wasm peer: report.pdf gets bbox anchors", { skip: skipWasm }, async () => {
-  const doc = await convert(bytes("pdf/report.pdf"), { converter: "liteparse-wasm" });
-  assert.equal(doc.producer.converter, "liteparse-wasm@1");
-  assert.ok(doc.segments.length > 0);
-  for (const seg of doc.segments) {
-    for (const id of seg.anchors) {
-      const anchor = doc.anchors.find((a) => a.id === id);
-      assert.ok(anchor && "page" in anchor && "bbox" in anchor);
-    }
-  }
-});
-
-test("wasm peer: an image becomes a page-1 document whose text is left for OCR", {
-  skip: skipWasm,
-}, async () => {
-  // The wasm peer rasterises an image and has no OCR, so even drawn text is left for OCR.
-  const svg = svgDoc('<text x="2" y="14" font-size="12">Hello figure</text>');
-  const doc = await convert(svg, { name: "figure.svg", converter: "liteparse-wasm" });
-  assert.equal(doc.metadata.mediaType, "image/svg+xml");
-  assert.equal(doc.producer.converter, "liteparse-wasm@1");
-  assert.equal(doc.markdown, "");
-  assert.deepEqual(doc.segments, []);
-  assert.deepEqual(doc.anchors, [{ id: "a1", page: 1 }]);
-  assert.deepEqual(doc.warnings, [
-    { code: "needs_ocr", message: "page 1 has no text layer; its text needs OCR", anchor: "a1" },
-  ]);
-  assert.deepEqual(doc.assets, []);
 });
 
 test("the converters are named and unavailable without their peer", async () => {

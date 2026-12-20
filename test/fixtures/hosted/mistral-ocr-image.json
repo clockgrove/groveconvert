@@ -11,7 +11,7 @@
       }
     }
   ],
-  "model": "mistral-ocr-2512",
+  "model": "mistral-ocr-4-1",
   "usage_info": {
     "pages_processed": 1,
     "doc_size_bytes": 100

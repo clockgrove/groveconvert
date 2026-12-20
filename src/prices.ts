@@ -24,17 +24,6 @@ export const priceTable: readonly PriceEntry[] = [
       note: "OCR 4.1, $4 per 1,000 pages, without annotations.",
     }),
   ),
-  // Mistral lists OCR 3 (mistral-ocr-2512, also ocr-3-25-12) at $2 per 1,000 pages.
-  ...["mistral-ocr-2512", "ocr-3-25-12"].map(
-    (model): PriceEntry => ({
-      converter: "mistral-ocr",
-      model,
-      usdPerPage: 0.002,
-      source: "https://docs.mistral.ai/inference/pricing",
-      read: "2026-12-20",
-      note: "OCR 3, $2 per 1,000 pages, without annotations.",
-    }),
-  ),
   {
     converter: "vision:vercel-ai-gateway",
     model: "*",
