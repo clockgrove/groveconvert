@@ -145,10 +145,17 @@ test("the default install of the packed tarball is measured, permissive and scri
     const megabytes = (found.bytes / 1e6).toFixed(1);
     console.log(`install size: about ${megabytes} MB in ${found.packages.length} packages`);
 
-    const nativeFiles = found.files.filter(
-      (file) => file.endsWith(".node") || path.basename(file) === "binding.gyp",
+    assert.deepEqual(
+      found.files.filter((file) => path.basename(file) === "binding.gyp"),
+      [],
     );
-    assert.deepEqual(nativeFiles, []);
+    // LiteParse ships prebuilt binaries; nothing else may bring a native addon.
+    const liteparse = /^@llamaindex\/liteparse(-[^/]+)?$/;
+    const strayAddons = found.files
+      .filter((file) => file.endsWith(".node"))
+      .map((file) => path.relative(path.join(installDir, "node_modules"), file))
+      .filter((file) => !liteparse.test(file.split(path.sep).slice(0, 2).join("/")));
+    assert.deepEqual(strayAddons, []);
 
     const offenders: string[] = [];
     for (const directory of found.packages) {
@@ -181,18 +188,21 @@ test("the default install of the packed tarball is measured, permissive and scri
         "-e",
         `import("@clockgrove/groveconvert").then(async (m) => {
           const doc = await m.convert(new TextEncoder().encode("a,b\\n1,2\\n"), { name: "x.csv" });
-          console.log(JSON.stringify([typeof m.canonicalDocumentSchema, typeof m.convert, typeof m.estimate, doc.markdown]));
+          const a = await m.available();
+          console.log(JSON.stringify([typeof m.canonicalDocumentSchema, typeof m.convert, typeof m.estimate, doc.markdown, a.converters, a.missing]));
         })`,
       ],
       { cwd: installDir, encoding: "utf8" },
     );
-    const [schemaType, convertType, estimateType, markdown] = JSON.parse(
+    const [schemaType, convertType, estimateType, markdown, converters, missing] = JSON.parse(
       probe.trim().split("\n").at(-1) as string,
     );
     assert.equal(schemaType, "object");
     assert.equal(convertType, "function");
     assert.equal(estimateType, "function");
     assert.match(markdown, /\| a \| b \|/);
+    assert.ok(converters.includes("liteparse"));
+    assert.deepEqual(missing, []);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

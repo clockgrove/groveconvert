@@ -104,13 +104,19 @@ test("a missing peer is named with its install command, and not as a load error"
   assert.equal(missingPeer(native, resolve)?.error, undefined);
 });
 
-test("pins equal package.json peerDependencies, all optional", () => {
-  const all = [...peers, mistralPeer, aiPeer, openaiCompatiblePeer];
-  for (const p of all) {
+test("hosted pins equal package.json peerDependencies, all optional", () => {
+  const hosted = [mistralPeer, aiPeer, openaiCompatiblePeer];
+  for (const p of hosted) {
     assert.equal(pkg.peerDependencies[p.name], p.version);
     assert.equal(pkg.peerDependenciesMeta[p.name].optional, true);
   }
-  assert.equal(Object.keys(pkg.peerDependencies).length, all.length);
+  assert.equal(Object.keys(pkg.peerDependencies).length, hosted.length);
+});
+
+test("the native peer is an exact dependency, not a peer", () => {
+  assert.equal(pkg.dependencies[native.name], native.version);
+  assert.equal(pkg.peerDependencies[native.name], undefined);
+  assert.equal(pkg.peerDependenciesMeta?.[native.name], undefined);
 });
 
 test("install commands name the pinned package", () => {

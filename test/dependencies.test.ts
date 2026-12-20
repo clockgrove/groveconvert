@@ -42,3 +42,8 @@ test("direct dependencies have no install scripts and an allowed licence", () =>
     );
   }
 });
+
+test("LiteParse and its English OCR data are exact dependencies", () => {
+  assert.equal(root.dependencies?.["@llamaindex/liteparse"], "2.26.0");
+  assert.equal(root.dependencies?.["@tesseract.js-data/eng"], "1.0.0");
+});

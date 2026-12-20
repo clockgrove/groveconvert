@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { native, peerState } from "../src/peers.ts";
+import { imageOnlyPdf, renderedReportPng } from "./support/scan.ts";
 
 // `--import` takes a module specifier, so a file URL: a bare Windows path (D:\...) reads as scheme "d:".
 const trap = new URL("./support/no-network.ts", import.meta.url).href;
@@ -26,8 +26,14 @@ interface Run {
  * sink that forwards nothing. Native code that makes its own HTTP requests (a peer's addon fetching OCR
  * data, say) goes through the proxy variables, so the sink records what the JS trap cannot see.
  */
-async function runChild(script: string, workerScript = ""): Promise<Run> {
+async function runChild(
+  script: string,
+  workerScript = "",
+  files: Record<string, Uint8Array> = {},
+): Promise<Run> {
   const dir = mkdtempSync(join(tmpdir(), "no-network-"));
+  const cache = join(dir, "cache");
+  mkdirSync(cache);
   const proxied: string[] = [];
   const sink = createServer((socket) => {
     proxied.push("connection");
@@ -38,7 +44,13 @@ async function runChild(script: string, workerScript = ""): Promise<Run> {
   await new Promise<void>((resolve) => sink.listen(0, "127.0.0.1", resolve));
   const address = sink.address();
   const proxy = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
-  const env: NodeJS.ProcessEnv = { ...process.env, NO_PROXY: "", no_proxy: "" };
+  // The bundled English OCR data is unpacked once into the cache, the only place the child may write.
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NO_PROXY: "",
+    no_proxy: "",
+    XDG_CACHE_HOME: cache,
+  };
   for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"]) {
     env[name] = proxy;
     env[name.toLowerCase()] = proxy;
@@ -47,6 +59,7 @@ async function runChild(script: string, workerScript = ""): Promise<Run> {
     const file = join(dir, "run.mjs");
     writeFileSync(file, script);
     writeFileSync(join(dir, "worker.mjs"), workerScript);
+    for (const [name, bytes] of Object.entries(files)) writeFileSync(join(dir, name), bytes);
     const child = spawn(
       process.execPath,
       [
@@ -54,11 +67,13 @@ async function runChild(script: string, workerScript = ""): Promise<Run> {
         trap,
         "--permission",
         "--allow-fs-read=*",
+        `--allow-fs-write=${cache}`,
         "--allow-worker",
         "--allow-addons",
         file,
         indexUrl,
         fixtures,
+        dir,
       ],
       { env, timeout: 120000 },
     );
@@ -79,10 +94,6 @@ async function runChild(script: string, workerScript = ""): Promise<Run> {
 }
 
 const lastLine = (r: Run) => JSON.parse(r.stdout.trim().split("\n").pop() as string);
-
-const skipNative = peerState(native).installed
-  ? false
-  : `${native.name}@${native.version} is not installed (${native.install})`;
 
 const convertAll = `
 import { readdirSync, readFileSync } from "node:fs";
@@ -146,87 +157,37 @@ test("control: the trap records attempts, in the main thread and in a worker", a
 
 const defaults = `
 import { readFileSync } from "node:fs";
-import { deflateSync } from "node:zlib";
-const [indexUrl, root] = process.argv.slice(2);
+const [indexUrl, , dir] = process.argv.slice(2);
 const { convert, estimate } = await import(indexUrl);
-const crcTable = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-const crc = (buf) => {
-  let c = 0xffffffff;
-  for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-const chunk = (type, data) => {
-  const body = Buffer.concat([Buffer.from(type), data]);
-  const out = Buffer.alloc(body.length + 8);
-  out.writeUInt32BE(data.length, 0);
-  body.copy(out, 4);
-  out.writeUInt32BE(crc(body), body.length + 4);
-  return out;
-};
-const header = Buffer.alloc(13);
-header.writeUInt32BE(8, 0);
-header.writeUInt32BE(8, 4);
-header[8] = 8;
-header[9] = 0;
-const png = Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  chunk("IHDR", header),
-  chunk("IDAT", deflateSync(Buffer.alloc(8 * 9, 255))),
-  chunk("IEND", Buffer.alloc(0)),
-]);
-const pdf = readFileSync(root + "pdf/scanned.pdf");
-const outcomes = [];
-for (const [bytes, name] of [[png, "blank.png"], [pdf, "scanned.pdf"]]) {
-  try {
-    await estimate(bytes, { name });
-    outcomes.push((await convert(bytes, { name })).producer.converter);
-  } catch (e) {
-    outcomes.push(e?.code);
-  }
+const results = [];
+for (const name of ["scan.pdf", "photo.png"]) {
+  const bytes = readFileSync(dir + "/" + name);
+  await estimate(bytes, { name });
+  const doc = await convert(bytes, { name });
+  results.push({ converter: doc.producer.converter, markdown: doc.markdown });
 }
 const attempts = globalThis.__networkAttempts ?? [];
-console.log(JSON.stringify({ outcomes, attempts }));
+console.log(JSON.stringify({ results, attempts }));
 process.exit(attempts.length === 0 ? 0 : 1);
 `;
 
-test("converting an image and a scanned PDF with default options opens no connection", async () => {
-  const r = await runChild(defaults);
+test("a scanned PDF and a photo of printed text convert with default options and open no connection", {
+  timeout: 180000,
+}, async () => {
+  const png = await renderedReportPng();
+  const r = await runChild(defaults, "", { "scan.pdf": imageOnlyPdf(png), "photo.png": png });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.doesNotMatch(r.stderr, /NETWORK_ATTEMPT/);
   assert.deepEqual(r.proxied, []);
-  const { outcomes } = lastLine(r) as { outcomes: Array<string | undefined> };
-  // With the native peer installed it handles both, with OCR possible but not allowed.
-  const expected = peerState(native).installed
-    ? ["liteparse@1", "liteparse@1"]
-    : ["unavailable", "pdf@1"];
-  assert.deepEqual(outcomes, expected);
-});
-
-const download = `
-import { readFileSync } from "node:fs";
-const [indexUrl, root] = process.argv.slice(2);
-const { convert } = await import(indexUrl);
-const doc = await convert(readFileSync(root + "pdf/scanned.pdf"), {
-  name: "scanned.pdf",
-  ocr: { allowDownloads: ["tessdata"] },
-});
-console.log(JSON.stringify({ converter: doc.producer.converter }));
-`;
-
-test("control: the proxy sink sees the native peer's own download of OCR data, once the caller allows it", {
-  skip: skipNative,
-}, async () => {
-  const r = await runChild(download);
-  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-  assert.deepEqual(lastLine(r), { converter: "liteparse@1" });
-  assert.doesNotMatch(r.stderr, /NETWORK_ATTEMPT/, "the addon bypasses the JS trap");
-  assert.ok(r.proxied.includes("connection"), r.stderr);
-  assert.ok(
-    r.proxied.some((l) => /^CONNECT github\.com:443 /.test(l)),
-    JSON.stringify(r.proxied),
-  );
+  const { results, attempts } = lastLine(r) as {
+    results: Array<{ converter: string; markdown: string }>;
+    attempts: unknown[];
+  };
+  assert.deepEqual(attempts, []);
+  assert.equal(results.length, 2);
+  for (const result of results) {
+    assert.equal(result.converter, "liteparse@1");
+    assert.match(result.markdown, /Quarterly report/);
+    assert.match(result.markdown, /Revenue grew/);
+  }
 });
