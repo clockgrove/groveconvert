@@ -146,7 +146,7 @@ Three hosted converters can process scans and other documents:
 | Converter             | Sends                                                           | To                                                                | Retention                                                                                                 |
 | --------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `mistralOcrConverter` | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
-| `reductoConverter`    | The PDF                                                         | Reducto Parse                                                     | Pass `retention: "provider-terms"` to accept your Reducto account's terms.                                 |
+| `reductoConverter`    | The PDF                                                         | Reducto Parse                                                     | Pass `retention: "provider-terms"` to accept your Reducto account's terms.                                |
 | `visionConverter`     | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
 
 Each needs an optional peer, pinned to an exact version:

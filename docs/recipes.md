@@ -246,7 +246,13 @@ A scanned PDF has no text layer, so the local converters cannot read it. Three h
 
 ```js
 import { readFile } from "node:fs/promises";
-import { convert, estimate, mistralOcrConverter, reductoConverter, visionConverter } from "@clockgrove/groveconvert";
+import {
+  convert,
+  estimate,
+  mistralOcrConverter,
+  reductoConverter,
+  visionConverter,
+} from "@clockgrove/groveconvert";
 
 const bytes = await readFile("scan.pdf");
 
