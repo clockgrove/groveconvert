@@ -64,8 +64,31 @@ test("Context.dev sends raw PDF bytes for OCR and maps the GFM reply through con
   assert.deepEqual(document.anchors, []);
 });
 
-test("Context.dev requires accepted retention and a named key before upload", async () => {
-  assert.throws(() => contextDevConverter({ keyEnv }), { code: "invalid_input" });
+test("Context uploads DOCX bytes", async () => {
+  process.env[keyEnv] = "test-context-key";
+  const docx = readFileSync(new URL("../fixtures/office/report.docx", import.meta.url));
+  const requests: Request[] = [];
+  const opts = options(async (url, init) => {
+    requests.push(new Request(url, init));
+    return Response.json({ ...reply, type: "docx" });
+  });
+  const document = await convert(docx, opts);
+  assert.equal(requests.length, 1);
+  const [request] = requests;
+  assert.ok(request);
+  assert.equal(request.url, "https://api.context.dev/v1/parse?extension=docx&ocr=false");
+  assert.deepEqual(Buffer.from(await request.arrayBuffer()), docx);
+  assert.deepEqual(document.metadata.properties, { type: "docx" });
+});
+
+test("Context keyEnv alone defaults to provider terms", () => {
+  assert.equal(contextDevConverter({ keyEnv }).retention, "provider-terms");
+});
+
+test("Context.dev rejects zero retention and requires a named key before upload", async () => {
+  assert.throws(() => contextDevConverter({ keyEnv, retention: "zero" }), {
+    code: "invalid_input",
+  });
   delete process.env[keyEnv];
   let calls = 0;
   await assert.rejects(

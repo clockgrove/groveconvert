@@ -3,16 +3,16 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { gfm } from "micromark-extension-gfm";
 import { math } from "micromark-extension-math";
-import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
+import type { Converter, ConverterInput, ConverterResult } from "../converter.ts";
 import { ConvertError } from "../errors.ts";
 import {
   type HostedOptions,
   checkKeyEnv,
-  checkRetention,
-  countPages,
   hostedFailure,
-  quote,
+  providerTerms,
   readKey,
+  uploadEstimate,
+  uploadExtensions,
 } from "../hosted.ts";
 
 export interface JinaReaderOptions extends HostedOptions {
@@ -27,18 +27,11 @@ interface ReaderReply {
 export function jinaReaderConverter(options: JinaReaderOptions): Converter {
   const id = options.id ?? "jina-reader";
   const keyEnv = checkKeyEnv(id, options.keyEnv);
-  const retention = checkRetention(id, options.retention);
-  if (retention !== "provider-terms") {
-    throw new ConvertError(
-      "invalid_input",
-      `${id}: Jina Reader does not guarantee zero retention; pass retention: "provider-terms" to accept its terms`,
-      { converter: id, option: "retention" },
-    );
-  }
+  const retention = providerTerms(id, options.retention);
   return {
     id,
     revision: "1",
-    accepts: ["application/pdf"],
+    accepts: Object.keys(uploadExtensions),
     leavesMachine: true,
     paid: true,
     deterministic: false,
@@ -47,30 +40,40 @@ export function jinaReaderConverter(options: JinaReaderOptions): Converter {
     async available() {
       return true;
     },
-    async estimate(input: ConverterInput): Promise<Estimate> {
-      const { pages, pagesExact } = await countPages(input);
-      return {
-        mediaType: input.mediaType,
-        bytes: input.bytes.byteLength,
-        pages,
-        pagesExact,
-        calls: 1,
-        price: quote("jina-reader", "*", pages),
-      };
+    estimate(input) {
+      return uploadEstimate(input, "jina-reader");
     },
     async convert(input: ConverterInput): Promise<ConverterResult> {
+      const extension = uploadExtensions[input.mediaType];
+      if (!extension) {
+        throw new ConvertError("unsupported_media", "Unsupported Reader file type", {
+          converter: id,
+          mediaType: input.mediaType,
+        });
+      }
       const key = readKey(id, keyEnv);
       try {
         const fetcher = options.fetch ?? globalThis.fetch;
+        const headers = new Headers({
+          Authorization: `Bearer ${key}`,
+          Accept: "application/json",
+          "X-Respond-With": "markdown",
+        });
+        let body: string | FormData;
+        if (extension === "pdf") {
+          headers.set("Content-Type", "application/json");
+          body = JSON.stringify({ pdf: Buffer.from(input.bytes).toString("base64") });
+        } else {
+          body = new FormData();
+          body.set(
+            "file",
+            new File([input.bytes], `document.${extension}`, { type: input.mediaType }),
+          );
+        }
         const response = await fetcher("https://r.jina.ai/", {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${key}`,
-            Accept: "application/json",
-            "Content-Type": "application/json",
-            "X-Respond-With": "markdown",
-          },
-          body: JSON.stringify({ pdf: Buffer.from(input.bytes).toString("base64") }),
+          headers,
+          body,
           redirect: "error",
           signal: AbortSignal.timeout(input.limits.timeoutMs),
         });

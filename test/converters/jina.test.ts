@@ -60,9 +60,44 @@ test("Reader uploads only the scanned PDF and returns canonical Markdown and met
   assert.deepEqual(document.anchors, []);
 });
 
-test("Reader requires provider terms and estimates pages locally without credentials", async () => {
+test("Reader keyEnv alone defaults to provider terms", () => {
+  assert.equal(jinaReaderConverter({ keyEnv }).retention, "provider-terms");
+});
+
+// https://github.com/jina-ai/reader/blob/main/cookbooks.md#pdf-and-office-files
+test("Reader uploads DOCX bytes", async () => {
+  process.env[keyEnv] = "reader-test";
+  const docx = fixture("office/report.docx");
+  const requests: Request[] = [];
+  const options = reader(async (url, init) => {
+    requests.push(new Request(url, init));
+    return new Response(reply, { headers: { "content-type": "application/json" } });
+  });
+  const document = await convert(docx, options);
+  assert.equal(requests.length, 1);
+  const [request] = requests;
+  assert.ok(request);
+  assert.equal(request.url, "https://r.jina.ai/");
+  assert.equal(request.method, "POST");
+  const form = await request.formData();
+  assert.deepEqual([...form.keys()], ["file"]);
+  const file = form.get("file");
+  assert.ok(file instanceof File);
+  assert.equal(file.name, "document.docx");
+  assert.equal(
+    file.type,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  );
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), docx);
+  assert.equal(document.metadata.mediaType, file.type);
+  assert.equal(document.metadata.title, "Quarterly report");
+});
+
+test("Reader rejects zero retention and estimates pages locally without credentials", async () => {
   delete process.env[keyEnv];
-  assert.throws(() => jinaReaderConverter({ keyEnv }), { code: "invalid_input" });
+  assert.throws(() => jinaReaderConverter({ keyEnv, retention: "zero" }), {
+    code: "invalid_input",
+  });
   let requests = 0;
   const options = reader(async () => {
     requests++;

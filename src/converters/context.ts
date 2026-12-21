@@ -6,11 +6,11 @@ import { ConvertError } from "../errors.ts";
 import {
   type HostedOptions,
   checkKeyEnv,
-  checkRetention,
-  countPages,
   hostedFailure,
-  quote,
+  providerTerms,
   readKey,
+  uploadEstimate,
+  uploadExtensions,
 } from "../hosted.ts";
 import { contextPeer, loadPeer, peerProblem } from "../peers.ts";
 
@@ -23,23 +23,16 @@ const loadSdk = () => loadPeer(contextPeer, () => import("context.dev"));
 export function contextDevConverter(options: ContextDevOptions): Converter {
   const id = options.id ?? "context-dev";
   const keyEnv = checkKeyEnv(id, options.keyEnv);
-  const retention = checkRetention(id, options.retention);
-  if (retention !== "provider-terms") {
-    throw new ConvertError(
-      "invalid_input",
-      `${id}: Context.dev OCR requires retention: "provider-terms"`,
-      { converter: id, option: "retention" },
-    );
-  }
+  const retention = providerTerms(id, options.retention);
   return {
     id,
     revision: "1",
-    accepts: ["application/pdf"],
+    accepts: Object.keys(uploadExtensions),
     leavesMachine: true,
     paid: true,
     deterministic: false,
     retention,
-    options: { retention, ocr: true },
+    options: { retention, pdfOcr: true },
     async available() {
       return (await loadSdk()) !== undefined;
     },
@@ -47,18 +40,17 @@ export function contextDevConverter(options: ContextDevOptions): Converter {
       await loadSdk();
       return peerProblem(contextPeer);
     },
-    async estimate(input) {
-      const { pages, pagesExact } = await countPages(input);
-      return {
-        mediaType: input.mediaType,
-        bytes: input.bytes.byteLength,
-        pages,
-        pagesExact,
-        calls: 1,
-        price: quote("context-dev", "*", pages),
-      };
+    estimate(input) {
+      return uploadEstimate(input, "context-dev");
     },
     async convert(input) {
+      const extension = uploadExtensions[input.mediaType];
+      if (!extension) {
+        throw new ConvertError("unsupported_media", "Unsupported Context.dev file type", {
+          converter: id,
+          mediaType: input.mediaType,
+        });
+      }
       const key = readKey(id, keyEnv);
       const sdk = await loadSdk();
       if (!sdk) {
@@ -78,8 +70,8 @@ export function contextDevConverter(options: ContextDevOptions): Converter {
           timeout: input.limits.timeoutMs,
           logLevel: "off",
         });
-        const file = new File([input.bytes], "document.pdf");
-        const reply = await client.parse.handle(file, { extension: "pdf", ocr: true });
+        const file = new File([input.bytes], `document.${extension}`);
+        const reply = await client.parse.handle(file, { extension, ocr: extension === "pdf" });
         // Context.dev ParseHandleResponse specifies GitHub Flavored Markdown.
         if (
           reply?.success !== true ||
