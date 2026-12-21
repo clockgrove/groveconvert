@@ -10,7 +10,7 @@ Turn PDFs, Office files, spreadsheets, emails, web pages, captions and scans int
 GroveConvert reads 28 formats and returns the same JSON document for every one: the text as Markdown, the file's metadata, and anchors that tie each range of that Markdown to its place in the source. A search hit or an agent's answer can point to page 4, to cells B2:D9 of a sheet, or to 12 minutes 30 seconds into a recording, not only to a file. Scanned PDFs and photos of printed text work out of the box, with English OCR in the install. The format ships as TypeScript types and a JSON Schema, so anything that stores or passes on a document can check it.
 
 - **Local by default.** Every built-in converter runs in your process with no network access, on JavaScript and WebAssembly engines plus LiteParse's prebuilt binary for OCR and layout.
-- **Hosted only when named.** Mistral OCR and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
+- **Hosted only when named.** Google Document AI, Amazon Textract, Mistral OCR and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
 - **Safe on untrusted files.** Each conversion runs in a worker thread with limits on size, pages, memory and time.
 
 **Status:** 0.x, pre-1.0. The API and format may change in any 0.x release.
@@ -141,10 +141,12 @@ The schema checks shape. [docs/format.md](docs/format.md) lists every field, a f
 
 ## Hosted OCR and vision models
 
-Two converters send a file to a service, for when a scan needs more than local OCR:
+Four converters can send a file to a service for OCR or layout analysis.
 
 | Converter             | Sends                                                           | To                                                                | Retention                                                                                                 |
 | --------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `googleDocumentAiConverter` | The file (PDF, PNG, JPEG) | Google Document AI Layout Parser | Pass `retention: "provider-terms"` to accept your Google Cloud terms. |
+| `textractConverter` | The file (single-page PDF, PNG, JPEG) | Amazon Textract AnalyzeDocument with layout and tables | Pass `retention: "provider-terms"` to accept your AWS terms. |
 | `mistralOcrConverter` | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
 | `visionConverter`     | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
 
@@ -157,7 +159,7 @@ npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrCon
 npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```
 
-A hosted converter runs only when you pass it in `converters` and name it in `converter`. If only a hosted one accepts the type, the call fails with `hosted_not_named`. Its key is read at convert time from the environment variable you name in `keyEnv`, and never appears in an error. The result records `producer.leavesMachine: true` and `producer.retention`. `estimate()` reports the requests and the price first, without making one. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed, a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
+A hosted converter runs only when you pass it in `converters` and name it in `converter`. If only a hosted one accepts the type, the call fails with `hosted_not_named`. It reads credentials at conversion time from the environment variables you name. Use `keyEnv` for a single key or token. Textract takes separate variable names for AWS credentials. See the [layout examples](docs/api.md#google-document-ai-and-amazon-textract). The result records `producer.leavesMachine: true` and `producer.retention`. `estimate()` reports the requests and the price first, without making one. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed, a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
 
 ```js
 import { readFile } from "node:fs/promises";
@@ -228,7 +230,7 @@ Every conversion runs in its own worker thread. By default it is bounded to 100 
 | `converter_missing`  | The converter named in `converter` is not registered or does not accept the type.    |
 | `unavailable`        | The converter cannot run here, such as a missing peer or OCR language.               |
 | `hosted_not_named`   | Only a converter that leaves the machine handles the type, and you did not name it.  |
-| `credential_missing` | A hosted converter's `keyEnv` variable is unset or empty.                            |
+| `credential_missing` | A named credential variable is unset or empty.                            |
 | `invalid_input`      | A converter option is invalid, such as its `retention`.                              |
 
 A sheet, slide, page or attachment that fails becomes an entry in `warnings`; the rest of the file still converts.

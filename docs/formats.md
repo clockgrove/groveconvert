@@ -18,6 +18,8 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | Markdown                             | `text/markdown`                                                                                                                                                        | `markdown`            | `mdast-util-from-markdown` with GFM, math, YAML frontmatter          |
 | EML, MSG                             | `message/rfc822`, `application/vnd.ms-outlook`                                                                                                                         | `email`               | `postal-mime`; `@kenjiuno/msgreader` and `rtf-stream-parser` for MSG |
 | WebVTT, SRT                          | `text/vtt`, `application/x-subrip`                                                                                                                                     | `captions`            | `media-captions`                                                     |
+| PDF, PNG, JPEG, hosted | `application/pdf`, `image/png`, `image/jpeg` | `google-document-ai` (named) | `@google-cloud/documentai` (optional peer) |
+| Single-page PDF, PNG, JPEG, hosted | `application/pdf`, `image/png`, `image/jpeg` | `textract` (named) | `@aws-sdk/client-textract` (optional peer) |
 | PDF, PNG, JPEG, WebP, AVIF, hosted   | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/avif`                                                                                               | `mistral-ocr` (named) | `@mistralai/mistralai` (optional peer)                               |
 | PDF, PNG, JPEG, WebP, GIF, hosted    | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/gif`                                                                                                | `vision` (named)      | `ai`, `@ai-sdk/openai-compatible` (optional peers)                   |
 
@@ -38,6 +40,8 @@ Every default converter is in the default install. A hosted converter needs the 
 | `email`       | default | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser`      | MIT-0; Apache-2.0; MIT | 1.8 MB                                                                         |
 | `captions`    | default | WebVTT, SRT                                            | `media-captions`                                               | MIT                    | 0.2 MB                                                                         |
 | `liteparse`   | default | PDF, images                                            | `@llamaindex/liteparse@2.26.0`, `@tesseract.js-data/eng@1.0.0` | Apache-2.0             | 85.1 MB: 71.2 MB LiteParse with the linux-x64 binary, 13.9 MB English OCR data |
+| `google-document-ai` | hosted | PDF, PNG, JPEG | `@google-cloud/documentai@10.4.1` | Apache-2.0 | unmeasured |
+| `textract` | hosted | Single-page PDF, PNG, JPEG | `@aws-sdk/client-textract@3.1194.0` | Apache-2.0 | unmeasured |
 | `mistral-ocr` | hosted  | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                                   | Apache-2.0             | 44.0 MB                                                                        |
 | `vision`      | hosted  | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`               | Apache-2.0             | 21.0 MB                                                                        |
 
@@ -135,6 +139,14 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Anchors:** `{ startS, endS }` in seconds, one per cue. Each cue becomes a paragraph; line breaks inside a cue are kept.
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
 - **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue.
+
+## Hosted layout analysis
+
+[Google Document AI and Amazon Textract](api.md#google-document-ai-and-amazon-textract) run only when named. Each sends the file to its regional service with `retention: "provider-terms"`.
+
+- **Markdown** includes headings, paragraphs and GFM tables in layout order. Google reads nested layout blocks. Textract follows child references to assemble text and table cells.
+- **Anchors** identify each text block or table by its starting page and bounding box when available. See [coordinate units](format.md#anchors).
+- **Metadata** includes `pageCount` when known. Neither converter returns assets or warnings.
 
 ## Hosted: Mistral OCR and vision models
 

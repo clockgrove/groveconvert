@@ -181,7 +181,7 @@ class ConvertError extends Error {
 | `unavailable`        | The chosen converter reports it cannot run here, such as LiteParse or a hosted SDK peer that is missing or fails to load, or an OCR language missing from `ocr.tessdataPath` or not `eng` without it; or a vision model has no zero-data-retention host (with the default `retention: "zero"`) | `converter` or `mediaType`; for a vision model `reason` (`"no_zdr_host"`), `route` and `model`; `reasons`, each converter's own explanation (a missing hosted peer with its install command, or a load error); with `mediaType`, when hosted converters also accept the type, `hint` (how to name one) and `converters` (their ids) |
 | `hosted_not_named`   | Only converters that leave the machine accept the type, and `converter` names none of them                                                                                                                                                                                                     | `mediaType`, `hint` and `converters`: the hosted converters that accept the type, and how to name one                                                                                                                                                                                                                               |
 | `invalid_input`      | A converter option is invalid, such as a `retention` value, or a Mistral converter built without `retention: "provider-terms"`                                                                                                                                                                 | `converter`, `option`                                                                                                                                                                                                                                                                                                               |
-| `credential_missing` | A hosted converter's key is not set in the environment variable named by its `keyEnv`; no request was made                                                                                                                                                                                     | `converter`; `keyEnv` (the name, never the value) when it is a conventional name                                                                                                                                                                                                                                                    |
+| `credential_missing` | A hosted credential is missing from its named environment variable; no request was made                                                                                                                                                                                     | `converter`; `keyEnv` (the name, never the value) when it is a conventional name                                                                                                                                                                                                                                                    |
 
 A hosted converter turns a failure of its SDK into `convert_failed` with the key removed from the message. When the service refuses the key (HTTP 401 or 403), the message names the variable in your `keyEnv`, not the service's own text. [Hosted converters](#hosted-converters) covers `hosted_not_named` and `credential_missing`.
 
@@ -267,9 +267,9 @@ const routes = await describe();
 
 ## Hosted converters
 
-Two converters send the file to a hosted service. They are not built in: you construct them and pass them in `converters`. They run only when `converter` names them. Otherwise the local converters run, and when only hosted ones accept the type the call fails with `hosted_not_named`, whose `details.hint` says how to name one and `details.converters` lists them. Both set `leavesMachine`, `paid` and, because the reply varies, `deterministic: false`. A result's `producer.leavesMachine` is true when the content was sent off the machine, and `producer.retention` records the terms that applied (`"zero"` or `"provider-terms"`); local converters record none.
+Four converters send the file to a hosted service. They are not built in: you construct them and pass them in `converters`. They run only when `converter` names them. Otherwise the local converters run, and when only hosted ones accept the type the call fails with `hosted_not_named`, whose `details.hint` says how to name one and `details.converters` lists them. All set `leavesMachine`, `paid` and, because the reply varies, `deterministic: false`. A result's `producer.leavesMachine` is true when the content was sent off the machine, and `producer.retention` records the terms that applied (`"zero"` or `"provider-terms"`); local converters record none.
 
-Both take `HostedOptions`:
+The converters share `HostedOptions`. Textract replaces `keyEnv` with separate variable names for each credential.
 
 | Option      | Meaning                                                                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -277,15 +277,60 @@ Both take `HostedOptions`:
 | `fetch`     | The `fetch` used for every request; default the global one. Inject it to route or fake requests.                                                                         |
 | `retention` | `"zero"` (default) or `"provider-terms"`. Whether requests ask for zero data retention; see each converter. An invalid value fails at construction with `invalid_input`. |
 
-If the variable is unset or empty, `convert` rejects with `credential_missing` (`details.converter`, `details.keyEnv`) before any request. A `keyEnv` that is not a valid variable name fails at construction. Errors name `keyEnv` only when it is a conventional name (`^[A-Z][A-Z0-9_]*$`), in case a key was passed as `keyEnv` by mistake; for any other value the message says that the given `keyEnv` is not a set environment variable and `details` has no `keyEnv`. The key's value never appears in an error, in `describe()` output or in a log; an SDK error becomes `convert_failed` with the key redacted and no `cause`. A key the service refuses (HTTP 401 or 403) gives `convert_failed` with `details.reason: "credential_rejected"`.
+If any required credential variable is unset or empty, `convert` rejects with `credential_missing` (`details.converter`, `details.keyEnv`) before any request. A `keyEnv` that is not a valid variable name fails at construction. Errors name `keyEnv` only when it is a conventional name (`^[A-Z][A-Z0-9_]*$`), in case a key was passed as `keyEnv` by mistake; for any other value the message says that the given `keyEnv` is not a set environment variable and `details` has no `keyEnv`. The key's value never appears in an error, in `describe()` output or in a log; an SDK error becomes `convert_failed` with the key redacted and no `cause`. A key the service refuses (HTTP 401 or 403) gives `convert_failed` with `details.reason: "credential_rejected"`.
 
 `estimate()` runs no request. For a hosted converter it adds `calls`, the requests a conversion would make, and `price`, either `{ usd, source, read }` (the cost for the page count, the vendor page it came from and the date it was read) or `"unknown"`. Prices come from `priceTable`, a checked-in array of `PriceEntry` (`converter`, `model`, `usdPerPage`, `source`, `read`, `note`). A rate is entered only from a vendor page that was read:
 
 | Row                        | Rate                                                                                                                                                                                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `google-document-ai`       | `"unknown"` ([Google Document AI pricing](https://cloud.google.com/document-ai/pricing)). |
+| `textract`                 | `"unknown"` ([Amazon Textract pricing](https://aws.amazon.com/textract/pricing/)). |
 | `mistral-ocr`              | By `model`, whatever the converter's `id`: $0.004 per page ($4 per 1,000 pages, OCR 4.1) for `mistral-ocr-latest`, `mistral-ocr-4-1` and `mistral-ocr-4`; from https://docs.mistral.ai/inference/pricing, read 2026-12-20. Any other model is `"unknown"`. |
 | `vision:vercel-ai-gateway` | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |
 | `vision:openrouter`        | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |
+
+### Google Document AI and Amazon Textract
+
+Install the SDK for the service you use.
+
+```sh
+npm install --save-exact @google-cloud/documentai@10.4.1
+npm install --save-exact @aws-sdk/client-textract@3.1194.0
+```
+
+Both converters accept PDF, PNG and JPEG. Each sends the whole file in one synchronous request and requires `retention: "provider-terms"`. Provider size and page limits apply. Use a single-page PDF for Textract. Both support optional `fetch` and `id` overrides. Neither SDK searches for credentials.
+
+`googleDocumentAiConverter(options: GoogleDocumentAiOptions)` defaults to the id `google-document-ai`. Set `processor` to the resource name of a Layout Parser processor, optionally ending in `/processorVersions/VERSION`. Its location selects the regional endpoint. Put a current OAuth access token in the variable named by `keyEnv`. The converter does not refresh it.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { convert, googleDocumentAiConverter } from "@clockgrove/groveconvert";
+
+const google = googleDocumentAiConverter({
+  processor: "projects/PROJECT/locations/us/processors/PROCESSOR",
+  keyEnv: "DOCUMENT_AI_TOKEN",
+  retention: "provider-terms",
+});
+const doc = await convert(await readFile("scan.pdf"), { converters: [google], converter: google.id });
+```
+
+`textractConverter(options: TextractOptions)` defaults to the id `textract`. It calls `AnalyzeDocument` with `LAYOUT` and `TABLES` in the specified AWS `region`. Name the access key ID and secret access key variables. Include `sessionTokenEnv` for temporary credentials and omit it for long-lived keys.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { convert, textractConverter } from "@clockgrove/groveconvert";
+
+const aws = textractConverter({
+  region: "us-west-2",
+  accessKeyIdEnv: "TEXTRACT_ACCESS_KEY_ID",
+  secretAccessKeyEnv: "TEXTRACT_SECRET_ACCESS_KEY",
+  sessionTokenEnv: "TEXTRACT_SESSION_TOKEN",
+  retention: "provider-terms",
+});
+const doc = await convert(await readFile("scan.pdf"), { converters: [aws], converter: aws.id });
+```
+
+Both return [anchored text and tables](formats.md#hosted-layout-analysis).
 
 ### Mistral OCR
 
