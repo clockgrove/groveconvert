@@ -76,7 +76,7 @@ test("every code block in the README is claimed by this test", () => {
   );
 });
 
-test("npm install commands name this package and the pinned peers", async () => {
+test("npm install commands name this package and each peer at its tested minimum", async () => {
   const commands = blocks
     .filter((b) => b.lang === "sh")
     .flatMap((b) => b.body.split("\n"))
@@ -89,14 +89,13 @@ test("npm install commands name this package and the pinned peers", async () => 
     const words = command.split(/\s+/);
     assert.deepEqual(words.slice(0, 2), ["npm", "install"], command);
     for (const word of words.slice(2)) {
-      if (word === "--save-exact") continue;
+      assert.notEqual(word, "--save-exact", command);
       named.push(word);
       if (word === pkg.name) continue;
       const at = word.lastIndexOf("@");
       const [name, version] = [word.slice(0, at), word.slice(at + 1)];
       if (at > 0) {
-        assert.equal(pkg.peerDependencies[name], version, `${word} matches a pinned peer`);
-        assert.ok(command.includes("--save-exact"), `${word} is installed with --save-exact`);
+        assert.equal(pkg.peerDependencies[name], `^${version}`, `${word} starts the peer range`);
       } else {
         assert.ok(pkg.devDependencies[word], `${word} is a dev dependency of this repository`);
       }
@@ -105,7 +104,7 @@ test("npm install commands name this package and the pinned peers", async () => 
   assert.ok(named.includes(pkg.name));
   for (const peer of Object.keys(pkg.peerDependencies)) {
     assert.ok(
-      named.includes(`${peer}@${pkg.peerDependencies[peer]}`),
+      named.includes(`${peer}@${pkg.devDependencies[peer]}`),
       `${peer} has an install command`,
     );
   }
@@ -145,7 +144,7 @@ test("every sample runs and prints what the README shows", () => {
       });
       assert.equal(run.stderr, "", `${command} wrote to stderr`);
       assert.equal(run.status, 0, command);
-      // The document shows the version it was written for; any 0.x release prints its own.
+      // The document shows the version it was written for; each release prints its own.
       const anyVersion = (text: string) => text.replace(/"version": "[^"]*"/, '"version": "<v>"');
       assert.equal(anyVersion(run.stdout), anyVersion(`${output.join("\n")}\n`), command);
     }
