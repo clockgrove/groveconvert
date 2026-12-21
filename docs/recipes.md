@@ -242,7 +242,7 @@ Assets with the same hash share one entry, so the file is written once per listi
 
 ## Convert a scan with a hosted service
 
-A scanned PDF has no text layer, so the local converters cannot read it. Two hosted converters can; they send the file to a service, so you pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
+A scanned PDF has no text layer, so the local converters cannot read it. Hosted converters can; they send the file to a service, so you pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
 
 ```js
 import { readFile } from "node:fs/promises";
@@ -269,6 +269,45 @@ console.log(doc.producer.leavesMachine, viaVision.markdown);
 ```
 
 `estimate` makes no request. The same bytes and options converted again come from the cache; pass `force: true` to ask again. A missing key rejects with `credential_missing` before any request.
+
+## Convert with Azure
+
+Set the endpoint and key variables below to the HTTPS resource origins and keys for your Azure services. Install the [Document Intelligence peer](api.md#azure) for the PDF example. Content Understanding needs an analyzer configured for video on the resource.
+
+```js
+import { readFile } from "node:fs/promises";
+import {
+  azureContentUnderstandingConverter,
+  azureDocumentIntelligenceConverter,
+  convert,
+} from "@clockgrove/groveconvert";
+
+const layout = azureDocumentIntelligenceConverter({
+  endpointEnv: "AZURE_DI_ENDPOINT",
+  keyEnv: "AZURE_DI_KEY",
+  retention: "provider-terms",
+});
+const scan = await convert(await readFile("scan.pdf"), {
+  converters: [layout],
+  converter: layout.id,
+  assets: true,
+});
+console.log(scan.document.markdown, scan.assets.size);
+
+const video = azureContentUnderstandingConverter({
+  endpointEnv: "AZURE_CU_ENDPOINT",
+  keyEnv: "AZURE_CU_KEY",
+  retention: "provider-terms",
+  onOperationId: (id) => console.log("Video operation", id),
+});
+const doc = await convert(await readFile("clip.mp4"), {
+  converters: [video],
+  converter: video.id,
+});
+console.log(doc.markdown, doc.segments, doc.anchors);
+```
+
+If conversion times out after submission, pass the saved id as `operationId` in the factory options and run the same example again for that file. Azure can return the result while the operation is still available.
 
 ## Add your own converter
 

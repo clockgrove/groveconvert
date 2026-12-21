@@ -21,3 +21,27 @@ test("the package entry exports the public API", () => {
   assert.ok(Array.isArray(groveconvert.priceTable));
   assert.ok(groveconvert.defaultRegistry().get(groveconvert.pdfConverter.id));
 });
+
+test("Azure routes require explicit selection and report unknown prices without sending input", async () => {
+  const options: groveconvert.AzureOptions = {
+    keyEnv: "GC_AZURE_TEST_KEY",
+    endpointEnv: "GC_AZURE_TEST_ENDPOINT",
+    retention: "provider-terms",
+    fetch: async () => assert.fail("unexpected request"),
+  };
+  const converters = [
+    groveconvert.azureDocumentIntelligenceConverter(options),
+    groveconvert.azureContentUnderstandingConverter(options),
+  ];
+  const registry = new groveconvert.Registry(converters);
+  await assert.rejects(registry.select("image/png"), { code: "hosted_not_named" });
+  for (const c of converters) {
+    assert.equal(groveconvert.defaultRegistry().get(c.id), undefined);
+    assert.equal(await registry.select("image/png", c.id), c);
+    assert.equal(groveconvert.priceTable.find((p) => p.converter === c.id)?.usdPerPage, "unknown");
+    const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010802000000", "hex");
+    const estimate = await groveconvert.estimate(png, { converters, converter: c.id });
+    assert.equal(estimate.price, "unknown");
+    assert.equal(estimate.calls, 1);
+  }
+});

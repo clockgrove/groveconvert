@@ -28,6 +28,11 @@ export {
   pdfConverter,
   xlsxConverter,
 } from "./converters/index.ts";
+export type { AzureOptions } from "./azure.ts";
+export type { AzureDocumentIntelligenceOptions } from "./converters/azure-document-intelligence.ts";
+export { azureDocumentIntelligenceConverter } from "./converters/azure-document-intelligence.ts";
+export type { AzureContentUnderstandingOptions } from "./converters/azure-content-understanding.ts";
+export { azureContentUnderstandingConverter } from "./converters/azure-content-understanding.ts";
 export type { MistralOcrOptions } from "./converters/mistral.ts";
 export { mistralOcrConverter } from "./converters/mistral.ts";
 export type { VisionOptions, VisionRoute } from "./converters/vision.ts";
