@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isVariableDeclaration } from "typescript/unstable/ast/is";
 import { API, type Symbol as TsSymbol, SymbolFlags } from "typescript/unstable/sync";
+import * as groveconvert from "../src/index.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -95,6 +96,13 @@ test("the API reference matches every package export and its declaration", async
     },
   );
   assert.deepEqual(entries.sort(), formatted.trim().split("\n\n").sort());
+
+  const values = new Set<string>();
+  for (const entry of entries) {
+    const name = entry?.match(/^export declare (?:class|const|function) (\w+)/)?.[1];
+    if (name) values.add(name);
+  }
+  assert.deepEqual(Object.keys(groveconvert).sort(), [...values].sort());
 
   await t.test("hosted factories take matching options and name credentials with Env", () => {
     const factories = [...shapes].filter(
