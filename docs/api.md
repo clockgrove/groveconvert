@@ -449,7 +449,7 @@ const doc = await convert(bytes, { converters: [mistral], converter: "mistral-oc
 
 ### Caching
 
-A converter that is not deterministic is cached, so the same input does not cost twice. The key is `cacheKey({ source, converter, revision, options })`: the sha256 of the input, the converter id, its `revision`, and a hash of the converter's own options (`model`, `retention`, and for vision `route`), the `hints`, the `ocr` options and whether assets were asked for. A hit is returned without a request, so it needs no key. `force: true` converts again and replaces the entry. `estimate` is never cached.
+A converter that is not deterministic is cached, so the same input does not cost twice. The key is `cacheKey({ source, converter, revision, options })`: the sha256 of the input, the converter id, its `revision`, and a hash of the converter's own options (`model`, `retention`, and for vision `route`), the `hints`, the `ocr` options, the `limits` and whether assets were asked for. A hit is returned without a request, so it needs no key. `force: true` converts again and replaces the entry. `estimate` is never cached.
 
 The default is one in-memory cache per process, holding 64 entries. Pass `cache` to use another:
 

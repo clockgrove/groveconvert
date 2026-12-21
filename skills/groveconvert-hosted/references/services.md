@@ -1,0 +1,164 @@
+# Hosted services
+
+Each entry assumes the pattern in the skill: construct, pass in `converters`, name in `converter`. All factories also accept `fetch`. Every `...Env` option takes the name of an environment variable, never its value. Install commands show the tested minimum version.
+
+- [Vision model](#vision-model)
+- [Mistral OCR](#mistral-ocr)
+- [Reducto Parse](#reducto-parse)
+- [Azure Document Intelligence](#azure-document-intelligence)
+- [Azure Content Understanding](#azure-content-understanding)
+- [Google Document AI](#google-document-ai)
+- [Amazon Textract](#amazon-textract)
+- [Context.dev and Jina Reader](#contextdev-and-jina-reader)
+
+## Vision model
+
+`npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109`
+
+```js
+// vision.mjs
+import { visionConverter } from "@clockgrove/groveconvert";
+
+export const hosted = visionConverter({
+  route: "openrouter", // or "vercel-ai-gateway"
+  model: "openai/gpt-5-mini", // any vision model, by the id the route uses
+  keyEnv: "OPENROUTER_API_KEY",
+});
+```
+
+- Reads PDF, PNG, JPEG, WebP, GIF. Anchors: `{ page }`.
+- One request per PDF page, so a long file is slow: raise `timeoutMs`.
+- Asks for zero data retention unless given `retention: "provider-terms"`.
+- Priced per token, so `estimate` says `"unknown"`. The actual cost is in `doc.metadata.properties.costUsd` when the route reports it.
+- `dpi` (default 150) sets the resolution of rendered pages.
+
+## Mistral OCR
+
+`npm install @mistralai/mistralai@4.2.0`
+
+```js
+// mistral.mjs
+import { mistralOcrConverter } from "@clockgrove/groveconvert";
+
+export const hosted = mistralOcrConverter({
+  keyEnv: "MISTRAL_API_KEY",
+  retention: "provider-terms",
+});
+```
+
+- Reads PDF, PNG, JPEG, WebP, AVIF. Anchors: `{ page }`, and `{ page, bbox }` in PDF points for images.
+- One request per file. `estimate` gives a price for the default model.
+- Pages past `maxPages` are dropped.
+
+## Reducto Parse
+
+`npm install reductoai@0.22.0`
+
+```js
+// reducto.mjs
+import { reductoConverter } from "@clockgrove/groveconvert";
+
+export const hosted = reductoConverter({
+  keyEnv: "REDUCTO_API_KEY",
+  retention: "provider-terms",
+});
+```
+
+- Reads PDF only. Anchors: `{ page, bbox }`, with `bbox` as fractions of the page's width and height.
+- Figure crops become assets; pass `assets: true` for the bytes.
+
+## Azure Document Intelligence
+
+`npm install @azure-rest/ai-document-intelligence@1.1.0`
+
+```js
+// azure-layout.mjs
+import { azureDocumentIntelligenceConverter } from "@clockgrove/groveconvert";
+
+export const hosted = azureDocumentIntelligenceConverter({
+  endpointEnv: "AZURE_DI_ENDPOINT", // holds https://NAME.cognitiveservices.azure.com, no path
+  keyEnv: "AZURE_DI_KEY",
+  retention: "provider-terms",
+});
+```
+
+- Reads PDF, PNG, JPEG, BMP, TIFF with the `prebuilt-layout` model.
+- Anchors: `{ page }`, and a `bbox` for tables and figures in PDF points or image pixels.
+- To survive a timeout, save the id given to `onOperationId`, then construct the converter again with `operationId` and pass the same bytes. That resumes the job without a second upload.
+
+## Azure Content Understanding
+
+No package to install.
+
+```js
+// azure-media.mjs
+import { azureContentUnderstandingConverter } from "@clockgrove/groveconvert";
+
+export const hosted = azureContentUnderstandingConverter({
+  endpointEnv: "AZURE_CU_ENDPOINT",
+  keyEnv: "AZURE_CU_KEY",
+  retention: "provider-terms",
+  onOperationId: (id) => console.error("operation", id),
+});
+```
+
+- The only converter for WAV, MP3 and MP4. Also reads PDF, PNG, JPEG, TIFF.
+- Anchors: `{ startS, endS }` in seconds for audio and video, `{ page }` for documents.
+- Picks a prebuilt analyzer by type. Set `analyzerId` for the user's own.
+- Transcription is slow: raise `timeoutMs` and keep the operation id, as above.
+
+## Google Document AI
+
+`npm install @google-cloud/documentai@10.4.1`
+
+```js
+// google.mjs
+import { googleDocumentAiConverter } from "@clockgrove/groveconvert";
+
+export const hosted = googleDocumentAiConverter({
+  processor: "projects/PROJECT/locations/us/processors/PROCESSOR",
+  keyEnv: "DOCUMENT_AI_TOKEN",
+  retention: "provider-terms",
+});
+```
+
+- Reads PDF, PNG, JPEG. The processor must be a Layout Parser.
+- `keyEnv` names a current OAuth access token, not an API key or a service-account file. The converter does not refresh it, so a long batch needs a new token.
+- Anchors: `{ page, bbox }`, usually as fractions of the page. No assets.
+
+## Amazon Textract
+
+`npm install @aws-sdk/client-textract@3.1194.0`
+
+```js
+// textract.mjs
+import { textractConverter } from "@clockgrove/groveconvert";
+
+export const hosted = textractConverter({
+  region: "us-west-2",
+  accessKeyIdEnv: "TEXTRACT_ACCESS_KEY_ID",
+  secretAccessKeyEnv: "TEXTRACT_SECRET_ACCESS_KEY",
+  sessionTokenEnv: "TEXTRACT_SESSION_TOKEN", // only for temporary credentials
+  retention: "provider-terms",
+});
+```
+
+- Reads PNG, JPEG and **single-page** PDF. For longer PDFs choose another service.
+- Takes no `keyEnv`, and does not search for AWS profiles or roles.
+- Anchors: `{ page, bbox }` as fractions of the page. No assets.
+
+## Context.dev and Jina Reader
+
+`npm install context.dev@3.44.1` for Context.dev. Jina Reader needs no package.
+
+```js
+// whole-document.mjs
+import { contextDevConverter, jinaReaderConverter } from "@clockgrove/groveconvert";
+
+export const context = contextDevConverter({ keyEnv: "CONTEXT_API_KEY" });
+export const jina = jinaReaderConverter({ keyEnv: "JINA_API_KEY" });
+```
+
+- Both read PDF, DOCX, PPTX, XLSX and return Markdown for the whole file: no page anchors, no assets.
+- Both use provider terms by default and refuse `retention: "zero"`.
+- Only the one named in `converter` receives the file, even when both are passed.

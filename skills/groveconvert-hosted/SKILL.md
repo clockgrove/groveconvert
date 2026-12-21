@@ -1,0 +1,100 @@
+---
+name: groveconvert-hosted
+description: Sends documents to cloud OCR, layout, transcription or vision-model services through @clockgrove/groveconvert - Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, or a vision model on OpenRouter or Vercel AI Gateway. Use when the user names one of these services with GroveConvert, wants better OCR or tables than the local result, needs to transcribe audio or video, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
+license: MIT
+compatibility: Node.js 26 or later, ESM, network access and an account with the chosen service
+---
+
+# GroveConvert hosted converters
+
+A hosted converter uploads the user's file to a third party and usually costs money. GroveConvert therefore never picks one by itself, and neither should you.
+
+## Before writing code
+
+1. **Try local first**, unless the user already chose a service. `convert(bytes, { name })` reads scans with OCR at no cost. Look at the actual Markdown and warnings.
+2. **Get the user's decision on the service.** Tell them the file is uploaded, to whom, and under which retention terms. A key already in the environment is not permission.
+3. **Never handle the key's value.** Converters take the *name* of an environment variable. Do not print it, write it to a file or ask for it in chat.
+
+## Choose a service
+
+| Need                                           | Factory                              | Default id                    |
+| ---------------------------------------------- | ------------------------------------ | ----------------------------- |
+| Zero data retention requested on every call    | `visionConverter`                    | `vision`                      |
+| Scans to Markdown with a known price           | `mistralOcrConverter`                | `mistral-ocr`                 |
+| Block positions and figure crops from PDFs     | `reductoConverter`                   | `reducto`                     |
+| Layout, tables and figures on Azure            | `azureDocumentIntelligenceConverter` | `azure-document-intelligence` |
+| Audio and video transcripts with timestamps    | `azureContentUnderstandingConverter` | `azure-content-understanding` |
+| Layout and tables on Google Cloud              | `googleDocumentAiConverter`          | `google-document-ai`          |
+| Layout and tables on AWS, one-page PDFs, images | `textractConverter`                 | `textract`                    |
+| Whole PDF, DOCX, PPTX or XLSX, no page anchors | `contextDevConverter`, `jinaReaderConverter` | `context-dev`, `jina-reader` |
+
+Prefer the cloud the user already has an account with. If answers must cite a page, do not choose Context.dev or Jina Reader: they return no page anchors.
+
+[references/services.md](references/services.md) has each one's install command, options, accepted types, anchor units and limits. Read the entry for the chosen service before writing its code.
+
+## Use it
+
+Construct the converter, pass it in `converters`, **and** name it in `converter`. With only the first, a type GroveConvert can read locally still converts locally, with no error.
+
+```js
+// hosted.mjs
+import { readFile } from "node:fs/promises";
+import {
+  ConvertError,
+  convert,
+  directoryCache,
+  estimate,
+  mistralOcrConverter,
+} from "@clockgrove/groveconvert";
+
+const file = process.argv[2] ?? "scan.pdf";
+const bytes = await readFile(file);
+const hosted = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY", retention: "provider-terms" });
+const options = {
+  name: file,
+  converters: [hosted],
+  converter: hosted.id,
+  cache: directoryCache(".groveconvert-cache"),
+  limits: { timeoutMs: 300_000 },
+};
+
+const plan = await estimate(bytes, options); // makes no request
+const cost = plan.price === "unknown" ? "unknown" : `$${plan.price.usd}`;
+console.error(`${plan.pages} pages, ${plan.calls} requests, cost ${cost}`);
+
+try {
+  const doc = await convert(bytes, options);
+  console.error(doc.producer); // leavesMachine: true, and the retention terms
+  console.log(doc.markdown);
+} catch (error) {
+  if (!(error instanceof ConvertError)) throw error;
+  console.error(error.code, error.details);
+}
+```
+
+- **Cost:** show the user the estimate before a paid batch. When `price` is `"unknown"`, say so; do not make up a number.
+- **Cache:** results are cached so a repeated file is not billed twice, but the default cache is in memory and ends with the process. Pass `directoryCache(dir)` for scripts and batches, and add the folder to `.gitignore`, because it holds document text. `force: true` pays again.
+- **Keep `limits` the same between runs.** They are part of the cache key, so changing one makes a new paid request.
+- **Timeout:** `timeoutMs` (default 60 seconds) covers the whole call, polling included. After a timeout the service may still finish and bill the work.
+- **Mixed folders:** a named converter fails with `converter_missing` on types it does not accept. Name it only for those types and let the rest convert locally. Email attachments always convert locally: to send a scanned one, convert the email with `assets: true`, take the attachment's bytes from `assets` by its `sha256`, and convert those on their own.
+
+## Retention
+
+`retention: "provider-terms"` states that the user accepts the service's own terms. Most factories refuse to construct without it. Add it only for a service the user chose, and tell them what it means.
+
+Only `visionConverter` can ask for zero data retention, and does so by default. If it fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
+
+## When it fails
+
+| Error                                                    | Do                                                                                  |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `hosted_not_named`                                       | Set `converter` to an id in `details.converters`, once the user has agreed          |
+| `credential_missing`                                     | Ask the user to set the variable in `details.keyEnv`. Nothing was sent              |
+| `convert_failed`, `reason: "credential_rejected"`        | The service refused the key. Ask the user to check it; do not retry                 |
+| `convert_failed` with `details.status`                   | The service failed. Retry 429 and 5xx a few times with backoff; fix other 4xx       |
+| `unavailable` with `details.reasons`                     | Run the install command it gives                                                    |
+| `invalid_input`                                          | Fix `details.option`; often a missing `retention: "provider-terms"`                 |
+
+## Test without uploading
+
+Every factory takes a `fetch`. Pass a fake one that returns a recorded reply, set the key variable to a dummy value in the test, and use a fresh `memoryCache()` per test so an earlier result does not hide a failure.

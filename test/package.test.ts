@@ -71,7 +71,7 @@ const sample: CanonicalDocument = {
   producer: { name: "converter", version: "1.2.3", converter: "local", leavesMachine: false },
 };
 
-test("the packed tarball installs with only dist, LICENSE and README.md and validates a sample document", {
+test("the packed tarball installs with only dist, skills, LICENSE and README.md and validates a sample document", {
   timeout: 120_000,
 }, (t) => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "groveconvert-package-"));
@@ -109,9 +109,19 @@ test("the packed tarball installs with only dist, LICENSE and README.md and vali
 
   const files = listFiles(installed).sort();
   const allowed = new Set(["LICENSE", "README.md", "package.json"]);
-  const unexpected = files.filter((file) => !allowed.has(file) && !file.startsWith("dist/"));
-  assert.deepEqual(unexpected, [], "the tarball holds files outside dist, LICENSE and README.md");
-  for (const required of ["LICENSE", "README.md", "dist/index.js", "dist/index.d.ts"]) {
+  const unexpected = files.filter((file) => !allowed.has(file) && !/^(dist|skills)\//.test(file));
+  assert.deepEqual(
+    unexpected,
+    [],
+    "the tarball holds files outside dist, skills, LICENSE and README.md",
+  );
+  for (const required of [
+    "LICENSE",
+    "README.md",
+    "dist/index.js",
+    "dist/index.d.ts",
+    "skills/groveconvert/SKILL.md",
+  ]) {
     assert.ok(files.includes(required), `${required} is missing from ${files.join(", ")}`);
   }
 
