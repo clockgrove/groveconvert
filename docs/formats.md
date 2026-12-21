@@ -142,7 +142,9 @@ The input is parsed and written back with the fixed serializer, so its style cha
 
 The [Reducto converter](api.md#reducto-parse) uploads a PDF only when named. The producer records `leavesMachine: true` and `retention: "provider-terms"`. Results are cached.
 
-Blocks appear in chunk order, including Markdown tables. A chunk without blocks contributes its own Markdown. Block anchors use 1-based `page` and normalized `bbox` coordinates `[left, top, right, bottom]`, measured from the top left as fractions of page width and height. Figure crops become assets. Missing or oversized crops produce warnings.
+Blocks appear in chunk order, including Markdown tables. A chunk without blocks contributes its own Markdown. Block anchors use 1-based `page` and normalized `bbox` coordinates `[left, top, right, bottom]`, measured from the top left as fractions of page width and height. Figure crops become assets.
+
+Each crop download is capped at the larger of 100 MiB and `maxBytes`. A missing crop or one that exceeds this cap produces an `image_missing` warning. With `assets: true`, a downloaded crop that exceeds the [asset limits](api.md#limits) stays listed in `document.assets`. Its bytes are omitted from the map and the document gets an `asset_over_limit` warning.
 
 ## Hosted: Mistral OCR and vision models
 
