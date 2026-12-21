@@ -130,14 +130,14 @@ An anchor names one place in the source. Segments and warnings point at anchors 
 
 Every anchor has `id`, a non-empty string, plus the keys of exactly one kind:
 
-| Kind     | Keys             | Rule                                                                         | Built-in sources                       |
-| -------- | ---------------- | ---------------------------------------------------------------------------- | -------------------------------------- |
-| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF, images, hosted layouts            |
-| section  | `section`        | Non-empty string naming the section.                                         | Word processing, HTML, Markdown, email |
-| time     | `startS`, `endS` | Seconds, each at least 0.                                                    | WebVTT, SRT                            |
-| sheet    | `sheet`, `range` | Non-empty strings. `range` is in A1 notation, such as `A1:C10`.              | Spreadsheets, CSV, TSV                 |
-| slide    | `slide`          | Integer, at least 1.                                                         | Presentations                          |
-| fragment | `fragment`       | Non-empty fragment identifier, such as `chapter-1`.                          | HTML                                   |
+| Kind     | Keys             | Rule                                                                         | Example sources                                         |
+| -------- | ---------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
+| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF, images (LiteParse), hosted layouts including Azure |
+| section  | `section`        | Non-empty string naming the section.                                         | Word processing, HTML, Markdown, email                  |
+| time     | `startS`, `endS` | Seconds, each at least 0.                                                    | WebVTT, SRT, Azure Content Understanding                |
+| sheet    | `sheet`, `range` | Non-empty strings. `range` is in A1 notation, such as `A1:C10`.              | Spreadsheets, CSV, TSV                                  |
+| slide    | `slide`          | Integer, at least 1.                                                         | Presentations                                           |
+| fragment | `fragment`       | Non-empty fragment identifier, such as `chapter-1`.                          | HTML                                                    |
 
 An anchor that mixes two kinds, such as `{ "id": "a1", "page": 1, "slide": 2 }`, fails validation. The TypeScript types reject it at compile time too.
 

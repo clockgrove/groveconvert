@@ -14,6 +14,18 @@ const perToken = "Vision models are priced per token, not per page; the cost dep
 /** Rates come only from a vendor page that was read; a row without one says "unknown". */
 export const priceTable: readonly PriceEntry[] = [
   {
+    converter: "azure-document-intelligence",
+    model: "prebuilt-layout",
+    usdPerPage: "unknown",
+    source: "https://azure.microsoft.com/en-us/pricing/details/document-intelligence/",
+  },
+  {
+    converter: "azure-content-understanding",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://azure.microsoft.com/en-us/pricing/details/content-understanding/",
+  },
+  {
     converter: "textract",
     model: "*",
     usdPerPage: "unknown",
