@@ -13,7 +13,7 @@ GroveConvert reads 28 formats and returns the same JSON document for every one: 
 - **Hosted only when named.** Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Context.dev, Jina Reader, Mistral OCR, Reducto and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
 - **Safe on untrusted files.** Each conversion runs in a worker thread with limits on size, pages, memory and time.
 
-**Status** — Preparing for 1.0.0. Starting with 1.0.0, the public API and canonical document format are stable throughout 1.x. See [Versioning](#versioning).
+**Status** — Stable: the public API and canonical document format do not break within 1.x. See [Versioning](#versioning).
 
 ## Quick start
 
@@ -249,7 +249,7 @@ A converter is a plain object with an `id`, the media types it `accepts`, and a 
 
 ## Versioning
 
-GroveConvert follows semantic versioning from 1.0.0 onward. A major release may change the public API or canonical document format. Minor and patch releases preserve both.
+GroveConvert follows semantic versioning. A major release may change the public API or canonical document format. Minor and patch releases preserve both.
 
 ## Requirements
 
