@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isVariableDeclaration } from "typescript/unstable/ast/is";
-import { API, SymbolFlags } from "typescript/unstable/sync";
+import { API, type Symbol as TsSymbol, SymbolFlags } from "typescript/unstable/sync";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -44,7 +44,7 @@ function declarations() {
     const shapes = new Map<string, string>();
     const credentials = new Map<string, string[]>();
     for (const exported of project.checker.getExportsOfModule(module)) {
-      const symbol =
+      const symbol: TsSymbol =
         exported.flags & SymbolFlags.Alias ? project.checker.getAliasedSymbol(exported) : exported;
       assert.equal(symbol.name, exported.name);
       assert.ok(symbol.declarations.length, exported.name);
