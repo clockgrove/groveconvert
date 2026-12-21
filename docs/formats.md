@@ -23,6 +23,32 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 
 `…` stands for `application/vnd.openxmlformats-officedocument.`.
 
+## Licences and install sizes
+
+Every default converter is in the default install. A hosted converter needs the optional peer named in Built on, installed at the pinned version.
+
+| Converter     | Kind    | Formats                                                | Built on                                                       | Licence                | Install size                                                                   |
+| ------------- | ------- | ------------------------------------------------------ | -------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| `pdf`         | default | PDF                                                    | `@firecrawl/pdf-inspector-wasm`                                | MIT                    | 6.0 MB                                                                         |
+| `anydoc`      | default | DOCX, DOCM, ODT, RTF, EPUB, PPTX, PPTM, ODP, XLSB, ODS | `@firecrawl/anydoc-wasm`                                       | MIT                    | 6.7 MB                                                                         |
+| `xlsx`        | default | XLSX, XLSM                                             | `read-excel-file`                                              | MIT                    | 2.9 MB                                                                         |
+| `csv`         | default | CSV, TSV                                               | `papaparse`, `chardet`                                         | MIT                    | 0.7 MB                                                                         |
+| `html`        | default | HTML                                                   | `hast-util-from-html`, `hast-util-to-mdast`                    | MIT                    | 0.2 MB                                                                         |
+| `markdown`    | default | Markdown                                               | `mdast-util-*`, `micromark-extension-*`, `yaml`                | MIT; ISC for `yaml`    | 1.2 MB                                                                         |
+| `email`       | default | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser`      | MIT-0; Apache-2.0; MIT | 1.8 MB                                                                         |
+| `captions`    | default | WebVTT, SRT                                            | `media-captions`                                               | MIT                    | 0.2 MB                                                                         |
+| `liteparse`   | default | PDF, images                                            | `@llamaindex/liteparse@2.26.0`, `@tesseract.js-data/eng@1.0.0` | Apache-2.0             | 85.1 MB: 71.2 MB LiteParse with the linux-x64 binary, 13.9 MB English OCR data |
+| `mistral-ocr` | hosted  | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                                   | Apache-2.0             | 44.0 MB                                                                        |
+| `vision`      | hosted  | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`               | Apache-2.0             | 21.0 MB                                                                        |
+
+Licence is the `license` field of each package. GroveConvert itself is MIT.
+
+Install sizes are the bytes of the package files on disk. For a default converter that is its own packages, a part of the default install above: shared dependencies are counted once there. For a hosted SDK it is the whole `node_modules` of a fresh `npm install --ignore-scripts` of the pinned versions, measured on linux-x64, 2026-12-20. `liteparse` carries a prebuilt binary per platform, so its size depends on the platform.
+
+Licence is the `license` field of each package. GroveConvert itself is MIT.
+
+Install sizes are the bytes of the package files on disk. For a default converter that is its own packages, a part of the default install: shared dependencies are counted once there. For a hosted SDK it is the whole `node_modules` of a fresh `npm install --ignore-scripts` of the pinned versions, measured on linux-x64. `liteparse` carries a prebuilt binary per platform, so its size depends on the platform.
+
 ## PDF
 
 This is the `pdf` converter, the text-layer engine. PDFs go to LiteParse unless you name `pdf` or LiteParse cannot load here; see [PDF and images with LiteParse](#pdf-and-images-with-liteparse).
