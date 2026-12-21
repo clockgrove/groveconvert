@@ -25,6 +25,18 @@ export const priceTable: readonly PriceEntry[] = [
     usdPerPage: "unknown",
     source: "https://azure.microsoft.com/en-us/pricing/details/content-understanding/",
   },
+  {
+    converter: "textract",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://aws.amazon.com/textract/pricing/",
+  },
+  {
+    converter: "google-document-ai",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://cloud.google.com/document-ai/pricing",
+  },
   // Mistral lists OCR 4.1 at $4 per 1,000 pages; mistral-ocr-latest and mistral-ocr-4 are its aliases.
   ...["mistral-ocr-latest", "mistral-ocr-4-1", "mistral-ocr-4"].map(
     (model): PriceEntry => ({
@@ -36,6 +48,12 @@ export const priceTable: readonly PriceEntry[] = [
       note: "OCR 4.1, $4 per 1,000 pages, without annotations.",
     }),
   ),
+  {
+    converter: "reducto",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://reducto.ai/pricing",
+  },
   {
     converter: "vision:vercel-ai-gateway",
     model: "*",

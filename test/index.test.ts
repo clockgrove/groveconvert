@@ -12,7 +12,10 @@ test("the package entry exports the public API", () => {
   assert.equal(typeof groveconvert.available, "function");
   assert.equal(typeof groveconvert.describe, "function");
   assert.equal(groveconvert.liteparseConverter.id, "liteparse");
+  assert.equal(typeof groveconvert.googleDocumentAiConverter, "function");
+  assert.equal(typeof groveconvert.textractConverter, "function");
   assert.equal(typeof groveconvert.mistralOcrConverter, "function");
+  assert.equal(typeof groveconvert.reductoConverter, "function");
   assert.equal(typeof groveconvert.visionConverter, "function");
   assert.equal(typeof groveconvert.visionPrompt, "string");
   assert.equal(typeof groveconvert.memoryCache, "function");

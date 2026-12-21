@@ -242,11 +242,17 @@ Assets with the same hash share one entry, so the file is written once per listi
 
 ## Convert a scan with a hosted service
 
-A scanned PDF has no text layer, so the local converters cannot read it. Hosted converters can; they send the file to a service, so you pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
+A scanned PDF has no text layer, so the local converters cannot read it. The three hosted converters below send the file to a service. Pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
 
 ```js
 import { readFile } from "node:fs/promises";
-import { convert, estimate, mistralOcrConverter, visionConverter } from "@clockgrove/groveconvert";
+import {
+  convert,
+  estimate,
+  mistralOcrConverter,
+  reductoConverter,
+  visionConverter,
+} from "@clockgrove/groveconvert";
 
 const bytes = await readFile("scan.pdf");
 
@@ -255,6 +261,11 @@ const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY", retention: "pro
 const plan = await estimate(bytes, { converters: [mistral], converter: "mistral-ocr" });
 console.log(plan.calls, plan.price); // 1, and { usd, source, read } or "unknown"
 const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
+
+// Reducto Parse returns block locations and figure assets for PDFs.
+const reducto = reductoConverter({ keyEnv: "REDUCTO_API_KEY", retention: "provider-terms" });
+const parsed = await convert(bytes, { converters: [reducto], converter: "reducto" });
+console.log(parsed.anchors, parsed.assets);
 
 // A vision model through OpenRouter; the model is your choice. Requests ask for zero data
 // retention by default (retention: "zero"), so the model needs a host that offers it;

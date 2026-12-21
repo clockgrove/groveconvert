@@ -20,7 +20,10 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | WebVTT, SRT                                 | `text/vtt`, `application/x-subrip`                                                                                                                                     | `captions`                            | `media-captions`                                                     |
 | PDF, PNG, JPEG, BMP, TIFF, hosted           | `application/pdf`, `image/png`, `image/jpeg`, `image/bmp`, `image/tiff`                                                                                                | `azure-document-intelligence` (named) | `@azure-rest/ai-document-intelligence` (optional peer)               |
 | PDF, PNG, JPEG, TIFF, WAV, MP3, MP4, hosted | `application/pdf`, `image/png`, `image/jpeg`, `image/tiff`, `audio/wav`, `audio/mpeg`, `video/mp4`                                                                     | `azure-content-understanding` (named) | Built-in `fetch`                                                     |
+| PDF, PNG, JPEG, hosted                      | `application/pdf`, `image/png`, `image/jpeg`                                                                                                                           | `google-document-ai` (named)          | `@google-cloud/documentai` (optional peer)                           |
+| Single-page PDF, PNG, JPEG, hosted          | `application/pdf`, `image/png`, `image/jpeg`                                                                                                                           | `textract` (named)                    | `@aws-sdk/client-textract` (optional peer)                           |
 | PDF, PNG, JPEG, WebP, AVIF, hosted          | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/avif`                                                                                               | `mistral-ocr` (named)                 | `@mistralai/mistralai` (optional peer)                               |
+| PDF, hosted                                 | `application/pdf`                                                                                                                                                      | `reducto` (named)                     | `reductoai` (optional peer)                                          |
 | PDF, PNG, JPEG, WebP, GIF, hosted           | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/gif`                                                                                                | `vision` (named)                      | `ai`, `@ai-sdk/openai-compatible` (optional peers)                   |
 
 `…` stands for `application/vnd.openxmlformats-officedocument.`.
@@ -42,7 +45,10 @@ Every default converter is in the default install. Install any hosted peers list
 | `liteparse`                   | default | PDF, images                                            | `@llamaindex/liteparse@2.26.0`, `@tesseract.js-data/eng@1.0.0` | Apache-2.0             | 85.1 MB: 71.2 MB LiteParse with the linux-x64 binary, 13.9 MB English OCR data |
 | `azure-document-intelligence` | hosted  | PDF, PNG, JPEG, BMP, TIFF                              | `@azure-rest/ai-document-intelligence@1.1.0`                   | MIT                    | Unmeasured                                                                     |
 | `azure-content-understanding` | hosted  | PDF, PNG, JPEG, TIFF, WAV, MP3, MP4                    | Built-in `fetch`                                               | —                      | No additional package                                                          |
+| `google-document-ai`          | hosted  | PDF, PNG, JPEG                                         | `@google-cloud/documentai@10.4.1`                              | Apache-2.0             | unmeasured                                                                     |
+| `textract`                    | hosted  | Single-page PDF, PNG, JPEG                             | `@aws-sdk/client-textract@3.1194.0`                            | Apache-2.0             | unmeasured                                                                     |
 | `mistral-ocr`                 | hosted  | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                                   | Apache-2.0             | 44.0 MB                                                                        |
+| `reducto`                     | hosted  | PDF                                                    | `reductoai@0.22.0`                                             | Apache-2.0             | Unmeasured                                                                     |
 | `vision`                      | hosted  | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`               | Apache-2.0             | 21.0 MB                                                                        |
 
 Licence is the `license` field of each package. GroveConvert itself is MIT.
@@ -146,6 +152,24 @@ The input is parsed and written back with the fixed serializer, so its style cha
 
 - Document Intelligence matches Markdown blocks to layout spans. Page anchors identify pages, and bounding boxes locate tables and figures in PDF points or image pixels. Figures are PNG assets. With `assets: true`, a figure over the byte limits produces an `asset_over_limit` warning.
 - Content Understanding maps document Markdown to page anchors and records `pageCount`. For audio and video it links Markdown and transcript blocks to time anchors in seconds. A block can overlap several segments or phrases.
+
+## Hosted layout analysis
+
+[Google Document AI and Amazon Textract](api.md#google-document-ai-and-amazon-textract) run only when named. Each sends the file to its regional service with `retention: "provider-terms"`.
+
+- **Markdown** includes headings, paragraphs and GFM tables in layout order.
+  - Google preserves heading levels 1–5, image OCR text and table captions. A `heading-3` block containing “Sales” becomes `### Sales`. Spanning cells leave covered positions blank, with column spans capped at 64.
+  - Textract matches layout tables to structured tables by shared blocks, then by the greatest bounding box overlap on the same page. Unmatched layout tables retain their text. Each list item has its own anchor.
+- **Anchors** identify each text block or table by its starting page and bounding box when available. See [coordinate units](format.md#anchors).
+- **Metadata** includes `pageCount` when known. Neither converter returns assets or warnings.
+
+## Hosted: Reducto Parse
+
+The [Reducto converter](api.md#reducto-parse) uploads a PDF only when named. The producer records `leavesMachine: true` and `retention: "provider-terms"`. Results are cached.
+
+Blocks appear in chunk order, including Markdown tables. A chunk without blocks contributes its own Markdown. Block anchors use 1-based `page` and normalized `bbox` coordinates `[left, top, right, bottom]`, measured from the top left as fractions of page width and height. Figure crops become assets.
+
+Each crop download is capped at the larger of 100 MiB and `maxBytes`. A missing crop or one that exceeds this cap produces an `image_missing` warning. With `assets: true`, a downloaded crop that exceeds the [asset limits](api.md#limits) stays listed in `document.assets`. Its bytes are omitted from the map and the document gets an `asset_over_limit` warning.
 
 ## Hosted: Mistral OCR and vision models
 

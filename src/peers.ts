@@ -36,11 +36,29 @@ export const azureDocumentPeer: Peer = {
   converter: "azure-document-intelligence",
   install: "npm install --save-exact @azure-rest/ai-document-intelligence@1.1.0",
 };
+export const textractPeer: Peer = {
+  name: "@aws-sdk/client-textract",
+  version: "3.1194.0",
+  converter: "textract",
+  install: "npm install --save-exact @aws-sdk/client-textract@3.1194.0",
+};
+export const googlePeer: Peer = {
+  name: "@google-cloud/documentai",
+  version: "10.4.1",
+  converter: "google-document-ai",
+  install: "npm install --save-exact @google-cloud/documentai@10.4.1",
+};
 export const mistralPeer: Peer = {
   name: "@mistralai/mistralai",
   version: "4.2.0",
   converter: "mistral-ocr",
   install: "npm install --save-exact @mistralai/mistralai@4.2.0",
+};
+export const reductoPeer: Peer = {
+  name: "reductoai",
+  version: "0.22.0",
+  converter: "reducto",
+  install: "npm install --save-exact reductoai@0.22.0",
 };
 export const aiPeer: Peer = {
   name: "ai",

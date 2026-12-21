@@ -33,8 +33,14 @@ export type { AzureDocumentIntelligenceOptions } from "./converters/azure-docume
 export { azureDocumentIntelligenceConverter } from "./converters/azure-document-intelligence.ts";
 export type { AzureContentUnderstandingOptions } from "./converters/azure-content-understanding.ts";
 export { azureContentUnderstandingConverter } from "./converters/azure-content-understanding.ts";
+export type { GoogleDocumentAiOptions } from "./converters/google.ts";
+export { googleDocumentAiConverter } from "./converters/google.ts";
+export type { TextractOptions } from "./converters/textract.ts";
+export { textractConverter } from "./converters/textract.ts";
 export type { MistralOcrOptions } from "./converters/mistral.ts";
 export { mistralOcrConverter } from "./converters/mistral.ts";
+export type { ReductoOptions } from "./converters/reducto.ts";
+export { reductoConverter } from "./converters/reducto.ts";
 export type { VisionOptions, VisionRoute } from "./converters/vision.ts";
 export { visionConverter, visionPrompt } from "./converters/vision.ts";
 export type { CacheKeyParts, CachedConversion, ConversionCache } from "./cache.ts";

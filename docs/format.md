@@ -130,16 +130,18 @@ An anchor names one place in the source. Segments and warnings point at anchors 
 
 Every anchor has `id`, a non-empty string, plus the keys of exactly one kind:
 
-| Kind     | Keys             | Rule                                                                         | Example sources                          |
-| -------- | ---------------- | ---------------------------------------------------------------------------- | ---------------------------------------- |
-| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF, images (LiteParse, Azure layout)    |
-| section  | `section`        | Non-empty string naming the section.                                         | Word processing, HTML, Markdown, email   |
-| time     | `startS`, `endS` | Seconds, each at least 0.                                                    | WebVTT, SRT, Azure Content Understanding |
-| sheet    | `sheet`, `range` | Non-empty strings. `range` is in A1 notation, such as `A1:C10`.              | Spreadsheets, CSV, TSV                   |
-| slide    | `slide`          | Integer, at least 1.                                                         | Presentations                            |
-| fragment | `fragment`       | Non-empty fragment identifier, such as `chapter-1`.                          | HTML                                     |
+| Kind     | Keys             | Rule                                                                         | Example sources                                         |
+| -------- | ---------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
+| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF, images (LiteParse), hosted layouts including Azure |
+| section  | `section`        | Non-empty string naming the section.                                         | Word processing, HTML, Markdown, email                  |
+| time     | `startS`, `endS` | Seconds, each at least 0.                                                    | WebVTT, SRT, Azure Content Understanding                |
+| sheet    | `sheet`, `range` | Non-empty strings. `range` is in A1 notation, such as `A1:C10`.              | Spreadsheets, CSV, TSV                                  |
+| slide    | `slide`          | Integer, at least 1.                                                         | Presentations                                           |
+| fragment | `fragment`       | Non-empty fragment identifier, such as `chapter-1`.                          | HTML                                                    |
 
 An anchor that mixes two kinds, such as `{ "id": "a1", "page": 1, "slide": 2 }`, fails validation. The TypeScript types reject it at compile time too.
+
+Google Document AI and Amazon Textract anchor text blocks and tables to the 1-based starting page. Coordinates start at the top left. For example, `{ "id": "a1", "page": 1, "bbox": [0, 0, 1, 0.25] }` covers the top quarter of a page in normalized coordinates. Textract uses normalized coordinates. Google prefers normalized vertices and falls back to absolute vertex coordinates when supplied instead. A nested Google block can inherit its parent’s box on the same page. Without geometry, the anchor has only its id and page.
 
 ## segments
 
