@@ -1,0 +1,41 @@
+{
+  "duration": 1.1,
+  "job_id": "sample",
+  "response_type": "parse",
+  "usage": { "num_pages": 1 },
+  "result": {
+    "type": "full",
+    "chunks": [
+      {
+        "content": "Quarterly results\n\n| Quarter | Revenue |\n| --- | --- |\n| Q1 | 75 |",
+        "embed": "Quarterly results",
+        "enriched": null,
+        "blocks": [
+          {
+            "type": "Text",
+            "content": "Quarterly results",
+            "bbox": { "left": 0, "top": 0, "width": 1, "height": 0.1, "page": 1 }
+          },
+          {
+            "type": "Table",
+            "content": "| Quarter | Revenue |\n| --- | --- |\n| Q1 | 75 |",
+            "bbox": { "left": 0.25, "top": 0.125, "width": 0.5, "height": 0.0625, "page": 1 }
+          }
+        ]
+      },
+      {
+        "content": "Bar chart showing quarterly revenue growth from Q1 to Q4...",
+        "embed": "Bar chart",
+        "enriched": null,
+        "blocks": [
+          {
+            "type": "Figure",
+            "bbox": { "left": 0.1, "top": 0.2, "width": 0.8, "height": 0.4, "page": 1 },
+            "content": "Bar chart showing quarterly revenue growth from Q1 to Q4...",
+            "image_url": "https://storage.reducto.ai/figures/abc123.png?X-Amz-Expires=3600"
+          }
+        ]
+      }
+    ]
+  }
+}
