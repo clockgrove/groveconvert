@@ -246,7 +246,12 @@ Install `context.dev@3.44.1` for Context.dev. Jina Reader needs no extra package
 
 ```js
 import { readFile } from "node:fs/promises";
-import { contextDevConverter, jinaReaderConverter, convert, estimate } from "@clockgrove/groveconvert";
+import {
+  contextDevConverter,
+  jinaReaderConverter,
+  convert,
+  estimate,
+} from "@clockgrove/groveconvert";
 
 const bytes = await readFile("document.pdf");
 const context = contextDevConverter({ keyEnv: "CONTEXT_API_KEY", retention: "provider-terms" });
