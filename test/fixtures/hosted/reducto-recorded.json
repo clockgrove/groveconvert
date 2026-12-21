@@ -1,0 +1,19 @@
+{
+  "duration": 11.35,
+  "usage": { "num_pages": 3, "credits": 4.0 },
+  "result": {
+    "chunks": [
+      {
+        "content": "# *** SAMPLE STATEMENT ***\n For informational purposes only",
+        "blocks": [
+          {
+            "type": "Title",
+            "content": "*** SAMPLE STATEMENT ***\n For informational purposes only",
+            "bbox": { "page": 1, "left": 0.351, "top": 0.029, "width": 0.296, "height": 0.057 },
+            "confidence": "high"
+          }
+        ]
+      }
+    ]
+  }
+}

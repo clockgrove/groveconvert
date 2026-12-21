@@ -1,0 +1,74 @@
+{
+  "status": "succeeded",
+  "analyzeResult": {
+    "apiVersion": "2024-11-30",
+    "modelId": "prebuilt-layout",
+    "stringIndexType": "utf16CodeUnit",
+    "contentFormat": "markdown",
+    "content": "# CONTOSO LTD. 📄\n\n<table><tr><td>INVOICE</td></tr></table>\n\n<figure>Logo</figure>",
+    "pages": [
+      {
+        "pageNumber": 1,
+        "unit": "inch",
+        "spans": [
+          {
+            "offset": 0,
+            "length": 59
+          }
+        ]
+      },
+      {
+        "pageNumber": 2,
+        "unit": "inch",
+        "spans": [
+          {
+            "offset": 61,
+            "length": 21
+          }
+        ]
+      }
+    ],
+    "tables": [
+      {
+        "rowCount": 1,
+        "columnCount": 1,
+        "cells": [
+          {
+            "rowIndex": 0,
+            "columnIndex": 0,
+            "content": "INVOICE"
+          }
+        ],
+        "spans": [
+          {
+            "offset": 19,
+            "length": 40
+          }
+        ],
+        "boundingRegions": [
+          {
+            "pageNumber": 1,
+            "polygon": [1, 2, 4, 2, 4, 3, 1, 3]
+          }
+        ]
+      }
+    ],
+    "figures": [
+      {
+        "id": "2.1",
+        "spans": [
+          {
+            "offset": 61,
+            "length": 21
+          }
+        ],
+        "boundingRegions": [
+          {
+            "pageNumber": 2,
+            "polygon": [2, 1, 4, 2, 3, 4, 1, 3]
+          }
+        ]
+      }
+    ]
+  }
+}

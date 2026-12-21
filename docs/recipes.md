@@ -265,11 +265,17 @@ console.log(doc.markdown, doc.metadata);
 
 ## Convert a scan with a hosted service
 
-For a scanned PDF, you can also try Mistral OCR or a vision model. They send the file to a service, so you pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
+A scanned PDF has no text layer, so the local converters cannot read it. You can also try Mistral OCR, Reducto Parse or a vision model. These three hosted converters send the file to a service. Pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
 
 ```js
 import { readFile } from "node:fs/promises";
-import { convert, estimate, mistralOcrConverter, visionConverter } from "@clockgrove/groveconvert";
+import {
+  convert,
+  estimate,
+  mistralOcrConverter,
+  reductoConverter,
+  visionConverter,
+} from "@clockgrove/groveconvert";
 
 const bytes = await readFile("scan.pdf");
 
@@ -278,6 +284,11 @@ const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY", retention: "pro
 const plan = await estimate(bytes, { converters: [mistral], converter: "mistral-ocr" });
 console.log(plan.calls, plan.price); // 1, and { usd, source, read } or "unknown"
 const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
+
+// Reducto Parse returns block locations and figure assets for PDFs.
+const reducto = reductoConverter({ keyEnv: "REDUCTO_API_KEY", retention: "provider-terms" });
+const parsed = await convert(bytes, { converters: [reducto], converter: "reducto" });
+console.log(parsed.anchors, parsed.assets);
 
 // A vision model through OpenRouter; the model is your choice. Requests ask for zero data
 // retention by default (retention: "zero"), so the model needs a host that offers it;
@@ -292,6 +303,45 @@ console.log(doc.producer.leavesMachine, viaVision.markdown);
 ```
 
 `estimate` makes no request. The same bytes and options converted again come from the cache; pass `force: true` to ask again. A missing key rejects with `credential_missing` before any request.
+
+## Convert with Azure
+
+Set the endpoint and key variables below to the HTTPS resource origins and keys for your Azure services. Install the [Document Intelligence peer](api.md#azure) for the PDF example. Content Understanding needs an analyzer configured for video on the resource.
+
+```js
+import { readFile } from "node:fs/promises";
+import {
+  azureContentUnderstandingConverter,
+  azureDocumentIntelligenceConverter,
+  convert,
+} from "@clockgrove/groveconvert";
+
+const layout = azureDocumentIntelligenceConverter({
+  endpointEnv: "AZURE_DI_ENDPOINT",
+  keyEnv: "AZURE_DI_KEY",
+  retention: "provider-terms",
+});
+const scan = await convert(await readFile("scan.pdf"), {
+  converters: [layout],
+  converter: layout.id,
+  assets: true,
+});
+console.log(scan.document.markdown, scan.assets.size);
+
+const video = azureContentUnderstandingConverter({
+  endpointEnv: "AZURE_CU_ENDPOINT",
+  keyEnv: "AZURE_CU_KEY",
+  retention: "provider-terms",
+  onOperationId: (id) => console.log("Video operation", id),
+});
+const doc = await convert(await readFile("clip.mp4"), {
+  converters: [video],
+  converter: video.id,
+});
+console.log(doc.markdown, doc.segments, doc.anchors);
+```
+
+If conversion times out after submission, pass the saved id as `operationId` in the factory options and run the same example again for that file. Azure can return the result while the operation is still available.
 
 ## Add your own converter
 

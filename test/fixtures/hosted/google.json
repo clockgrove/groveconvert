@@ -1,0 +1,48 @@
+{
+  "document": {
+    "documentLayout": {
+      "blocks": [
+        {
+          "pageSpan": { "pageStart": 1, "pageEnd": 1 },
+          "boundingBox": {
+            "normalizedVertices": [{}, { "x": 0.8 }, { "x": 0.8, "y": 0.1 }, { "y": 0.1 }]
+          },
+          "textBlock": {
+            "type": "title",
+            "text": "Report",
+            "blocks": [{ "textBlock": { "type": "paragraph", "text": "By quarter" } }]
+          }
+        },
+        {
+          "pageSpan": { "pageStart": 2, "pageEnd": 2 },
+          "boundingBox": {
+            "normalizedVertices": [
+              { "x": 0.1, "y": 0.2 },
+              { "x": 0.9, "y": 0.2 },
+              { "x": 0.9, "y": 0.7 },
+              { "x": 0.1, "y": 0.7 }
+            ]
+          },
+          "tableBlock": {
+            "headerRows": [
+              {
+                "cells": [
+                  { "blocks": [{ "textBlock": { "text": "Item" } }] },
+                  { "blocks": [{ "textBlock": { "text": "Q1" } }] }
+                ]
+              }
+            ],
+            "bodyRows": [
+              {
+                "cells": [
+                  { "blocks": [{ "textBlock": { "text": "Tea" } }] },
+                  { "blocks": [{ "textBlock": { "text": "12" } }] }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -40,7 +40,10 @@
   },
   "devDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",
+    "@aws-sdk/client-textract": "3.1194.0",
     "@biomejs/biome": "2.6.10",
+    "@google-cloud/documentai": "10.4.1",
+    "@azure-rest/ai-document-intelligence": "1.1.0",
     "@mistralai/mistralai": "4.2.0",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
@@ -49,6 +52,7 @@
     "ai": "7.1.15",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "reductoai": "0.22.0",
     "context.dev": "3.44.1",
     "typescript": "7.0.2",
     "zod": "4.6.7"
@@ -81,18 +85,34 @@
   },
   "peerDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",
+    "@aws-sdk/client-textract": "3.1194.0",
+    "@google-cloud/documentai": "10.4.1",
+    "@azure-rest/ai-document-intelligence": "1.1.0",
     "@mistralai/mistralai": "4.2.0",
     "ai": "7.1.15",
+    "reductoai": "0.22.0",
     "context.dev": "3.44.1"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai-compatible": {
       "optional": true
     },
+    "@aws-sdk/client-textract": {
+      "optional": true
+    },
+    "@google-cloud/documentai": {
+      "optional": true
+    },
+    "@azure-rest/ai-document-intelligence": {
+      "optional": true
+    },
     "@mistralai/mistralai": {
       "optional": true
     },
     "ai": {
+      "optional": true
+    },
+    "reductoai": {
       "optional": true
     },
     "context.dev": {
