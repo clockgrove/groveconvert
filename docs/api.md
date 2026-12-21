@@ -11,7 +11,9 @@ Every export comes from `@clockgrove/groveconvert`. The package is ESM and needs
 - [Errors](#errors)
 - [Converters and the registry](#converters-and-the-registry)
 - [available and describe](#available-and-describe)
+- [Hosted converters](#hosted-converters)
 - [Other exports](#other-exports)
+- [Public declarations](#public-declarations)
 
 ## convert
 
@@ -269,7 +271,9 @@ const routes = await describe();
 
 Nine converters send the file to a hosted service. They are not built in: you construct them and pass them in `converters`. They run only when `converter` names them. Otherwise the local converters run, and when only hosted ones accept the type the call fails with `hosted_not_named`, whose `details.hint` says how to name one and `details.converters` lists them. All set `leavesMachine`, `paid` and, because the reply varies, `deterministic: false`. A result's `producer.leavesMachine` is true when the content was sent off the machine, and `producer.retention` records the terms that applied (`"zero"` or `"provider-terms"`); local converters record none.
 
-The converters share `HostedOptions`. Textract replaces `keyEnv` with separate variable names for each credential.
+Each hosted factory `fooConverter` takes `FooOptions`, based on `HostedOptions`. Credential fields end in `Env` and hold environment variable names. Use `keyEnv` for a single key or token. Textract has separate `accessKeyIdEnv`, `secretAccessKeyEnv` and optional `sessionTokenEnv` fields. Both Azure services also take `endpointEnv`.
+
+The SDK install examples use the tested minimum versions. Each optional SDK accepts compatible updates under its npm caret range. For example, `reductoai@^0.22.0` accepts patches in the 0.22 line, and `ai@^7.1.15` accepts stable releases from 7.1.15 up to but excluding 8.0.0.
 
 | Option      | Meaning                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -298,7 +302,7 @@ If any required credential variable is unset or empty, `convert` rejects with `c
 
 Both [Azure converters](recipes.md#convert-with-azure) take `AzureOptions`, which extends `HostedOptions`. Set `retention: "provider-terms"` explicitly. Each request uses the key in `keyEnv` and the HTTPS resource origin in `endpointEnv`. Supply variable names only. The origin can end in a slash and must have no credentials, resource path, query or fragment.
 
-- `azureDocumentIntelligenceConverter(options: AzureDocumentIntelligenceOptions)` has id `azure-document-intelligence`. Install `npm install --save-exact @azure-rest/ai-document-intelligence@1.1.0`. The SDK sends the file to `prebuilt-layout` for Markdown and figures. Pass `assets: true` to `convert` to download figure bytes.
+- `azureDocumentIntelligenceConverter(options: AzureDocumentIntelligenceOptions)` has id `azure-document-intelligence`. Install `npm install @azure-rest/ai-document-intelligence@1.1.0`. The SDK sends the file to `prebuilt-layout` for Markdown and figures. Pass `assets: true` to `convert` to download figure bytes.
 - `azureContentUnderstandingConverter(options: AzureContentUnderstandingOptions)` has id `azure-content-understanding` and uses REST with no optional peer. It selects `prebuilt-documentSearch` for PDFs and images, `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video. Set `analyzerId` to use a different analyzer on the resource. Use 1–64 ASCII letters, digits, periods, underscores or hyphens. Audio and video transcripts have time anchors for individual WebVTT cues. Missing phrases appear in chronological order.
 
 Use the optional `onOperationId(id)` callback to save the id after submission. To resume, construct the same converter with `operationId` and pass the original input. This polls the existing operation without uploading or invoking the callback again. Polling honors `Retry-After`, defaults to two seconds and stops at `limits.timeoutMs`. A cache hit skips submission, polling and the callback. Use `force: true` to bypass it. Cache keys include the environment variable names, analyzer or model and any operation id. Use a separate cache or force conversion if you change resources under the same variable names.
@@ -310,8 +314,8 @@ For Azure, `estimate` reports the minimum request count in `calls`. A new analys
 Install the SDK for the service you use.
 
 ```sh
-npm install --save-exact @google-cloud/documentai@10.4.1
-npm install --save-exact @aws-sdk/client-textract@3.1194.0
+npm install @google-cloud/documentai@10.4.1
+npm install @aws-sdk/client-textract@3.1194.0
 ```
 
 Both converters accept PDF, PNG and JPEG. Each sends the whole file in one synchronous request and requires `retention: "provider-terms"`. Provider size and page limits apply. Use a single-page PDF for Textract. Both support optional `fetch` and `id` overrides. Neither SDK searches for credentials.
@@ -354,7 +358,7 @@ Both return [anchored text and tables](formats.md#hosted-layout-analysis).
 ### Reducto Parse
 
 ```sh
-npm install --save-exact reductoai@0.22.0
+npm install reductoai@0.22.0
 ```
 
 ```ts
@@ -374,7 +378,7 @@ jinaReaderConverter(options: JinaReaderOptions): Converter
 
 Both accept PDF, DOCX, PPTX and XLSX uploads and take `HostedOptions` plus an optional `id` (default `"context-dev"` or `"jina-reader"`, respectively). Only `keyEnv` is required. Both default to `retention: "provider-terms"` and reject `"zero"` at construction with `invalid_input`. Each estimates one request at an unknown price and counts PDF pages locally. For Office files, both report `pages: 1` and `pagesExact: false`. A cache miss uploads the entire file in one POST.
 
-- Run `npm install --save-exact context.dev@3.44.1` for [Context.dev Parse](https://docs.context.dev/parse/overview). The SDK sends raw bytes with the detected file extension and enables OCR only for PDFs. Its [ParseHandleResponse](https://unpkg.com/context.dev@3.44.1/resources/parse.d.ts) specifies GitHub Flavored Markdown in `markdown`. The response's `type` becomes `metadata.properties.type`.
+- Run `npm install context.dev@3.44.1` for [Context.dev Parse](https://docs.context.dev/parse/overview). The SDK sends raw bytes with the detected file extension and enables OCR only for PDFs. Its [ParseHandleResponse](https://unpkg.com/context.dev@3.44.1/resources/parse.d.ts) specifies GitHub Flavored Markdown in `markdown`. The response's `type` becomes `metadata.properties.type`.
 - [Jina Reader](https://r.jina.ai/docs) uses the runtime's `fetch` without an SDK. It posts a base64 PDF in the JSON field `pdf` or Office bytes in the multipart field `file` to `https://r.jina.ai/`. It accepts no URL. [Reader’s upload guide](https://github.com/jina-ai/reader/blob/main/cookbooks.md#pdf-and-office-files) describes its server-side use of LibreOffice for Office files. GroveConvert reads Markdown from `data.content`. Nonempty `data.title` and `data.description` become `metadata.title` and `metadata.properties.description`.
 
 See the [PDF example](recipes.md#choose-a-hosted-pdf-converter) for selecting one service.
@@ -382,7 +386,7 @@ See the [PDF example](recipes.md#choose-a-hosted-pdf-converter) for selecting on
 ### Mistral OCR
 
 ```sh
-npm install --save-exact @mistralai/mistralai@4.2.0
+npm install @mistralai/mistralai@4.2.0
 ```
 
 ```ts
@@ -404,7 +408,7 @@ The file goes to the Mistral API. How long Mistral keeps it follows the terms of
 ### Vision models
 
 ```sh
-npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109
+npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109
 ```
 
 ```ts
@@ -474,3 +478,823 @@ const small = memoryCache(8);
 | `AnchorBook`                                                                                                                                                                                                                                             | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`                                                                                    | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Types                                                                                                                                                                                                                                                    | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`, `HostedOptions`, `AzureOptions`, `AzureDocumentIntelligenceOptions`, `AzureContentUnderstandingOptions`, `GoogleDocumentAiOptions`, `TextractOptions`, `ContextDevOptions`, `JinaReaderOptions`, `MistralOcrOptions`, `ReductoOptions`, `VisionOptions`, `VisionRoute`, `ConversionCache`, `CachedConversion`, `CacheKeyParts`, `PriceEntry`, `PriceQuote`, `Retention`. |
+
+## Public declarations
+
+These TypeScript declarations cover the package root. The two `convert` overloads show how requesting assets changes the result. In the signatures, `Root` comes from `mdast` and `Options` from `mdast-util-to-markdown`. Three internal helpers occur in public types. `Exclusive<T>` disallows fields belonging to other anchor variants, `AnchorLocation` is an anchor without its id, and `LiteParseModule` is the [LiteParse adapter interface](../src/liteparse-types.ts) used by the optional vision loader.
+
+### Conversion and detection
+
+```ts
+export interface ConvertAssetsOptions extends ConvertOptions {
+  assets: true;
+}
+
+export type ConvertInput =
+  | Uint8Array
+  | ArrayBuffer
+  | ReadableStream<Uint8Array>
+  | AsyncIterable<Uint8Array>;
+
+export interface ConvertOptions {
+  name?: string;
+  hints?: Hints;
+  ocr?: OcrOptions;
+  limits?: Partial<Limits>;
+  converter?: string;
+  converters?: Converter[];
+  cache?: ConversionCache;
+  force?: boolean;
+}
+
+export interface DocumentWithAssets {
+  document: CanonicalDocument;
+  assets: Map<string, Uint8Array>;
+}
+
+export declare function convert(
+  input: ConvertInput,
+  options: ConvertAssetsOptions,
+): Promise<DocumentWithAssets>;
+export declare function convert(
+  input: ConvertInput,
+  options?: ConvertOptions,
+): Promise<CanonicalDocument>;
+
+export declare function detectMediaType(
+  bytes: Uint8Array,
+  name?: string,
+  hints?: Hints,
+): Promise<string>;
+
+export declare function estimate(input: ConvertInput, options?: ConvertOptions): Promise<Estimate>;
+
+export interface Limits {
+  maxBytes: number;
+  maxZipEntries: number;
+  maxInflatedBytes: number;
+  maxAttachmentDepth: number;
+  maxPages: number;
+  timeoutMs: number;
+  maxMemoryMb: number;
+}
+
+export declare const defaultLimits: Readonly<Limits>;
+```
+
+### Converter interface and availability
+
+```ts
+export interface Converter {
+  readonly id: string;
+  readonly revision: string;
+  readonly accepts: readonly string[];
+  readonly leavesMachine: boolean;
+  readonly retention?: Retention;
+  readonly paid: boolean;
+  readonly deterministic: boolean;
+  readonly options?: Readonly<Record<string, unknown>>;
+  available(): Promise<boolean>;
+  unavailableReason?(): Promise<string | undefined>;
+  estimate(input: ConverterInput): Promise<Estimate>;
+  convert(input: ConverterInput): Promise<ConverterResult>;
+}
+
+export interface ConverterInput {
+  bytes: Uint8Array;
+  name?: string;
+  mediaType: string;
+  hints: Hints;
+  limits: Limits;
+  depth: number;
+  ocr?: OcrOptions;
+  keepAssets?: boolean;
+  convertChild?: (child: {
+    bytes: Uint8Array;
+    name?: string;
+    hints?: Hints;
+  }) => Promise<CanonicalDocument>;
+}
+
+export interface ConverterResult {
+  tree: Root;
+  metadata?: Omit<DocumentMetadata, "mediaType">;
+  anchors: Anchor[];
+  warnings: Warning[];
+  assets: Asset[];
+  children?: CanonicalDocument[];
+  assetBytes?: Map<string, Uint8Array>;
+}
+
+export interface Estimate {
+  mediaType: string;
+  bytes: number;
+  pages: number;
+  pagesExact: boolean;
+  pagesNeedingOcr?: number;
+  calls?: number;
+  price?: PriceQuote | "unknown";
+}
+
+export interface Hints {
+  mediaType?: string;
+  encoding?: string;
+  language?: string;
+}
+
+export interface OcrOptions {
+  tessdataPath?: string;
+  language?: string;
+}
+
+export interface PriceQuote {
+  usd: number;
+  source: string;
+  read: string;
+}
+
+export interface Availability {
+  converters: string[];
+  missing: MissingPeer[];
+}
+
+export interface MediaTypeRoute {
+  mediaType: string;
+  converter?: string;
+  candidates: string[];
+  hosted: string[];
+}
+
+export interface MissingPeer {
+  name: string;
+  version: string;
+  install: string;
+  converter: string;
+  found?: string;
+  error?: string;
+}
+
+export declare function available(): Promise<Availability>;
+
+export declare function describe(options?: { converters?: Converter[] }): Promise<MediaTypeRoute[]>;
+
+export declare class Registry {
+  #private;
+  constructor(converters?: Iterable<Converter>);
+  register(c: Converter): this;
+  list(): Converter[];
+  get(id: string): Converter | undefined;
+  select(mediaType: string, named?: string): Promise<Converter>;
+}
+```
+
+### Built-in converters
+
+```ts
+export declare const anydocConverter: Converter;
+
+export declare const captionsConverter: Converter;
+
+export declare const csvConverter: Converter;
+
+export declare function defaultRegistry(): Registry;
+
+export declare const emailConverter: Converter;
+
+export declare const htmlConverter: Converter;
+
+export declare const liteparseConverter: Converter;
+
+export declare const markdownConverter: Converter;
+
+export declare const pdfConverter: Converter;
+
+export declare const xlsxConverter: Converter;
+```
+
+### Hosted factories and options
+
+```ts
+export interface HostedOptions {
+  keyEnv: string;
+  fetch?: typeof fetch;
+  retention?: Retention;
+}
+
+export interface AzureOptions extends HostedOptions {
+  endpointEnv: string;
+  operationId?: string;
+  onOperationId?: (id: string) => void;
+}
+
+export type AzureDocumentIntelligenceOptions = AzureOptions;
+
+export declare function azureDocumentIntelligenceConverter(
+  options: AzureDocumentIntelligenceOptions,
+): Converter;
+
+export interface AzureContentUnderstandingOptions extends AzureOptions {
+  analyzerId?: string;
+}
+
+export declare function azureContentUnderstandingConverter(
+  options: AzureContentUnderstandingOptions,
+): Converter;
+
+export interface GoogleDocumentAiOptions extends HostedOptions {
+  processor: string;
+  id?: string;
+}
+
+export declare function googleDocumentAiConverter(options: GoogleDocumentAiOptions): Converter;
+
+export interface TextractOptions extends Omit<HostedOptions, "keyEnv"> {
+  region: string;
+  accessKeyIdEnv: string;
+  secretAccessKeyEnv: string;
+  sessionTokenEnv?: string;
+  id?: string;
+}
+
+export declare function textractConverter(options: TextractOptions): Converter;
+
+export interface ContextDevOptions extends HostedOptions {
+  id?: string;
+}
+
+export declare function contextDevConverter(options: ContextDevOptions): Converter;
+
+export interface JinaReaderOptions extends HostedOptions {
+  id?: string;
+}
+
+export declare function jinaReaderConverter(options: JinaReaderOptions): Converter;
+
+export interface MistralOcrOptions extends HostedOptions {
+  model?: string;
+  id?: string;
+  serverURL?: string;
+}
+
+export declare function mistralOcrConverter(options: MistralOcrOptions): Converter;
+
+export type ReductoOptions = HostedOptions;
+
+export declare function reductoConverter(options: ReductoOptions): Converter;
+
+export interface VisionOptions extends HostedOptions {
+  route: VisionRoute;
+  model: string;
+  id?: string;
+  dpi?: number;
+  liteparse?: () => Promise<LiteParseModule | undefined>;
+}
+
+export type VisionRoute = "vercel-ai-gateway" | "openrouter";
+
+export declare function visionConverter(options: VisionOptions): Converter;
+
+export declare const visionPrompt: string;
+```
+
+### Caching and prices
+
+```ts
+export interface CacheKeyParts {
+  source: string;
+  converter: string;
+  revision: string;
+  options: string;
+}
+
+export interface CachedConversion {
+  document: CanonicalDocument;
+  assets?: Map<string, Uint8Array>;
+}
+
+export interface ConversionCache {
+  get(key: string): Promise<CachedConversion | undefined>;
+  set(key: string, value: CachedConversion): Promise<void>;
+}
+
+export declare function cacheKey(parts: CacheKeyParts): string;
+
+export declare function directoryCache(dir: string): ConversionCache;
+
+export declare function memoryCache(maxEntries?: number): ConversionCache;
+
+export interface PriceEntry {
+  converter: string;
+  model: string;
+  usdPerPage: number | "unknown";
+  source: string;
+  read?: string;
+  note?: string;
+}
+
+export declare const priceTable: readonly PriceEntry[];
+```
+
+### Documents and anchors
+
+```ts
+export type Anchor =
+  | PageAnchor
+  | SectionAnchor
+  | TimeAnchor
+  | SheetAnchor
+  | SlideAnchor
+  | FragmentAnchor;
+
+export interface Asset {
+  id: string;
+  name: string;
+  mediaType: string;
+  byteLength?: number;
+  sha256?: string;
+  anchor?: string;
+}
+
+export type BoundingBox = [x0: number, y0: number, x1: number, y1: number];
+
+export interface CanonicalDocument {
+  markdown: string;
+  metadata: DocumentMetadata;
+  anchors: Anchor[];
+  segments: Segment[];
+  assets: Asset[];
+  warnings: Warning[];
+  producer: Producer;
+  children?: CanonicalDocument[];
+}
+
+export interface DocumentMetadata {
+  mediaType: string;
+  title?: string;
+  authors?: string[];
+  language?: string;
+  created?: string;
+  modified?: string;
+  pageCount?: number;
+  properties?: Record<string, string | number | boolean | string[]>;
+}
+
+export type FragmentAnchor = Exclusive<{
+  id: string;
+  fragment: string;
+}>;
+
+export type PageAnchor = Exclusive<{
+  id: string;
+  page: number;
+  bbox?: BoundingBox;
+}>;
+
+export interface Producer {
+  name: string;
+  version: string;
+  converter: string;
+  leavesMachine: boolean;
+  retention?: Retention;
+}
+
+export type Retention = "zero" | "provider-terms";
+
+export type SectionAnchor = Exclusive<{
+  id: string;
+  section: string;
+}>;
+
+export interface Segment {
+  start: number;
+  end: number;
+  anchors: string[];
+}
+
+export type SheetAnchor = Exclusive<{
+  id: string;
+  sheet: string;
+  range: string;
+}>;
+
+export type SlideAnchor = Exclusive<{
+  id: string;
+  slide: number;
+}>;
+
+export type TimeAnchor = Exclusive<{
+  id: string;
+  startS: number;
+  endS: number;
+}>;
+
+export interface Warning {
+  code: string;
+  message: string;
+  anchor?: string;
+}
+
+export declare class AnchorBook {
+  #private;
+  add(location: AnchorLocation): string;
+  list(): Anchor[];
+}
+
+export declare function serialize(tree: Root): {
+  markdown: string;
+  segments: Segment[];
+};
+
+export declare const toMarkdownOptions: Options;
+```
+
+### Conversion errors
+
+```ts
+export type ErrorCode =
+  | "unsupported_media"
+  | "converter_missing"
+  | "input_refused"
+  | "hosted_not_named"
+  | "credential_missing"
+  | "convert_failed"
+  | "unavailable"
+  | "invalid_input";
+
+export interface ErrorDetails {
+  mediaType?: string;
+  limit?: keyof Limits;
+  reason?: string;
+  converter?: string;
+  [key: string]: unknown;
+}
+
+export declare class ConvertError extends Error {
+  readonly code: ErrorCode;
+  readonly details: ErrorDetails;
+  constructor(code: ErrorCode, message: string, details?: ErrorDetails, options?: ErrorOptions);
+}
+
+export declare const errorCodes: readonly ErrorCode[];
+```
+
+### Canonical document schema
+
+```ts
+export type CanonicalDocumentSchema = typeof canonicalDocumentSchema;
+
+export declare const canonicalDocumentSchema: {
+  readonly $schema: "https://json-schema.org/draft/2020-12/schema";
+  readonly title: "Canonical document";
+  readonly description: "Markdown plus metadata, anchors, segments, assets, warnings and producer for a converted document.";
+  readonly type: "object";
+  readonly additionalProperties: false;
+  readonly required: readonly [
+    "markdown",
+    "metadata",
+    "anchors",
+    "segments",
+    "assets",
+    "warnings",
+    "producer",
+  ];
+  readonly properties: {
+    readonly markdown: {
+      readonly type: "string";
+    };
+    readonly metadata: {
+      readonly $ref: "#/$defs/metadata";
+    };
+    readonly anchors: {
+      readonly type: "array";
+      readonly items: {
+        readonly $ref: "#/$defs/anchor";
+      };
+    };
+    readonly segments: {
+      readonly type: "array";
+      readonly items: {
+        readonly $ref: "#/$defs/segment";
+      };
+    };
+    readonly assets: {
+      readonly type: "array";
+      readonly items: {
+        readonly $ref: "#/$defs/asset";
+      };
+    };
+    readonly warnings: {
+      readonly type: "array";
+      readonly items: {
+        readonly $ref: "#/$defs/warning";
+      };
+    };
+    readonly producer: {
+      readonly $ref: "#/$defs/producer";
+    };
+    readonly children: {
+      readonly type: "array";
+      readonly items: {
+        readonly $ref: "#";
+      };
+    };
+  };
+  readonly $defs: {
+    readonly metadata: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["mediaType"];
+      readonly properties: {
+        readonly mediaType: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly title: {
+          readonly type: "string";
+        };
+        readonly authors: {
+          readonly type: "array";
+          readonly items: {
+            readonly type: "string";
+          };
+        };
+        readonly language: {
+          readonly type: "string";
+        };
+        readonly created: {
+          readonly type: "string";
+          readonly format: "date-time";
+        };
+        readonly modified: {
+          readonly type: "string";
+          readonly format: "date-time";
+        };
+        readonly pageCount: {
+          readonly type: "integer";
+          readonly minimum: 1;
+        };
+        readonly properties: {
+          readonly type: "object";
+          readonly additionalProperties: {
+            readonly anyOf: readonly [
+              {
+                readonly type: "string";
+              },
+              {
+                readonly type: "number";
+              },
+              {
+                readonly type: "boolean";
+              },
+              {
+                readonly type: "array";
+                readonly items: {
+                  readonly type: "string";
+                };
+              },
+            ];
+          };
+        };
+      };
+    };
+    readonly boundingBox: {
+      readonly type: "array";
+      readonly prefixItems: readonly [
+        {
+          readonly type: "number";
+        },
+        {
+          readonly type: "number";
+        },
+        {
+          readonly type: "number";
+        },
+        {
+          readonly type: "number";
+        },
+      ];
+      readonly minItems: 4;
+      readonly items: false;
+    };
+    readonly pageAnchor: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["id", "page"];
+      readonly properties: {
+        readonly id: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly page: {
+          readonly type: "integer";
+          readonly minimum: 1;
+        };
+        readonly bbox: {
+          readonly $ref: "#/$defs/boundingBox";
+        };
+      };
+    };
+    readonly sectionAnchor: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["id", "section"];
+      readonly properties: {
+        readonly id: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly section: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+      };
+    };
+    readonly timeAnchor: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["id", "startS", "endS"];
+      readonly properties: {
+        readonly id: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly startS: {
+          readonly type: "number";
+          readonly minimum: 0;
+        };
+        readonly endS: {
+          readonly type: "number";
+          readonly minimum: 0;
+        };
+      };
+    };
+    readonly sheetAnchor: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["id", "sheet", "range"];
+      readonly properties: {
+        readonly id: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly sheet: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly range: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+      };
+    };
+    readonly slideAnchor: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["id", "slide"];
+      readonly properties: {
+        readonly id: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly slide: {
+          readonly type: "integer";
+          readonly minimum: 1;
+        };
+      };
+    };
+    readonly fragmentAnchor: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["id", "fragment"];
+      readonly properties: {
+        readonly id: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly fragment: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+      };
+    };
+    readonly anchor: {
+      readonly oneOf: readonly [
+        {
+          readonly $ref: "#/$defs/pageAnchor";
+        },
+        {
+          readonly $ref: "#/$defs/sectionAnchor";
+        },
+        {
+          readonly $ref: "#/$defs/timeAnchor";
+        },
+        {
+          readonly $ref: "#/$defs/sheetAnchor";
+        },
+        {
+          readonly $ref: "#/$defs/slideAnchor";
+        },
+        {
+          readonly $ref: "#/$defs/fragmentAnchor";
+        },
+      ];
+    };
+    readonly segment: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["start", "end", "anchors"];
+      readonly properties: {
+        readonly start: {
+          readonly type: "integer";
+          readonly minimum: 0;
+        };
+        readonly end: {
+          readonly type: "integer";
+          readonly minimum: 0;
+        };
+        readonly anchors: {
+          readonly type: "array";
+          readonly items: {
+            readonly type: "string";
+            readonly minLength: 1;
+          };
+        };
+      };
+    };
+    readonly asset: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["id", "name", "mediaType"];
+      readonly properties: {
+        readonly id: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly name: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly mediaType: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly byteLength: {
+          readonly type: "integer";
+          readonly minimum: 0;
+        };
+        readonly sha256: {
+          readonly type: "string";
+          readonly pattern: "^[0-9a-f]{64}$";
+        };
+        readonly anchor: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+      };
+    };
+    readonly warning: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["code", "message"];
+      readonly properties: {
+        readonly code: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly message: {
+          readonly type: "string";
+        };
+        readonly anchor: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+      };
+    };
+    readonly producer: {
+      readonly type: "object";
+      readonly additionalProperties: false;
+      readonly required: readonly ["name", "version", "converter", "leavesMachine"];
+      readonly properties: {
+        readonly name: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly version: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly converter: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly leavesMachine: {
+          readonly type: "boolean";
+        };
+        readonly retention: {
+          readonly enum: readonly ["zero", "provider-terms"];
+        };
+      };
+    };
+  };
+};
+```
