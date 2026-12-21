@@ -1,0 +1,85 @@
+{
+  "running": { "status": "Running" },
+  "document": {
+    "status": "Succeeded",
+    "result": {
+      "analyzerId": "myAnalyzer",
+      "apiVersion": "2025-11-01",
+      "stringEncoding": "utf16",
+      "contents": [
+        {
+          "kind": "document",
+          "mimeType": "application/pdf",
+          "markdown": "# CONTOSO\n\nBalance",
+          "startPageNumber": 1,
+          "endPageNumber": 2,
+          "unit": "inch",
+          "pages": [
+            {
+              "pageNumber": 1,
+              "width": 8.5,
+              "height": 11,
+              "spans": [{ "offset": 0, "length": 9 }]
+            },
+            {
+              "pageNumber": 2,
+              "width": 8.5,
+              "height": 11,
+              "spans": [{ "offset": 11, "length": 7 }]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "audio": {
+    "status": "Succeeded",
+    "result": {
+      "contents": [
+        {
+          "kind": "audioVisual",
+          "mimeType": "audio/wav",
+          "startTimeMs": 0,
+          "endTimeMs": 3100,
+          "transcriptPhrases": [
+            { "startTimeMs": 250, "endTimeMs": 1070, "text": "Hello", "words": [] },
+            { "startTimeMs": 1900, "endTimeMs": 2980, "text": "World", "words": [] }
+          ]
+        }
+      ]
+    }
+  },
+  "video": {
+    "status": "Succeeded",
+    "result": {
+      "stringEncoding": "utf16",
+      "contents": [
+        {
+          "kind": "audioVisual",
+          "mimeType": "video/mp4",
+          "startTimeMs": 0,
+          "endTimeMs": 8000,
+          "markdown": "🎥 Intro\n\nWelcome",
+          "segments": [
+            {
+              "segmentId": "1",
+              "category": "Intro",
+              "startTimeMs": 0,
+              "endTimeMs": 8000,
+              "span": { "offset": 0, "length": 17 }
+            }
+          ],
+          "transcriptPhrases": [
+            {
+              "startTimeMs": 3500,
+              "endTimeMs": 7000,
+              "text": "Welcome",
+              "span": { "offset": 10, "length": 7 },
+              "words": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
