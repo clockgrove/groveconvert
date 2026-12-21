@@ -27,7 +27,6 @@ Save this as `notes.md`:
 
 ```markdown
 ---
-
 title: Release notes
 author: Ada Lovelace
 ---
