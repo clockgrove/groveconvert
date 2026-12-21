@@ -151,6 +151,8 @@ Two converters send a file to a service, for when a scan needs more than local O
 Each needs an optional peer, pinned to an exact version:
 
 ```sh
+npm install --save-exact @aws-sdk/client-textract@3.1194.0   # for textractConverter
+npm install --save-exact @google-cloud/documentai@10.4.1   # for googleDocumentAiConverter
 npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrConverter
 npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```

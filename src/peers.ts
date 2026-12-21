@@ -30,6 +30,18 @@ export const peers: readonly Peer[] = [native];
 
 const aiInstall = "npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
 /** Hosted SDK peers; kept out of `peers`, which lists the ones default converters use. */
+export const textractPeer: Peer = {
+  name: "@aws-sdk/client-textract",
+  version: "3.1194.0",
+  converter: "textract",
+  install: "npm install --save-exact @aws-sdk/client-textract@3.1194.0",
+};
+export const googlePeer: Peer = {
+  name: "@google-cloud/documentai",
+  version: "10.4.1",
+  converter: "google-document-ai",
+  install: "npm install --save-exact @google-cloud/documentai@10.4.1",
+};
 export const mistralPeer: Peer = {
   name: "@mistralai/mistralai",
   version: "4.2.0",
