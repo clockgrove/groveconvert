@@ -109,3 +109,69 @@ test("Textract requires explicit retention and never echoes service errors", asy
   });
   assert.equal(calls, 1);
 });
+
+function replay(response: unknown) {
+  Object.assign(process.env, {
+    GC_TEST_ACCESS: "named",
+    GC_TEST_SECRET: "key",
+    GC_TEST_SESSION: "temporary",
+  });
+  return convert(
+    bytes,
+    route(async () => Response.json(response)),
+  );
+}
+
+const child = (...Ids: string[]) => [{ Type: "CHILD", Ids }];
+const box = (Top: number) => ({
+  BoundingBox: { Left: 0, Top, Width: 0.5, Height: 0.125 },
+});
+
+test("Textract matches only related tables and retains unmatched layout text", async () => {
+  const doc = await replay({
+    Blocks: [
+      { BlockType: "LAYOUT_TABLE", Geometry: box(0), Relationships: child("first") },
+      { BlockType: "LINE", Id: "first", Text: "Unmatched" },
+      { BlockType: "LAYOUT_TABLE", Geometry: box(0.25), Relationships: child("second") },
+      { BlockType: "LINE", Id: "second", Text: "Tea" },
+      { BlockType: "LAYOUT_TABLE", Relationships: child("third") },
+      { BlockType: "LINE", Id: "third", Text: "Coffee", Relationships: child("word") },
+      { BlockType: "TABLE", Relationships: child("coffee") },
+      { BlockType: "CELL", Id: "coffee", Relationships: child("word") },
+      { BlockType: "WORD", Id: "word", Text: "Coffee" },
+      { BlockType: "TABLE", Geometry: box(0.25), Relationships: child("tea") },
+      { BlockType: "CELL", Id: "tea", Text: "Tea" },
+    ],
+  });
+  assert.equal(doc.markdown, "Unmatched\n\n| Tea |\n| --- |\n\n| Coffee |\n| ------ |\n");
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", page: 1, bbox: [0, 0, 0.5, 0.125] },
+    { id: "a2", page: 1, bbox: [0, 0.25, 0.5, 0.375] },
+    { id: "a3", page: 1 },
+  ]);
+});
+
+test("Textract anchors each nested list item once", async () => {
+  const doc = await replay({
+    Blocks: [
+      { BlockType: "LAYOUT_LIST", Relationships: child("a", "b") },
+      { BlockType: "LAYOUT_TEXT", Id: "a", Geometry: box(0), Relationships: child("l1") },
+      { BlockType: "LAYOUT_TEXT", Id: "b", Geometry: box(0.25), Relationships: child("l2") },
+      { BlockType: "LINE", Id: "l1", Text: "Tea" },
+      { BlockType: "LINE", Id: "l2", Text: "Coffee" },
+    ],
+  });
+  assert.equal(doc.markdown, "- Tea\n- Coffee\n");
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", page: 1, bbox: [0, 0, 0.5, 0.125] },
+    { id: "a2", page: 1, bbox: [0, 0.25, 0.5, 0.375] },
+  ]);
+  assert.deepEqual(
+    doc.segments.map((s) => s.anchors),
+    [["a1", "a2"]],
+  );
+});
+
+test("Textract rejects successful responses missing Blocks", async () => {
+  await assert.rejects(replay({}), { code: "convert_failed", details: { converter: "textract" } });
+});

@@ -1,5 +1,5 @@
 import type { Block } from "@aws-sdk/client-textract";
-import type { Root, RootContent, Table } from "mdast";
+import type { List, ListItem, Root, RootContent, Table } from "mdast";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterResult } from "../converter.ts";
 import { ConvertError } from "../errors.ts";
@@ -25,6 +25,26 @@ export interface TextractOptions extends Omit<HostedOptions, "keyEnv"> {
 
 const loadSdk = () => loadPeer(textractPeer, () => import("@aws-sdk/client-textract"));
 
+function overlap(a: Block, b: Block): number {
+  const { Left: ax, Top: ay, Width: aw, Height: ah } = a.Geometry?.BoundingBox ?? {};
+  const { Left: bx, Top: by, Width: bw, Height: bh } = b.Geometry?.BoundingBox ?? {};
+  if (
+    ax === undefined ||
+    ay === undefined ||
+    !aw ||
+    !ah ||
+    bx === undefined ||
+    by === undefined ||
+    !bw ||
+    !bh
+  )
+    return 0;
+  const w = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
+  const h = Math.min(ay + ah, by + bh) - Math.max(ay, by);
+  if (w <= 0 || h <= 0) return 0;
+  return (w * h) / (aw * ah + bw * bh - w * h);
+}
+
 function mapBlocks(blocks: Block[], pageCount: number, maxPages: number): ConverterResult {
   const tree: Root = { type: "root", children: [] };
   const book = new AnchorBook();
@@ -36,18 +56,25 @@ function mapBlocks(blocks: Block[], pageCount: number, maxPages: number): Conver
       .map((id) => byId.get(id))
       .filter((b) => b !== undefined);
 
-  function text(block: Block): string {
-    const words: string[] = [];
+  function* walk(block: Block, stopAtText = false): Generator<Block> {
     const seen = new Set<Block>();
     const stack = [block];
     while (stack.length) {
       const next = stack.pop();
       if (!next || seen.has(next)) continue;
       seen.add(next);
+      yield next;
+      if (stopAtText && (next.Text || next.SelectionStatus)) continue;
+      for (const child of children(next).reverse()) stack.push(child);
+    }
+  }
+
+  function text(block: Block): string {
+    const words: string[] = [];
+    for (const next of walk(block, true)) {
       if (next.Text) words.push(next.Text);
       else if (next.SelectionStatus)
         words.push(next.SelectionStatus === "SELECTED" ? "[x]" : "[ ]");
-      else for (const child of children(next).reverse()) stack.push(child);
     }
     return words.join(" ");
   }
@@ -78,30 +105,83 @@ function mapBlocks(blocks: Block[], pageCount: number, maxPages: number): Conver
   for (const layout of layouts) for (const child of children(layout)) nested.add(child);
   const tables = new Set(blocks.filter((b) => b.BlockType === "TABLE"));
   const pagesWithLayout = new Set(layouts.map((b) => b.Page ?? 1));
-  function append(block: Block) {
-    const page = block.Page ?? 1;
-    if (page > maxPages) return;
-    let source = block;
-    if (block.BlockType === "LAYOUT_TABLE") {
-      const linked = children(block).find((b) => b.BlockType === "TABLE");
-      const match = linked ?? [...tables].find((t) => (t.Page ?? 1) === page && !nested.has(t));
-      if (match) source = match;
+  // A layout table may reference LINEs sharing WORDs with a TABLE's cells.
+  // Reserve those matches before considering overlapping boxes.
+  const owner = new Map<Block, Block>();
+  for (const table of tables) for (const part of walk(table)) owner.set(part, table);
+  const matches = new Map<Block, Block>();
+  const layoutTables = layouts.filter((b) => b.BlockType === "LAYOUT_TABLE");
+  for (const layout of layoutTables) {
+    for (const part of walk(layout)) {
+      const table = owner.get(part);
+      if (table && (table.Page ?? 1) === (layout.Page ?? 1) && tables.delete(table)) {
+        matches.set(layout, table);
+        break;
+      }
     }
-    if (source.BlockType === "TABLE" && !tables.delete(source)) return;
-    const grid = source.BlockType === "TABLE" ? table(source) : undefined;
-    const value = grid ? "" : text(source);
-    if (!grid && !value) return;
+  }
+  for (const table of tables) {
+    let best: Block | undefined;
+    let score = 0;
+    for (const layout of layoutTables) {
+      if (matches.has(layout) || (layout.Page ?? 1) !== (table.Page ?? 1)) continue;
+      const area = overlap(layout, table);
+      if (area > score) {
+        best = layout;
+        score = area;
+      }
+    }
+    if (best) {
+      matches.set(best, table);
+      tables.delete(table);
+    }
+  }
+
+  function locate(source: Block, block: Block, page: number) {
     const {
       Left: x,
       Top: y,
       Width: w,
       Height: h,
     } = source.Geometry?.BoundingBox ?? block.Geometry?.BoundingBox ?? {};
-    const id = book.add(
+    return book.add(
       x !== undefined && y !== undefined && w !== undefined && h !== undefined
         ? { page, bbox: [x, y, x + w, y + h] }
         : { page },
     );
+  }
+
+  const listed = new Set<Block>();
+  function append(block: Block) {
+    const page = block.Page ?? 1;
+    if (page > maxPages) return;
+    if (block.BlockType === "LAYOUT_LIST") {
+      const list: List = { type: "list", ordered: false, spread: false, children: [] };
+      for (const item of children(block)) {
+        const itemPage = item.Page ?? page;
+        if (listed.has(item) || itemPage > maxPages) continue;
+        listed.add(item);
+        const value = text(item);
+        if (!value) continue;
+        list.children.push(
+          anchorBlock<ListItem>(
+            {
+              type: "listItem",
+              spread: false,
+              children: [{ type: "paragraph", children: [{ type: "text", value }] }],
+            },
+            locate(item, block, itemPage),
+          ),
+        );
+      }
+      if (list.children.length) tree.children.push(list);
+      return;
+    }
+    const source = matches.get(block) ?? block;
+    const grid = source.BlockType === "TABLE" ? table(source) : undefined;
+    const value = grid ? "" : text(block) || text(source);
+    if (!grid && !value) return;
+    const id = locate(source, block, page);
     const depth =
       block.BlockType === "LAYOUT_TITLE"
         ? 1
@@ -225,11 +305,8 @@ export function textractConverter(options: TextractOptions): Converter {
           }),
           { abortSignal: signal },
         );
-        return mapBlocks(
-          result.Blocks ?? [],
-          result.DocumentMetadata?.Pages ?? 1,
-          input.limits.maxPages,
-        );
+        if (!Array.isArray(result.Blocks)) throw new Error("Missing Textract Blocks");
+        return mapBlocks(result.Blocks, result.DocumentMetadata?.Pages ?? 1, input.limits.maxPages);
       } catch (error) {
         const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
           ?.httpStatusCode;
