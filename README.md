@@ -247,6 +247,18 @@ A sheet, slide, page or attachment that fails becomes an entry in `warnings`; th
 
 A converter is a plain object with an `id`, the media types it `accepts`, and a `convert` function that returns a Markdown tree (mdast) with anchors. GroveConvert writes the Markdown, the segments and the `producer` for it. Pass it in `converters`. [docs/recipes.md](docs/recipes.md#add-your-own-converter) has a complete example, and [docs/api.md](docs/api.md#converters-and-the-registry) lists every member.
 
+## Agent skills
+
+Three skills teach a coding agent to use this package well. Each is a folder in [skills/](skills), in the open `SKILL.md` format.
+
+| Skill                                                                          | Teaches an agent to                                                                         |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| [groveconvert](skills/groveconvert/SKILL.md)                                   | Convert files, act on warnings and errors, chunk for search and cite the source.            |
+| [groveconvert-hosted](skills/groveconvert-hosted/SKILL.md)                     | Choose and call a hosted service, with the user's consent, retention terms, cost and cache. |
+| [groveconvert-custom-converter](skills/groveconvert-custom-converter/SKILL.md) | Write and check a converter of your own.                                                    |
+
+Install them from GitHub with `npx skills add clockgrove/groveconvert`. The npm package carries the same folder, so the skills in `node_modules/@clockgrove/groveconvert/skills` match the version you installed.
+
 ## Versioning
 
 GroveConvert follows semantic versioning. A major release may change the public API or canonical document format. Minor and patch releases preserve both.

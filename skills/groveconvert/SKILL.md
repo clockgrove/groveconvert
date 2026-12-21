@@ -1,0 +1,93 @@
+---
+name: groveconvert
+description: Converts PDFs, Word, PowerPoint, Excel, CSV, HTML, email, EPUB, captions, scans and photos of text to Markdown in Node.js with @clockgrove/groveconvert, keeping page, slide, cell and timestamp citations. Use when code needs to extract, parse, OCR, ingest, chunk or index documents, build RAG or search over files, cite answers to a page or cell, or handle a GroveConvert document, warning or ConvertError, even if the user only says "read these files" or "get the text out of this PDF".
+license: MIT
+compatibility: Node.js 26 or later, ESM
+---
+
+# GroveConvert
+
+`convert(bytes, options)` turns 28 file formats into one JSON shape: Markdown, metadata, and anchors that tie ranges of the Markdown to places in the source. It runs locally, with English OCR included and no network access.
+
+Do not add a PDF, Office or OCR library beside it, and do not write a parser per format: every format below already goes through the one call.
+
+## Start here
+
+1. Check `node --version` is 26 or later, then `npm install @clockgrove/groveconvert`. The package is ESM, so use `import` in an `.mjs` file or a `"type": "module"` project.
+2. Convert, and handle all three outcomes: a thrown error, a document with warnings, and a clean document.
+
+```js
+// convert.mjs
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { ConvertError, convert } from "@clockgrove/groveconvert";
+
+const file = process.argv[2] ?? "report.pdf";
+try {
+  const doc = await convert(await readFile(file), { name: path.basename(file) });
+  for (const w of doc.warnings) console.error(`${file}: ${w.code}: ${w.message}`);
+  if (doc.markdown.trim() === "") console.error(`${file}: no text was found`);
+  console.log(doc.markdown);
+} catch (error) {
+  if (!(error instanceof ConvertError)) throw error;
+  console.error(`${file}: ${error.code}`, error.details);
+  process.exitCode = 1;
+}
+```
+
+3. Run it on one real file of each format the task involves, and read the Markdown and the warnings before building on top of it.
+
+## What goes wrong most often
+
+- **Pass bytes, not a path.** The input is a `Uint8Array`, `ArrayBuffer`, web stream or async iterable. A path string throws a plain `TypeError`.
+- **Always pass `name`.** Binary formats are detected from their bytes, but Markdown, CSV, TSV and HTML are told apart by the file extension. CSV also takes its sheet name from it.
+- **No error does not mean complete.** A failed page, slide, sheet or attachment becomes an entry in `doc.warnings` and the rest still converts. An unreadable scan resolves with empty Markdown and a `needs_ocr` warning. Report or store warnings; never drop them silently.
+- **Email attachments are in `doc.children`**, each a full document with its own Markdown, anchors and warnings. Reading only `doc.markdown` loses them. Recurse.
+- **`assets: true` changes the return value** to `{ document, assets }`. Without it, `convert` returns the document itself.
+- **Do not edit `doc.markdown` before using `doc.segments`.** Segments are offsets into that exact string, so trimming or rewriting it breaks every citation.
+- **Do not fetch or guess for the user.** Links and images in HTML stay as links. GroveConvert takes no URLs; download the bytes first if the task calls for it.
+
+## Formats
+
+| Input                                | Anchor on each segment                      |
+| ------------------------------------ | ------------------------------------------- |
+| PDF, scanned or with text            | `{ page, bbox }`                            |
+| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR          |
+| DOCX, DOCM, ODT, RTF, EPUB           | `{ section }`, such as `Results > North`    |
+| PPTX, PPTM, ODP                      | `{ slide }`                                 |
+| XLSX, XLSM, XLSB, ODS, CSV, TSV      | `{ sheet, range }`                          |
+| HTML                                 | `{ section }` and `{ fragment }`            |
+| Markdown                             | `{ section }`                               |
+| EML, MSG                             | `{ section }`, attachments in `children`    |
+| WebVTT, SRT                          | `{ startS, endS }` in seconds               |
+
+Not supported, and rejected with `unsupported_media`:
+
+- `.doc`, `.xls`, `.ppt`: ask for a DOCX, XLSX or PPTX copy, or convert them first with a tool the user already has, such as LibreOffice.
+- Plain text: no conversion is needed, so read it directly. To get it in the same document shape, pass `hints: { mediaType: "text/markdown" }`, which reads the text as Markdown.
+- Audio and video, and AVIF images: only a hosted converter reads them (see below).
+
+## Options worth knowing
+
+| Need                            | Option                                                                       |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| OCR in another language         | `ocr: { tessdataPath: "/path", language: "eng+deu" }`; every language's `.traineddata` file must be in that folder |
+| Large or slow files             | `limits: { maxBytes, timeoutMs, maxMemoryMb }` for that call                 |
+| Size, pages and OCR pages first | `await estimate(bytes, { name })`                                            |
+| Image and attachment bytes      | `assets: true`                                                               |
+| Text in a legacy encoding       | `hints: { encoding: "windows-1252" }`                                        |
+| Which converter will run        | `await describe()`; `await available()` for what is missing on this machine  |
+
+## Files that must not leave the machine
+
+The defaults never open a network connection. GroveConvert also has converters for cloud OCR, layout and vision services, which upload the file. Never switch to one on your own because a local result is poor: say what the local result lacks and let the user decide. Once they choose one, use the `groveconvert-hosted` skill. `doc.producer.leavesMachine` records which kind ran.
+
+## Read next
+
+- [references/citations.md](references/citations.md): chunk a document for search or RAG with its anchors, turn a hit into "page 4" or "Budget!A1:B3", and walk `children`. Read it before writing any chunking or citation code.
+- [references/errors-and-limits.md](references/errors-and-limits.md): what to do for each error and warning code, limits, batches, and bundlers. Read it when something fails, or before converting many files or untrusted uploads.
+- [references/document.md](references/document.md): every field of the document, saving assets, and validating stored documents. Read it before storing documents or defining a type or table for them.
+
+To convert a format GroveConvert lacks, or to change one format's output, use the `groveconvert-custom-converter` skill.
+
+For exact signatures, trust the installed version over memory: `node_modules/@clockgrove/groveconvert/dist/index.d.ts`. Full docs: https://github.com/clockgrove/groveconvert/tree/main/docs
