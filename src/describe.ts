@@ -43,7 +43,7 @@ export async function available(): Promise<Availability> {
   return { converters, missing };
 }
 
-/** The `missing` entry of a peer that is not installed at its pin or failed to load; undefined when it is usable. */
+/** Reports an absent, incompatible or unloadable peer. Returns undefined when it is usable. */
 export function missingPeer(
   peer: Peer,
   resolve?: (specifier: string) => string,

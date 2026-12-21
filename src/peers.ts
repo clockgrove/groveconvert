@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import satisfies from "semver/functions/satisfies.js";
 import type {
   LiteParseConfig,
   LiteParseModule,
@@ -23,59 +24,59 @@ const peer = (name: string, converter: string): Peer => ({
   name,
   version: VERSION,
   converter,
-  install: `npm install --save-exact ${name}@${VERSION}`,
+  install: `npm install ${name}@${VERSION}`,
 });
 
 export const native: Peer = peer("@llamaindex/liteparse", "liteparse");
 export const peers: readonly Peer[] = [native];
 
-const aiInstall = "npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
+const aiInstall = "npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
 /** Hosted SDK peers; kept out of `peers`, which lists the ones default converters use. */
 export const azureDocumentPeer: Peer = {
   name: "@azure-rest/ai-document-intelligence",
-  version: "1.1.0",
+  version: "^1.1.0",
   converter: "azure-document-intelligence",
-  install: "npm install --save-exact @azure-rest/ai-document-intelligence@1.1.0",
+  install: "npm install @azure-rest/ai-document-intelligence@1.1.0",
 };
 export const textractPeer: Peer = {
   name: "@aws-sdk/client-textract",
-  version: "3.1194.0",
+  version: "^3.1194.0",
   converter: "textract",
-  install: "npm install --save-exact @aws-sdk/client-textract@3.1194.0",
+  install: "npm install @aws-sdk/client-textract@3.1194.0",
 };
 export const googlePeer: Peer = {
   name: "@google-cloud/documentai",
-  version: "10.4.1",
+  version: "^10.4.1",
   converter: "google-document-ai",
-  install: "npm install --save-exact @google-cloud/documentai@10.4.1",
+  install: "npm install @google-cloud/documentai@10.4.1",
 };
 export const contextPeer: Peer = {
   name: "context.dev",
-  version: "3.44.1",
+  version: "^3.44.1",
   converter: "context-dev",
-  install: "npm install --save-exact context.dev@3.44.1",
+  install: "npm install context.dev@3.44.1",
 };
 export const mistralPeer: Peer = {
   name: "@mistralai/mistralai",
-  version: "4.2.0",
+  version: "^4.2.0",
   converter: "mistral-ocr",
-  install: "npm install --save-exact @mistralai/mistralai@4.2.0",
+  install: "npm install @mistralai/mistralai@4.2.0",
 };
 export const reductoPeer: Peer = {
   name: "reductoai",
-  version: "0.22.0",
+  version: "^0.22.0",
   converter: "reducto",
-  install: "npm install --save-exact reductoai@0.22.0",
+  install: "npm install reductoai@0.22.0",
 };
 export const aiPeer: Peer = {
   name: "ai",
-  version: "7.1.15",
+  version: "^7.1.15",
   converter: "vision",
   install: aiInstall,
 };
 export const openaiCompatiblePeer: Peer = {
   name: "@ai-sdk/openai-compatible",
-  version: "3.0.109",
+  version: "^3.0.109",
   converter: "vision",
   install: aiInstall,
 };
@@ -88,7 +89,7 @@ export interface PeerState {
 
 const require = createRequire(import.meta.url);
 
-/** `found` is the installed version; `installed` only when it is exactly the pinned one. */
+/** `found` is the installed version; `installed` when it meets the version requirement. */
 export function peerState(
   peer: Peer,
   resolve: (specifier: string) => string = require.resolve,
@@ -103,7 +104,13 @@ export function peerState(
     const found = typeof manifest.version === "string" ? manifest.version : undefined;
     return found === undefined
       ? { peer, installed: false }
-      : { peer, installed: found === peer.version, found };
+      : {
+          peer,
+          installed: peer.version.startsWith("^")
+            ? satisfies(found, peer.version)
+            : found === peer.version,
+          found,
+        };
   } catch {
     return { peer, installed: false };
   }
@@ -156,7 +163,7 @@ export function loadPeer<T>(
   return pending as Promise<T | undefined>;
 }
 
-/** Why an installed peer at the pinned version failed to load; undefined when it loaded or was not tried. */
+/** Why an installed peer at a compatible version failed to load; undefined when it loaded or was not tried. */
 export function loadError(peer: Peer): string | undefined {
   return loadErrors.get(peer);
 }

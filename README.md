@@ -13,7 +13,7 @@ GroveConvert reads 28 formats and returns the same JSON document for every one: 
 - **Hosted only when named.** Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Context.dev, Jina Reader, Mistral OCR, Reducto and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
 - **Safe on untrusted files.** Each conversion runs in a worker thread with limits on size, pages, memory and time.
 
-**Status:** 0.x, pre-1.0. The API and format may change in any 0.x release.
+**Status** — Preparing for 1.0.0. Starting with 1.0.0, the public API and canonical document format are stable throughout 1.x. See [Versioning](#versioning).
 
 ## Quick start
 
@@ -155,16 +155,16 @@ Choose from nine hosted converters for document conversion, OCR, layout analysis
 | `reductoConverter`                   | The PDF                                                         | Reducto Parse                                                     | Pass `retention: "provider-terms"` to accept your Reducto account's terms.                                |
 | `visionConverter`                    | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
 
-For Azure, name the environment variables holding your resource endpoint and key with `endpointEnv` and `keyEnv`. See the [Azure examples](docs/recipes.md#convert-with-azure). Content Understanding and Jina Reader use the built-in `fetch`. Install the pinned peer for any other route you use.
+For Azure, name the environment variables holding your resource endpoint and key with `endpointEnv` and `keyEnv`. See the [Azure examples](docs/recipes.md#convert-with-azure). Content Understanding and Jina Reader use the built-in `fetch`. For any other route, install its optional SDKs. These commands show the tested minimum versions. You can take updates within each peer’s caret range without upgrading GroveConvert.
 
 ```sh
-npm install --save-exact @aws-sdk/client-textract@3.1194.0   # for textractConverter
-npm install --save-exact @azure-rest/ai-document-intelligence@1.1.0   # for azureDocumentIntelligenceConverter
-npm install --save-exact @google-cloud/documentai@10.4.1   # for googleDocumentAiConverter
-npm install --save-exact context.dev@3.44.1                 # for contextDevConverter
-npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrConverter
-npm install --save-exact reductoai@0.22.0                    # for reductoConverter
-npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
+npm install @aws-sdk/client-textract@3.1194.0   # for textractConverter
+npm install @azure-rest/ai-document-intelligence@1.1.0   # for azureDocumentIntelligenceConverter
+npm install @google-cloud/documentai@10.4.1   # for googleDocumentAiConverter
+npm install context.dev@3.44.1                 # for contextDevConverter
+npm install @mistralai/mistralai@4.2.0          # for mistralOcrConverter
+npm install reductoai@0.22.0                    # for reductoConverter
+npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```
 
 A hosted converter runs only when you pass it in `converters` and name it in `converter`. If only a hosted one accepts the type, the call fails with `hosted_not_named`. It reads credentials at conversion time from the environment variables you name. Use `keyEnv` for a single key or token. Textract takes separate variable names for AWS credentials. See the [layout examples](docs/api.md#google-document-ai-and-amazon-textract). The result records `producer.leavesMachine: true` and `producer.retention`. `estimate()` reports the requests and the price first, without making one. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed, a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
@@ -246,6 +246,10 @@ A sheet, slide, page or attachment that fails becomes an entry in `warnings`; th
 ## Add your own converter
 
 A converter is a plain object with an `id`, the media types it `accepts`, and a `convert` function that returns a Markdown tree (mdast) with anchors. GroveConvert writes the Markdown, the segments and the `producer` for it. Pass it in `converters`. [docs/recipes.md](docs/recipes.md#add-your-own-converter) has a complete example, and [docs/api.md](docs/api.md#converters-and-the-registry) lists every member.
+
+## Versioning
+
+GroveConvert follows semantic versioning from 1.0.0 onward. A major release may change the public API or canonical document format. Minor and patch releases preserve both.
 
 ## Requirements
 

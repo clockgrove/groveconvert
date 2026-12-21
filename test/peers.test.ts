@@ -109,7 +109,15 @@ test("a missing peer is named with its install command, and not as a load error"
   assert.equal(missingPeer(native, resolve)?.error, undefined);
 });
 
-test("hosted pins equal package.json peerDependencies, all optional", () => {
+test("hosted peers accept compatible updates within the caret range", () => {
+  assert.equal(peerState(aiPeer, fakeResolve("7.2.0")).installed, true);
+  assert.equal(peerState(aiPeer, fakeResolve("7.1.14")).installed, false);
+  assert.equal(peerState(aiPeer, fakeResolve("8.0.0")).installed, false);
+  assert.equal(peerState(reductoPeer, fakeResolve("0.22.1")).installed, true);
+  assert.equal(peerState(reductoPeer, fakeResolve("0.23.0")).installed, false);
+});
+
+test("hosted ranges equal package.json peerDependencies, all optional", () => {
   const hosted = [
     azureDocumentPeer,
     googlePeer,
@@ -121,6 +129,7 @@ test("hosted pins equal package.json peerDependencies, all optional", () => {
     openaiCompatiblePeer,
   ];
   for (const p of hosted) {
+    assert.equal(p.version, `^${pkg.devDependencies[p.name]}`);
     assert.equal(pkg.peerDependencies[p.name], p.version);
     assert.equal(pkg.peerDependenciesMeta[p.name].optional, true);
   }
@@ -133,19 +142,29 @@ test("the native peer is an exact dependency, not a peer", () => {
   assert.equal(pkg.peerDependenciesMeta?.[native.name], undefined);
 });
 
-test("install commands name the pinned package", () => {
-  for (const p of [
-    ...peers,
-    azureDocumentPeer,
-    googlePeer,
-    textractPeer,
-    contextPeer,
-    mistralPeer,
-    reductoPeer,
-    aiPeer,
-    openaiCompatiblePeer,
+test("missing peers recommend the exact install command for the tested versions", () => {
+  const resolve = fakeResolve(undefined);
+  for (const group of [
+    ...peers.map((peer) => [peer]),
+    [azureDocumentPeer],
+    [googlePeer],
+    [textractPeer],
+    [contextPeer],
+    [mistralPeer],
+    [reductoPeer],
+    [aiPeer, openaiCompatiblePeer],
   ]) {
-    assert.ok(p.install.includes(`${p.name}@${p.version}`));
+    const packages = group.map(
+      ({ name }) => `${name}@${pkg.devDependencies[name] ?? pkg.dependencies[name]}`,
+    );
+    const command = `npm install ${packages.join(" ")}`;
+    for (const peer of group) {
+      assert.equal(missingPeer(peer, resolve)?.install, command);
+      assert.equal(
+        peerProblem(peer, resolve),
+        `${peer.name}@${peer.version} is needed and is not installed; install it with: ${command}`,
+      );
+    }
   }
 });
 

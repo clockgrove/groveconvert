@@ -19,4 +19,4 @@ Never post secrets, credentials, tokens or personal data, yours or anyone else's
 
 ## Supported versions
 
-GroveConvert is pre-1.0 (0.x) and has no supported release line. Report against the npm version or commit you tested.
+The 0.x series has no supported release line. Report against the npm version or commit you tested.
