@@ -1,0 +1,18 @@
+{
+  "document": {
+    "documentLayout": {
+      "blocks": [
+        {
+          "blockId": "2",
+          "pageSpan": { "pageEnd": 1, "pageStart": 1 },
+          "textBlock": { "text": "Google books", "type": "paragraph" }
+        },
+        {
+          "blockId": "4",
+          "pageSpan": { "pageEnd": 3, "pageStart": 3 },
+          "textBlock": { "text": "University of Michigan Libraries,", "type": "paragraph" }
+        }
+      ]
+    }
+  }
+}

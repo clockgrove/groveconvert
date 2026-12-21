@@ -1,0 +1,26 @@
+{
+  "Blocks": [
+    {
+      "BlockType": "TABLE",
+      "Confidence": 99.99993896484375,
+      "Id": "table",
+      "Relationships": [{ "Type": "CHILD", "Ids": ["cell"] }]
+    },
+    {
+      "BlockType": "CELL",
+      "Confidence": 79.741689682006836,
+      "RowSpan": 1,
+      "RowIndex": 3,
+      "ColumnIndex": 3,
+      "ColumnSpan": 1,
+      "Id": "cell",
+      "Relationships": [{ "Type": "CHILD", "Ids": ["selection"] }]
+    },
+    {
+      "BlockType": "SELECTION_ELEMENT",
+      "SelectionStatus": "SELECTED",
+      "Confidence": 88.79517364501953,
+      "Id": "selection"
+    }
+  ]
+}
