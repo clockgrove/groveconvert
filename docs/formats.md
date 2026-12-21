@@ -179,7 +179,6 @@ Blocks appear in chunk order, including Markdown tables. A chunk without blocks 
 
 Each crop download is capped at the larger of 100 MiB and `maxBytes`. A missing crop or one that exceeds this cap produces an `image_missing` warning. With `assets: true`, a downloaded crop that exceeds the [asset limits](api.md#limits) stays listed in `document.assets`. Its bytes are omitted from the map and the document gets an `asset_over_limit` warning.
 
-
 ### Context.dev and Jina Reader
 
 Both return whole-document Markdown without page anchors or extracted assets. Tables depend on the Markdown the service returns. Context.dev enables OCR only for PDFs and maps the response type to `metadata.properties.type`. Jina Reader supplies `metadata.title` and `metadata.properties.description` when present and nonempty. Both default to provider terms and cache non-deterministic results.
