@@ -132,7 +132,7 @@ Every anchor has `id`, a non-empty string, plus the keys of exactly one kind:
 
 | Kind     | Keys             | Rule                                                                         | Built-in sources                       |
 | -------- | ---------------- | ---------------------------------------------------------------------------- | -------------------------------------- |
-| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF, images, hosted layouts                |
+| page     | `page`, `bbox?`  | `page` is an integer, at least 1. `bbox` is four numbers `[x0, y0, x1, y1]`. | PDF, images, hosted layouts            |
 | section  | `section`        | Non-empty string naming the section.                                         | Word processing, HTML, Markdown, email |
 | time     | `startS`, `endS` | Seconds, each at least 0.                                                    | WebVTT, SRT                            |
 | sheet    | `sheet`, `range` | Non-empty strings. `range` is in A1 notation, such as `A1:C10`.              | Spreadsheets, CSV, TSV                 |

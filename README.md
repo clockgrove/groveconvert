@@ -143,12 +143,12 @@ The schema checks shape. [docs/format.md](docs/format.md) lists every field, a f
 
 Four converters can send a file to a service for OCR or layout analysis.
 
-| Converter             | Sends                                                           | To                                                                | Retention                                                                                                 |
-| --------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `googleDocumentAiConverter` | The file (PDF, PNG, JPEG) | Google Document AI Layout Parser | Pass `retention: "provider-terms"` to accept your Google Cloud terms. |
-| `textractConverter` | The file (single-page PDF, PNG, JPEG) | Amazon Textract AnalyzeDocument with layout and tables | Pass `retention: "provider-terms"` to accept your AWS terms. |
-| `mistralOcrConverter` | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
-| `visionConverter`     | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
+| Converter                   | Sends                                                           | To                                                                | Retention                                                                                                 |
+| --------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `googleDocumentAiConverter` | The file (PDF, PNG, JPEG)                                       | Google Document AI Layout Parser                                  | Pass `retention: "provider-terms"` to accept your Google Cloud terms.                                     |
+| `textractConverter`         | The file (single-page PDF, PNG, JPEG)                           | Amazon Textract AnalyzeDocument with layout and tables            | Pass `retention: "provider-terms"` to accept your AWS terms.                                              |
+| `mistralOcrConverter`       | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
+| `visionConverter`           | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
 
 Each needs an optional peer, pinned to an exact version:
 
@@ -230,7 +230,7 @@ Every conversion runs in its own worker thread. By default it is bounded to 100 
 | `converter_missing`  | The converter named in `converter` is not registered or does not accept the type.    |
 | `unavailable`        | The converter cannot run here, such as a missing peer or OCR language.               |
 | `hosted_not_named`   | Only a converter that leaves the machine handles the type, and you did not name it.  |
-| `credential_missing` | A named credential variable is unset or empty.                            |
+| `credential_missing` | A named credential variable is unset or empty.                                       |
 | `invalid_input`      | A converter option is invalid, such as its `retention`.                              |
 
 A sheet, slide, page or attachment that fails becomes an entry in `warnings`; the rest of the file still converts.
