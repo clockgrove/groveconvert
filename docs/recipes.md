@@ -265,7 +265,9 @@ console.log(doc.markdown, doc.metadata);
 
 ## Convert a scan with a hosted service
 
-A scanned PDF has no text layer, so the local converters cannot read it. You can also try Mistral OCR, Reducto Parse or a vision model. These three hosted converters send the file to a service. Pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
+By default, LiteParse reads scanned PDFs locally using the bundled English OCR data. You can convert a scan without uploading it.
+
+For hosted OCR, you can choose Mistral OCR, Reducto Parse or a vision model. Pass the available converters in `converters`. Only the one you name in `converter` uploads the file. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
 
 ```js
 import { readFile } from "node:fs/promises";
