@@ -52,8 +52,10 @@ test("Reader uploads only the scanned PDF and returns canonical Markdown and met
   assert.equal(document.metadata.mediaType, "application/pdf");
   assert.equal(document.metadata.title, "Quarterly report");
   assert.deepEqual(document.metadata.properties, { description: "Totals by region" });
-  assert.match(document.markdown, /# Revenue/);
-  assert.match(document.markdown, /\|\s*North\s*\|\s*420\s*\|/);
+  assert.equal(
+    document.markdown,
+    "# Revenue\n\n| Region | Total |\n| ------ | ----: |\n| North  |   420 |\n",
+  );
   assert.deepEqual(document.assets, []);
   assert.deepEqual(document.anchors, []);
 });

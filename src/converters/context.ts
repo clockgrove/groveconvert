@@ -9,6 +9,7 @@ import {
   checkRetention,
   countPages,
   hostedFailure,
+  quote,
   readKey,
 } from "../hosted.ts";
 import { contextPeer, loadPeer, peerProblem } from "../peers.ts";
@@ -47,12 +48,14 @@ export function contextDevConverter(options: ContextDevOptions): Converter {
       return peerProblem(contextPeer);
     },
     async estimate(input) {
+      const { pages, pagesExact } = await countPages(input);
       return {
         mediaType: input.mediaType,
         bytes: input.bytes.byteLength,
-        ...(await countPages(input)),
+        pages,
+        pagesExact,
         calls: 1,
-        price: "unknown",
+        price: quote("context-dev", "*", pages),
       };
     },
     async convert(input) {

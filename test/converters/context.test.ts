@@ -56,8 +56,10 @@ test("Context.dev sends raw PDF bytes for OCR and maps the GFM reply through con
   assert.equal(document.producer.retention, "provider-terms");
   assert.equal(document.producer.leavesMachine, true);
   assert.deepEqual(document.metadata.properties, { type: "pdf" });
-  assert.match(document.markdown, /# Scanned invoice/);
-  assert.match(document.markdown, /\|\s*Paper\s*\|\s*42\s*\|/);
+  assert.equal(
+    document.markdown,
+    "# Scanned invoice\n\n| Item  | Amount |\n| ----- | -----: |\n| Paper |     42 |\n",
+  );
   assert.deepEqual(document.assets, []);
   assert.deepEqual(document.anchors, []);
 });
