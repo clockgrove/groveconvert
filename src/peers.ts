@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
   LiteParseConfig,
@@ -30,6 +31,12 @@ export const peers: readonly Peer[] = [native];
 
 const aiInstall = "npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
 /** Hosted SDK peers; kept out of `peers`, which lists the ones default converters use. */
+export const contextPeer: Peer = {
+  name: "context.dev",
+  version: "3.44.1",
+  converter: "context-dev",
+  install: "npm install --save-exact context.dev@3.44.1",
+};
 export const mistralPeer: Peer = {
   name: "@mistralai/mistralai",
   version: "4.2.0",
@@ -63,7 +70,12 @@ export function peerState(
   resolve: (specifier: string) => string = require.resolve,
 ): PeerState {
   try {
-    const manifest = JSON.parse(readFileSync(resolve(`${peer.name}/package.json`), "utf8"));
+    // context.dev does not export its manifest, which sits beside its entry point.
+    const path =
+      peer.name === contextPeer.name
+        ? join(dirname(resolve(peer.name)), "package.json")
+        : resolve(`${peer.name}/package.json`);
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
     const found = typeof manifest.version === "string" ? manifest.version : undefined;
     return found === undefined
       ? { peer, installed: false }

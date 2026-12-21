@@ -1,0 +1,6 @@
+{
+  "success": true,
+  "request_id": "req_example",
+  "type": "pdf",
+  "markdown": "# Scanned invoice\n\n| Item | Amount |\n| --- | ---: |\n| Paper | 42 |"
+}
