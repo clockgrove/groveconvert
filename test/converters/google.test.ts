@@ -97,3 +97,58 @@ test("Document AI does not refresh or echo a refused OAuth token", async (t) => 
   );
   assert.equal(calls, 1);
 });
+
+async function replay(blocks: unknown[]) {
+  process.env[config.keyEnv] = "test-token";
+  try {
+    return await run(async () => Response.json({ document: { documentLayout: { blocks } } }));
+  } finally {
+    delete process.env[config.keyEnv];
+  }
+}
+
+test("Document AI preserves heading levels", async () => {
+  const doc = await replay(
+    [1, 2, 3, 4, 5].map((n) => ({ textBlock: { type: `heading-${n}`, text: `Level ${n}` } })),
+  );
+  assert.equal(
+    doc.markdown,
+    "# Level 1\n\n## Level 2\n\n### Level 3\n\n#### Level 4\n\n##### Level 5\n",
+  );
+});
+
+const cell = (text: string) => ({ blocks: [{ textBlock: { text } }] });
+
+test("Document AI keeps amounts aligned across column and row spans", async () => {
+  const doc = await replay([
+    {
+      tableBlock: {
+        headerRows: [{ cells: [cell("Item"), cell("Qty"), cell("Cost")] }],
+        bodyRows: [
+          { cells: [{ ...cell("Tea"), rowSpan: 2 }, cell("1"), cell("2")] },
+          { cells: [cell("2"), cell("4")] },
+          { cells: [{ ...cell("Total"), colSpan: 2 }, cell("6")] },
+        ],
+      },
+    },
+  ]);
+  assert.equal(
+    doc.markdown,
+    "| Item  | Qty | Cost |\n| ----- | --- | ---- |\n| Tea   | 1   | 2    |\n|       | 2   | 4    |\n| Total |     | 6    |\n",
+  );
+});
+
+test("Document AI anchors image OCR and table captions", async () => {
+  const doc = await replay([
+    { imageBlock: { imageText: "Sales chart" }, boundingBox: { vertices: [{}, { x: 8, y: 4 }] } },
+    {
+      tableBlock: { caption: "Annual totals", headerRows: [{ cells: [cell("Year")] }] },
+      boundingBox: { vertices: [{ y: 5 }, { x: 8, y: 9 }] },
+    },
+  ]);
+  assert.equal(doc.markdown, "Sales chart\n\nAnnual totals\n\n| Year |\n| ---- |\n");
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", page: 1, bbox: [0, 0, 8, 4] },
+    { id: "a2", page: 1, bbox: [0, 5, 8, 9] },
+  ]);
+});

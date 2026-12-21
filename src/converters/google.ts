@@ -42,8 +42,44 @@ function children(block: Block) {
   );
 }
 
+function blockText(block: Block) {
+  return block.textBlock?.text ?? block.imageBlock?.imageText ?? block.tableBlock?.caption;
+}
+
 function cellText(block: Block): string {
-  return [block.textBlock?.text, ...children(block).map(cellText)].filter(Boolean).join(" ");
+  return [blockText(block), ...children(block).map(cellText)].filter(Boolean).join(" ");
+}
+
+function layoutTable(table: NonNullable<Block["tableBlock"]>): Table {
+  const rows = [...(table.headerRows ?? []), ...(table.bodyRows ?? [])];
+  const grid = rows.map((): string[] => []);
+  rows.forEach((row, r) => {
+    let c = 0;
+    for (const cell of row.cells ?? []) {
+      while (grid[r]?.[c] !== undefined) c++;
+      // Follow LiteParse's 64-column span limit and clip to the supplied rows.
+      const width = Math.min(64, Math.max(1, cell.colSpan ?? 1));
+      const height = Math.min(rows.length - r, Math.max(1, cell.rowSpan ?? 1));
+      for (let i = r; i < r + height; i++) {
+        const line = grid[i];
+        if (!line) continue;
+        for (let j = c; j < c + width; j++) line[j] = "";
+        if (i === r) line[c] = (cell.blocks ?? []).map(cellText).join(" ");
+      }
+      c += width;
+    }
+  });
+  const columns = grid.reduce((n, line) => Math.max(n, line.length), 0);
+  return {
+    type: "table",
+    children: grid.map((line) => ({
+      type: "tableRow",
+      children: Array.from({ length: columns }, (_, i) => ({
+        type: "tableCell",
+        children: [{ type: "text", value: line[i] ?? "" }],
+      })),
+    })),
+  };
 }
 
 function layout(document: Document, maxPages: number): ConverterResult {
@@ -57,30 +93,19 @@ function layout(document: Document, maxPages: number): ConverterResult {
     pageCount = Math.max(pageCount, page, block.pageSpan?.pageEnd ?? 0);
     const bbox = bounds(block.boundingBox) ?? (page === parentPage ? parentBox : undefined);
     const anchor = () => book.add(bbox ? { page, bbox } : { page });
-    const text = block.textBlock;
-    if (text?.text?.trim()) {
-      const content = [{ type: "text" as const, value: text.text }];
-      const title = text.type === "title";
-      if (title || text.type?.startsWith("heading")) {
-        tree.children.push(
-          anchorBlock({ type: "heading", depth: title ? 1 : 2, children: content }, anchor()),
-        );
+    const text = blockText(block);
+    if (text?.trim()) {
+      const content = [{ type: "text" as const, value: text }];
+      const kind = block.textBlock?.type;
+      if (kind === "title" || kind?.startsWith("heading")) {
+        const level = /^heading-([1-5])$/.exec(kind)?.[1];
+        const depth = kind === "title" ? 1 : (Number(level ?? 2) as 1 | 2 | 3 | 4 | 5);
+        tree.children.push(anchorBlock({ type: "heading", depth, children: content }, anchor()));
       } else tree.children.push(anchorBlock({ type: "paragraph", children: content }, anchor()));
     }
     for (const child of children(block)) visit(child, page, bbox);
-    const table = block.tableBlock;
-    if (!table) return;
-    const rows = [...(table.headerRows ?? []), ...(table.bodyRows ?? [])];
-    const node: Table = {
-      type: "table",
-      children: rows.map((row) => ({
-        type: "tableRow",
-        children: (row.cells ?? []).map((cell) => ({
-          type: "tableCell",
-          children: [{ type: "text", value: (cell.blocks ?? []).map(cellText).join(" ") }],
-        })),
-      })),
-    };
+    if (!block.tableBlock) return;
+    const node = layoutTable(block.tableBlock);
     if (node.children.length) tree.children.push(anchorBlock(node, anchor()));
   }
 
