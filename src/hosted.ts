@@ -1,5 +1,5 @@
 import type { Retention } from "./document.ts";
-import type { ConverterInput, PriceQuote } from "./converter.ts";
+import type { ConverterInput, Estimate, PriceQuote } from "./converter.ts";
 import { pdfConverter } from "./converters/pdf.ts";
 import { ConvertError } from "./errors.ts";
 import { type PriceEntry, priceFor } from "./prices.ts";
@@ -9,7 +9,7 @@ export interface HostedOptions {
   keyEnv: string;
   /** fetch used for every request; defaults to the global fetch. */
   fetch?: typeof fetch;
-  /** Retention terms the requests run under; default "zero". */
+  /** Retention terms for requests. Context.dev and Jina Reader default to provider terms, vision to zero. Mistral requires explicit provider terms. */
   retention?: Retention;
 }
 
@@ -63,6 +63,15 @@ export function checkRetention(converter: string, value: unknown): Retention {
   throw new ConvertError(
     "invalid_input",
     `${converter} retention must be "zero" or "provider-terms"`,
+    { converter, option: "retention" },
+  );
+}
+
+export function providerTerms(converter: string, value: unknown): "provider-terms" {
+  if (value === undefined || value === "provider-terms") return "provider-terms";
+  throw new ConvertError(
+    "invalid_input",
+    `${converter} supports only retention: "provider-terms"`,
     { converter, option: "retention" },
   );
 }
@@ -149,6 +158,28 @@ export function quoteFrom(entry: PriceEntry | undefined, pages: number): PriceQu
 
 export function quote(converter: string, model: string, pages: number): PriceQuote | "unknown" {
   return quoteFrom(priceFor(converter, model), pages);
+}
+
+export const uploadExtensions: Readonly<Record<string, "pdf" | "docx" | "pptx" | "xlsx">> = {
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+};
+
+export async function uploadEstimate(input: ConverterInput, provider: string): Promise<Estimate> {
+  const { pages, pagesExact } =
+    input.mediaType === "application/pdf"
+      ? await countPages(input)
+      : { pages: 1, pagesExact: false };
+  return {
+    mediaType: input.mediaType,
+    bytes: input.bytes.byteLength,
+    pages,
+    pagesExact,
+    calls: 1,
+    price: quote(provider, "*", pages),
+  };
 }
 
 export function dataUrl(mediaType: string, bytes: Uint8Array): string {

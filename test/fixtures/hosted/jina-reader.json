@@ -1,0 +1,10 @@
+{
+  "code": 200,
+  "status": 20000,
+  "data": {
+    "title": "Quarterly report",
+    "description": "Totals by region",
+    "content": "# Revenue\n\n| Region | Total |\n| --- | ---: |\n| North | 420 |\n",
+    "usage": { "tokens": 24 }
+  }
+}

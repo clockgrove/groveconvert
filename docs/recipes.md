@@ -240,9 +240,34 @@ for (const w of skipped) console.warn(w.message);
 
 Assets with the same hash share one entry, so the file is written once per listing but holds the same bytes. An asset past `maxBytes`, or past `maxInflatedBytes` in total, is left out of the map and stays listed in `document.assets`. The document that lists it gets an `asset_over_limit` warning, and the conversion does not fail. Check `children` for the same warning on attachments.
 
+## Choose a hosted PDF converter
+
+Install `context.dev@3.44.1` for Context.dev. Jina Reader needs no extra package. Set the selected service's key in the named environment variable. Only the selected service receives the PDF. The same example works with DOCX, PPTX and XLSX files. Both services use their own retention terms.
+
+```js
+import { readFile } from "node:fs/promises";
+import {
+  contextDevConverter,
+  jinaReaderConverter,
+  convert,
+  estimate,
+} from "@clockgrove/groveconvert";
+
+const bytes = await readFile("document.pdf");
+const context = contextDevConverter({ keyEnv: "CONTEXT_API_KEY" });
+const jina = jinaReaderConverter({ keyEnv: "JINA_API_KEY" });
+const options = { converters: [context, jina], converter: "context-dev" }; // or "jina-reader"
+const plan = await estimate(bytes, options);
+console.log(plan.calls, plan.price); // 1, "unknown"
+const doc = await convert(bytes, options);
+console.log(doc.markdown, doc.metadata);
+```
+
 ## Convert a scan with a hosted service
 
-A scanned PDF has no text layer, so the local converters cannot read it. The three hosted converters below send the file to a service. Pass them in `converters` and name one in `converter`. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
+By default, LiteParse reads scanned PDFs locally using the bundled English OCR data. You can convert a scan without uploading it.
+
+For hosted OCR, you can choose Mistral OCR, Reducto Parse or a vision model. Pass the available converters in `converters`. Only the one you name in `converter` uploads the file. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
 
 ```js
 import { readFile } from "node:fs/promises";

@@ -53,6 +53,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "reductoai": "0.22.0",
+    "context.dev": "3.44.1",
     "typescript": "7.0.2",
     "zod": "4.6.7"
   },
@@ -89,7 +90,8 @@
     "@azure-rest/ai-document-intelligence": "1.1.0",
     "@mistralai/mistralai": "4.2.0",
     "ai": "7.1.15",
-    "reductoai": "0.22.0"
+    "reductoai": "0.22.0",
+    "context.dev": "3.44.1"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai-compatible": {
@@ -111,6 +113,9 @@
       "optional": true
     },
     "reductoai": {
+      "optional": true
+    },
+    "context.dev": {
       "optional": true
     }
   }

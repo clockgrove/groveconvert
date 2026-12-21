@@ -22,6 +22,8 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | PDF, PNG, JPEG, TIFF, WAV, MP3, MP4, hosted | `application/pdf`, `image/png`, `image/jpeg`, `image/tiff`, `audio/wav`, `audio/mpeg`, `video/mp4`                                                                     | `azure-content-understanding` (named) | Built-in `fetch`                                                     |
 | PDF, PNG, JPEG, hosted                      | `application/pdf`, `image/png`, `image/jpeg`                                                                                                                           | `google-document-ai` (named)          | `@google-cloud/documentai` (optional peer)                           |
 | Single-page PDF, PNG, JPEG, hosted          | `application/pdf`, `image/png`, `image/jpeg`                                                                                                                           | `textract` (named)                    | `@aws-sdk/client-textract` (optional peer)                           |
+| PDF, DOCX, PPTX, XLSX, hosted               | `application/pdf`, `…wordprocessingml.document`, `…presentationml.presentation`, `…spreadsheetml.sheet`                                                                | `context-dev` (named)                 | `context.dev` (optional peer)                                        |
+| PDF, DOCX, PPTX, XLSX, hosted               | `application/pdf`, `…wordprocessingml.document`, `…presentationml.presentation`, `…spreadsheetml.sheet`                                                                | `jina-reader` (named)                 | Runtime `fetch`                                                      |
 | PDF, PNG, JPEG, WebP, AVIF, hosted          | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/avif`                                                                                               | `mistral-ocr` (named)                 | `@mistralai/mistralai` (optional peer)                               |
 | PDF, hosted                                 | `application/pdf`                                                                                                                                                      | `reducto` (named)                     | `reductoai` (optional peer)                                          |
 | PDF, PNG, JPEG, WebP, GIF, hosted           | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/gif`                                                                                                | `vision` (named)                      | `ai`, `@ai-sdk/openai-compatible` (optional peers)                   |
@@ -47,6 +49,8 @@ Every default converter is in the default install. Install any hosted peers list
 | `azure-content-understanding` | hosted  | PDF, PNG, JPEG, TIFF, WAV, MP3, MP4                    | Built-in `fetch`                                               | —                      | No additional package                                                          |
 | `google-document-ai`          | hosted  | PDF, PNG, JPEG                                         | `@google-cloud/documentai@10.4.1`                              | Apache-2.0             | unmeasured                                                                     |
 | `textract`                    | hosted  | Single-page PDF, PNG, JPEG                             | `@aws-sdk/client-textract@3.1194.0`                            | Apache-2.0             | unmeasured                                                                     |
+| `context-dev`                 | hosted  | PDF, DOCX, PPTX, XLSX                                  | `context.dev@3.44.1`                                           | MIT                    | Unmeasured                                                                     |
+| `jina-reader`                 | hosted  | PDF, DOCX, PPTX, XLSX                                  | Runtime `fetch`                                                | —                      | No extra package                                                               |
 | `mistral-ocr`                 | hosted  | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                                   | Apache-2.0             | 44.0 MB                                                                        |
 | `reducto`                     | hosted  | PDF                                                    | `reductoai@0.22.0`                                             | Apache-2.0             | Unmeasured                                                                     |
 | `vision`                      | hosted  | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`               | Apache-2.0             | 21.0 MB                                                                        |
@@ -146,14 +150,18 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
 - **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue.
 
-## Hosted Azure converters
+## Hosted converters
+
+These converters send the file to a service, so they run only when you construct them, pass them in `converters` and name them in `converter`; see [api.md](api.md#hosted-converters). `producer.leavesMachine` is true and `producer.retention` records the retention terms (`"zero"` or `"provider-terms"`).
+
+### Hosted Azure converters
 
 [Name the converter](api.md#azure) to submit a file to your Azure resource.
 
 - Document Intelligence matches Markdown blocks to layout spans. Page anchors identify pages, and bounding boxes locate tables and figures in PDF points or image pixels. Figures are PNG assets. With `assets: true`, a figure over the byte limits produces an `asset_over_limit` warning.
 - Content Understanding maps document Markdown to page anchors and records `pageCount`. For audio and video it links Markdown and transcript blocks to time anchors in seconds. A block can overlap several segments or phrases.
 
-## Hosted layout analysis
+### Hosted layout analysis
 
 [Google Document AI and Amazon Textract](api.md#google-document-ai-and-amazon-textract) run only when named. Each sends the file to its regional service with `retention: "provider-terms"`.
 
@@ -163,7 +171,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Anchors** identify each text block or table by its starting page and bounding box when available. See [coordinate units](format.md#anchors).
 - **Metadata** includes `pageCount` when known. Neither converter returns assets or warnings.
 
-## Hosted: Reducto Parse
+### Hosted: Reducto Parse
 
 The [Reducto converter](api.md#reducto-parse) uploads a PDF only when named. The producer records `leavesMachine: true` and `retention: "provider-terms"`. Results are cached.
 
@@ -171,9 +179,11 @@ Blocks appear in chunk order, including Markdown tables. A chunk without blocks 
 
 Each crop download is capped at the larger of 100 MiB and `maxBytes`. A missing crop or one that exceeds this cap produces an `image_missing` warning. With `assets: true`, a downloaded crop that exceeds the [asset limits](api.md#limits) stays listed in `document.assets`. Its bytes are omitted from the map and the document gets an `asset_over_limit` warning.
 
-## Hosted: Mistral OCR and vision models
+### Context.dev and Jina Reader
 
-These converters send the file to a service, so they run only when you construct them, pass them in `converters` and name them in `converter`; see [api.md](api.md#hosted-converters). `producer.leavesMachine` is true and `producer.retention` records the retention terms (`"zero"` or `"provider-terms"`).
+Both return whole-document Markdown without page anchors or extracted assets. Tables depend on the Markdown the service returns. Context.dev enables OCR only for PDFs and maps the response type to `metadata.properties.type`. Jina Reader supplies `metadata.title` and `metadata.properties.description` when present and nonempty. Both default to provider terms and cache non-deterministic results.
+
+### Mistral OCR and vision models
 
 - **Anchors:** `{ page }`, 1-based, one per page. The Mistral OCR converter adds `{ page, bbox }` to each image it finds, `bbox` being `[x0, y0, x1, y1]` in PDF points, top-left origin.
 - **Assets:** Mistral OCR returns the images of each page (`page-<n>-<id>`). The vision converter has none.
