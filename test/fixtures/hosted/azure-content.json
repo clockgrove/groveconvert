@@ -81,5 +81,26 @@
         }
       ]
     }
+  },
+  "webvtt": {
+    "status": "Succeeded",
+    "result": {
+      "analyzerId": "prebuilt-videoSearch",
+      "apiVersion": "2025-11-01",
+      "stringEncoding": "utf16",
+      "contents": [
+        {
+          "kind": "audioVisual",
+          "mimeType": "video/mp4",
+          "startTimeMs": 0,
+          "endTimeMs": 42520,
+          "markdown": "# Video: 00:00.000 => 00:42.520\nWidth: 640\nHeight: 360\n\nTranscript\n```\nWEBVTT\n\n00:02.480 --> 00:04.720\n<Speaker 1>Video\n\n00:05.440 --> 00:06.840\n<Speaker 1>Second\n```\n\nKey Frames\n- 00:00.400 ![](keyFrame.400.jpg)",
+          "transcriptPhrases": [
+            { "startTimeMs": 2480, "endTimeMs": 4720, "text": "Video" },
+            { "startTimeMs": 5440, "endTimeMs": 6840, "text": "Second" }
+          ]
+        }
+      ]
+    }
   }
 }

@@ -9,7 +9,8 @@ import {
 import { canonicalDocumentSchema } from "../../src/schema.ts";
 import { validate } from "../support/json-schema.ts";
 
-// Reduced Microsoft Get Result example (2025-11-01), with page spans and SDK-shaped media cases.
+// Reduced Microsoft Get Result example (2025-11-01). The WebVTT case shortens the speech from
+// https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/video/elements.
 const replies = JSON.parse(
   readFileSync(new URL("../fixtures/hosted/azure-content.json", import.meta.url), "utf8"),
 );
@@ -155,4 +156,54 @@ test("Content Understanding stops on a failed operation", async () => {
   const { requests, options } = replay({ status: "Failed" });
   await assert.rejects(convert(mp4, options), { code: "convert_failed" });
   assert.equal(requests.length, 3);
+});
+
+test("Azure WebVTT anchors each cue separately from the Video heading", async () => {
+  const doc = await convert(mp4, replay(replies.webvtt).options);
+  assert.deepEqual(
+    doc.segments.map(({ start, end, anchors }) => [doc.markdown.slice(start, end), anchors]),
+    [
+      ["# Video: 00:00.000 => 00:42.520\n\nWidth: 640\nHeight: 360\n\nTranscript", ["a3"]],
+      ["Speaker 1: Video", ["a1"]],
+      ["Speaker 1: Second", ["a2"]],
+      ["Key Frames\n\n- 00:00.400 ![](keyFrame.400.jpg)", ["a3"]],
+    ],
+  );
+  assert.deepEqual(doc.anchors, [
+    { id: "a1", startS: 2.48, endS: 4.72 },
+    { id: "a2", startS: 5.44, endS: 6.84 },
+    { id: "a3", startS: 0, endS: 42.52 },
+  ]);
+});
+
+test("Azure inserts missing phrases in transcript order", async () => {
+  const reply = structuredClone(replies.audio);
+  const content = reply.result.contents[0];
+  content.markdown = "First\n\nSecond";
+  content.transcriptPhrases = ["First", "Middle", "Second", "Third"].map((text, i) => ({
+    text,
+    startTimeMs: i * 500,
+    endTimeMs: (i + 1) * 500,
+  }));
+  const doc = await convert(wav, replay(reply).options);
+  assert.equal(doc.markdown, "First\n\nMiddle\n\nSecond\n\nThird\n");
+  assert.deepEqual(
+    doc.segments.map((s) => s.anchors),
+    [["a1"], ["a2"], ["a3"], ["a4"]],
+  );
+});
+
+test("Azure accepts dotted analyzer names up to 64 characters", async () => {
+  const analyzerId = "invoice.v2".padEnd(64, "a");
+  const { requests, options } = replay(replies.document, { analyzerId });
+  await convert(png, options);
+  assert.equal(
+    requests[0]?.url,
+    base +
+      "/analyzers/" +
+      analyzerId +
+      ":analyzeBinary?api-version=2025-11-01&stringEncoding=utf16",
+  );
+  for (const name of ["", analyzerId + "x", "a/b"])
+    assert.throws(() => replay(replies.document, { analyzerId: name }), { code: "invalid_input" });
 });

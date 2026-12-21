@@ -1,12 +1,13 @@
-import type { Root } from "mdast";
+import type { Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import { type AzureOptions, azureSettings, runAzure } from "../azure.ts";
-import type { Converter, ConverterResult } from "../converter.ts";
+import type { Converter, ConverterInput, ConverterResult } from "../converter.ts";
 import { ConvertError, refuse } from "../errors.ts";
 import { countPages } from "../hosted.ts";
+import { captionsConverter } from "./captions.ts";
 
 export interface AzureContentUnderstandingOptions extends AzureOptions {
   /** Override the prebuilt search analyzer chosen from the input media type. */
@@ -56,7 +57,118 @@ interface Analysis {
   contents: (DocumentContent | MediaContent)[];
 }
 
-function mapAnalysis(result: Analysis, maxPages: number): ConverterResult {
+function intersects(block: RootContent, span: Span) {
+  const start = block.position?.start.offset ?? 0;
+  const end = block.position?.end.offset ?? 0;
+  return span.offset < end && span.offset + span.length > start;
+}
+
+function overlaps(a: TimeRange, b: TimeRange) {
+  return a.startTimeMs < b.endTimeMs && b.startTimeMs < a.endTimeMs;
+}
+
+interface MediaBlock {
+  block: RootContent;
+  cue?: TimeRange;
+  start?: number;
+}
+
+async function mapMedia(
+  content: MediaContent,
+  blocks: RootContent[],
+  input: ConverterInput,
+  time: (range: TimeRange) => string,
+) {
+  const segments = content.segments ?? [];
+  const related = (range: TimeRange) => segments.filter((s) => overlaps(s, range)).map(time);
+  const rows: MediaBlock[] = [];
+  let hasCues = false;
+  for (const block of blocks) {
+    if (block.type === "code" && /^WEBVTT\b/.test(block.value)) {
+      // Azure uses <Speaker 1> in place of WebVTT voice tags.
+      const vtt = block.value.replace(/^<(Speaker \d+)>/gm, "<v $1>");
+      const captions = await captionsConverter.convert({
+        ...input,
+        bytes: Buffer.from(vtt),
+        mediaType: "text/vtt",
+        hints: {},
+      });
+      const anchors = new Map(captions.anchors.map((a) => [a.id, a]));
+      for (const paragraph of captions.tree.children) {
+        const anchor = anchors.get(paragraph.data?.anchors?.[0] ?? "");
+        if (anchor?.startS === undefined) throw new Error("Missing cue time");
+        const cue = { startTimeMs: anchor.startS * 1000, endTimeMs: anchor.endS * 1000 };
+        paragraph.data = {};
+        rows.push({
+          block: anchorBlock(paragraph, ...related(cue), time(cue)),
+          cue,
+          start: cue.startTimeMs,
+        });
+        hasCues = true;
+      }
+      if (captions.tree.children.length) continue;
+    }
+    rows.push({
+      block: anchorBlock(block, ...segments.filter((s) => intersects(block, s.span)).map(time)),
+    });
+  }
+  const missing: { block: RootContent; start: number }[] = [];
+  let cursor = 0;
+  let offset = 0;
+  for (const phrase of content.transcriptPhrases ?? []) {
+    const anchor = time(phrase);
+    let found = false;
+    for (let i = cursor; i < rows.length; i++) {
+      const row = rows[i]!;
+      const { block, cue } = row;
+      if (cue) {
+        if (!overlaps(cue, phrase)) continue;
+      } else if (phrase.span) {
+        if (!intersects(block, phrase.span)) continue;
+      } else if (hasCues || block.type !== "paragraph") continue;
+      if (cue || !phrase.span) {
+        if (block.type !== "paragraph") continue;
+        const text = block.children.map((c) => (c.type === "text" ? c.value : " ")).join("");
+        const speech = cue ? text.replace(/^Speaker \d+: /, "") : text;
+        const index = speech.indexOf(phrase.text, i === cursor ? offset : 0);
+        if (index === -1) continue;
+        offset = index + phrase.text.length;
+      } else {
+        offset = phrase.span.offset + phrase.span.length - (block.position?.start.offset ?? 0);
+      }
+      anchorBlock(block, anchor);
+      row.start ??= phrase.startTimeMs;
+      cursor = i;
+      found = true;
+      break;
+    }
+    if (!found) {
+      missing.push({
+        block: anchorBlock(
+          { type: "paragraph", children: [{ type: "text", value: phrase.text }] },
+          anchor,
+          ...related(phrase),
+        ),
+        start: phrase.startTimeMs,
+      });
+    }
+  }
+  const output: RootContent[] = [];
+  let next = 0;
+  const last = rows.findLastIndex((r) => r.start !== undefined);
+  for (const [i, { block, start }] of rows.entries()) {
+    while (start !== undefined && next < missing.length && missing[next]!.start < start)
+      output.push(missing[next++]!.block);
+    if (!block.data?.anchors?.length) anchorBlock(block, time(content));
+    output.push(block);
+    if (i === last) while (next < missing.length) output.push(missing[next++]!.block);
+  }
+  if (last < 0) for (const row of missing) output.push(row.block);
+  return output;
+}
+
+async function mapAnalysis(result: Analysis, input: ConverterInput): Promise<ConverterResult> {
+  const { maxPages } = input.limits;
   const tree: Root = { type: "root", children: [] };
   const book = new AnchorBook();
   let pageCount = 0;
@@ -96,39 +208,12 @@ function mapAnalysis(result: Analysis, maxPages: number): ConverterResult {
           ranges.push({ span: { offset: 0, length: markdown.length }, anchor });
       }
     } else {
-      const segments = content.segments ?? [];
-      for (const segment of segments) ranges.push({ span: segment.span, anchor: time(segment) });
-      let cursor = 0;
-      for (const phrase of content.transcriptPhrases ?? []) {
-        const anchor = time(phrase);
-        const offset = phrase.span?.offset ?? markdown.indexOf(phrase.text, cursor);
-        if (phrase.span && markdown.length) {
-          ranges.push({ span: phrase.span, anchor });
-          cursor = phrase.span.offset + phrase.span.length;
-        } else if (offset >= 0) {
-          ranges.push({ span: { offset, length: phrase.text.length }, anchor });
-          cursor = offset + phrase.text.length;
-        } else {
-          const related = segments.filter(
-            (s) => s.startTimeMs < phrase.endTimeMs && s.endTimeMs > phrase.startTimeMs,
-          );
-          tree.children.push(
-            anchorBlock(
-              { type: "paragraph", children: [{ type: "text", value: phrase.text }] },
-              anchor,
-              ...related.map(time),
-            ),
-          );
-        }
-      }
+      const media = await mapMedia(content, blocks, input, time);
+      for (const block of media) tree.children.push(block);
+      continue;
     }
     for (const block of blocks) {
-      const start = block.position?.start.offset ?? 0;
-      const end = block.position?.end.offset ?? markdown.length;
-      const ids = ranges
-        .filter(({ span }) => span.offset < end && span.offset + span.length > start)
-        .map((r) => r.anchor);
-      if (ids.length === 0 && content.kind === "audioVisual") ids.push(time(content));
+      const ids = ranges.filter(({ span }) => intersects(block, span)).map((r) => r.anchor);
       tree.children.push(anchorBlock(block, ...ids));
     }
   }
@@ -148,7 +233,7 @@ export function azureContentUnderstandingConverter(
   const { analyzerId } = options;
   if (
     analyzerId !== undefined &&
-    (typeof analyzerId !== "string" || !/^[a-zA-Z0-9_-]+$/.test(analyzerId))
+    (typeof analyzerId !== "string" || !/^[a-zA-Z0-9._-]{1,64}$/.test(analyzerId))
   ) {
     throw new ConvertError("invalid_input", "Invalid Azure analyzerId", {
       converter: id,
@@ -170,10 +255,18 @@ export function azureContentUnderstandingConverter(
     async estimate(input) {
       const { mediaType, bytes } = input;
       const pages =
-        mediaType.startsWith("audio/") || mediaType.startsWith("video/")
+        mediaType === "image/tiff" ||
+        mediaType.startsWith("audio/") ||
+        mediaType.startsWith("video/")
           ? { pages: 1, pagesExact: false }
           : await countPages(input);
-      return { mediaType, bytes: bytes.byteLength, ...pages, calls: 1, price: "unknown" };
+      return {
+        mediaType,
+        bytes: bytes.byteLength,
+        ...pages,
+        calls: settings.options.operationId ? 1 : 2,
+        price: "unknown",
+      };
     },
     async convert(input) {
       return runAzure<Analysis>(settings, input, ({ endpoint, key, fetch }) => {
@@ -208,7 +301,7 @@ export function azureContentUnderstandingConverter(
               retryAfter: response.headers.get("retry-after"),
             };
           },
-          finish: (result) => mapAnalysis(result, input.limits.maxPages),
+          finish: (result) => mapAnalysis(result, input),
         };
       });
     },
