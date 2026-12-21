@@ -30,6 +30,12 @@ export const peers: readonly Peer[] = [native];
 
 const aiInstall = "npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
 /** Hosted SDK peers; kept out of `peers`, which lists the ones default converters use. */
+export const azureDocumentPeer: Peer = {
+  name: "@azure-rest/ai-document-intelligence",
+  version: "1.1.0",
+  converter: "azure-document-intelligence",
+  install: "npm install --save-exact @azure-rest/ai-document-intelligence@1.1.0",
+};
 export const mistralPeer: Peer = {
   name: "@mistralai/mistralai",
   version: "4.2.0",

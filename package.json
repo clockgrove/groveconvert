@@ -41,6 +41,7 @@
   "devDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",
     "@biomejs/biome": "2.6.10",
+    "@azure-rest/ai-document-intelligence": "1.1.0",
     "@mistralai/mistralai": "4.2.0",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
@@ -80,11 +81,15 @@
   },
   "peerDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",
+    "@azure-rest/ai-document-intelligence": "1.1.0",
     "@mistralai/mistralai": "4.2.0",
     "ai": "7.1.15"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai-compatible": {
+      "optional": true
+    },
+    "@azure-rest/ai-document-intelligence": {
       "optional": true
     },
     "@mistralai/mistralai": {
