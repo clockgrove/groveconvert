@@ -32,7 +32,7 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 
 ## Licences and install sizes
 
-Every default converter is in the default install. Install any hosted peers listed in Built on at their pinned versions.
+Every default converter is in the default install. For hosted converters, the SDK versions in Built on are the tested minimums. You can install updates within each SDK’s caret range.
 
 | Converter                     | Kind    | Formats                                                | Built on                                                       | Licence                | Install size                                                                   |
 | ----------------------------- | ------- | ------------------------------------------------------ | -------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |

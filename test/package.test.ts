@@ -96,6 +96,17 @@ test("the packed tarball installs with only dist, LICENSE and README.md and vali
   npmInstall(path.resolve(tarball), project, path.join(scratch, "npm-cache"));
 
   const installed = fs.realpathSync(path.join(project, "node_modules/@clockgrove/groveconvert"));
+  const source = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(installed, "package.json"), "utf8"));
+  const ranges = Object.fromEntries(
+    Object.keys(source.peerDependenciesMeta).map((name) => [
+      name,
+      `^${source.devDependencies[name]}`,
+    ]),
+  );
+  assert.deepEqual(manifest.peerDependencies, ranges);
+  assert.deepEqual(manifest.peerDependenciesMeta, source.peerDependenciesMeta);
+
   const files = listFiles(installed).sort();
   const allowed = new Set(["LICENSE", "README.md", "package.json"]);
   const unexpected = files.filter((file) => !allowed.has(file) && !file.startsWith("dist/"));

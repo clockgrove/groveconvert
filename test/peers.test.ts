@@ -109,7 +109,15 @@ test("a missing peer is named with its install command, and not as a load error"
   assert.equal(missingPeer(native, resolve)?.error, undefined);
 });
 
-test("hosted pins equal package.json peerDependencies, all optional", () => {
+test("hosted peers accept compatible updates within the caret range", () => {
+  assert.equal(peerState(aiPeer, fakeResolve("7.2.0")).installed, true);
+  assert.equal(peerState(aiPeer, fakeResolve("7.1.14")).installed, false);
+  assert.equal(peerState(aiPeer, fakeResolve("8.0.0")).installed, false);
+  assert.equal(peerState(reductoPeer, fakeResolve("0.22.1")).installed, true);
+  assert.equal(peerState(reductoPeer, fakeResolve("0.23.0")).installed, false);
+});
+
+test("hosted ranges equal package.json peerDependencies, all optional", () => {
   const hosted = [
     azureDocumentPeer,
     googlePeer,
@@ -121,6 +129,7 @@ test("hosted pins equal package.json peerDependencies, all optional", () => {
     openaiCompatiblePeer,
   ];
   for (const p of hosted) {
+    assert.equal(p.version, `^${pkg.devDependencies[p.name]}`);
     assert.equal(pkg.peerDependencies[p.name], p.version);
     assert.equal(pkg.peerDependenciesMeta[p.name].optional, true);
   }
@@ -133,7 +142,7 @@ test("the native peer is an exact dependency, not a peer", () => {
   assert.equal(pkg.peerDependenciesMeta?.[native.name], undefined);
 });
 
-test("install commands name the pinned package", () => {
+test("install commands name the tested package version", () => {
   for (const p of [
     ...peers,
     azureDocumentPeer,
@@ -145,7 +154,9 @@ test("install commands name the pinned package", () => {
     aiPeer,
     openaiCompatiblePeer,
   ]) {
-    assert.ok(p.install.includes(`${p.name}@${p.version}`));
+    const version = pkg.devDependencies[p.name] ?? pkg.dependencies[p.name];
+    assert.ok(p.install.includes(`${p.name}@${version}`));
+    assert.doesNotMatch(p.install, /--save-exact/);
   }
 });
 

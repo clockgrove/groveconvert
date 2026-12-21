@@ -49,6 +49,7 @@
     "@types/mdast": "4.0.4",
     "@types/node": "24.19.5",
     "@types/papaparse": "5.5.3",
+    "@types/semver": "7.8.0",
     "ai": "7.1.15",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
@@ -81,17 +82,18 @@
     "postal-mime": "4.2.1",
     "read-excel-file": "9.3.29",
     "rtf-stream-parser": "4.0.0",
+    "semver": "7.8.6",
     "yaml": "2.9.1"
   },
   "peerDependencies": {
-    "@ai-sdk/openai-compatible": "3.0.109",
-    "@aws-sdk/client-textract": "3.1194.0",
-    "@google-cloud/documentai": "10.4.1",
-    "@azure-rest/ai-document-intelligence": "1.1.0",
-    "@mistralai/mistralai": "4.2.0",
-    "ai": "7.1.15",
-    "reductoai": "0.22.0",
-    "context.dev": "3.44.1"
+    "@ai-sdk/openai-compatible": "^3.0.109",
+    "@aws-sdk/client-textract": "^3.1194.0",
+    "@google-cloud/documentai": "^10.4.1",
+    "@azure-rest/ai-document-intelligence": "^1.1.0",
+    "@mistralai/mistralai": "^4.2.0",
+    "ai": "^7.1.15",
+    "reductoai": "^0.22.0",
+    "context.dev": "^3.44.1"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai-compatible": {
