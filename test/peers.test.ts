@@ -14,6 +14,7 @@ import {
   aiPeer,
   loadPeer,
   mistralPeer,
+  reductoPeer,
   openaiCompatiblePeer,
   native,
   peerProblem,
@@ -105,7 +106,7 @@ test("a missing peer is named with its install command, and not as a load error"
 });
 
 test("hosted pins equal package.json peerDependencies, all optional", () => {
-  const hosted = [mistralPeer, aiPeer, openaiCompatiblePeer];
+  const hosted = [mistralPeer, reductoPeer, aiPeer, openaiCompatiblePeer];
   for (const p of hosted) {
     assert.equal(pkg.peerDependencies[p.name], p.version);
     assert.equal(pkg.peerDependenciesMeta[p.name].optional, true);
@@ -120,7 +121,7 @@ test("the native peer is an exact dependency, not a peer", () => {
 });
 
 test("install commands name the pinned package", () => {
-  for (const p of [...peers, mistralPeer, aiPeer, openaiCompatiblePeer]) {
+  for (const p of [...peers, mistralPeer, reductoPeer, aiPeer, openaiCompatiblePeer]) {
     assert.ok(p.install.includes(`${p.name}@${p.version}`));
   }
 });

@@ -49,6 +49,7 @@
     "ai": "7.1.15",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "reductoai": "0.22.0",
     "typescript": "7.0.2",
     "zod": "4.6.7"
   },
@@ -81,7 +82,8 @@
   "peerDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",
     "@mistralai/mistralai": "4.2.0",
-    "ai": "7.1.15"
+    "ai": "7.1.15",
+    "reductoai": "0.22.0"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai-compatible": {
@@ -91,6 +93,9 @@
       "optional": true
     },
     "ai": {
+      "optional": true
+    },
+    "reductoai": {
       "optional": true
     }
   }

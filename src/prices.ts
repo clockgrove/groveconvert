@@ -25,6 +25,12 @@ export const priceTable: readonly PriceEntry[] = [
     }),
   ),
   {
+    converter: "reducto",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://reducto.ai/pricing",
+  },
+  {
     converter: "vision:vercel-ai-gateway",
     model: "*",
     usdPerPage: "unknown",
