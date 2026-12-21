@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import {
@@ -115,7 +116,7 @@ test("Reducto follows signed results without credentials and ignores unrelated i
     if (req.url.endsWith("/upload")) return Response.json({ file_id: "reducto://sample" });
     if (req.url.endsWith("/parse"))
       return Response.json({ ...parse, result: { type: "url", url: signed } });
-    return Response.json(result);
+    return Response.json(result.chunks);
   });
   const doc = await convert(pdf, options);
   assert.equal(requests.length, 3);
@@ -123,4 +124,39 @@ test("Reducto follows signed results without credentials and ignores unrelated i
   assert.equal(requests[2]?.headers.get("authorization"), null);
   assert.equal(doc.warnings[0]?.code, "image_missing");
   assert.deepEqual(doc.assets, []);
+});
+
+test("Reducto lists oversized figures while omitting their bytes", async () => {
+  process.env[keyEnv] = "test-value";
+  for (const [limit, bytes] of [
+    ["maxInflatedBytes", crop],
+    ["maxBytes", Buffer.alloc(pdf.length + 1)],
+  ] as const) {
+    const options = route(async (url) => {
+      if (String(url).endsWith("/upload")) return Response.json({ file_id: "reducto://sample" });
+      if (String(url).endsWith("/parse")) return Response.json(parse);
+      return new Response(bytes, { headers: { "content-type": "image/png" } });
+    });
+    const limits = { [limit]: bytes.length - 1 };
+    const { document, assets } = await convert(pdf, { ...options, assets: true, limits });
+    assert.equal(assets.size, 0);
+    assert.deepEqual(document.assets, [
+      {
+        id: "figure-1",
+        name: "page-1-figure-1.png",
+        mediaType: "image/png",
+        anchor: "a3",
+        byteLength: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      },
+    ]);
+    assert.deepEqual(
+      document.warnings.map((w) => w.code),
+      ["asset_over_limit"],
+    );
+    assert.match(document.warnings[0]?.message ?? "", new RegExp(limit));
+    const bare = await convert(pdf, { ...options, limits });
+    assert.deepEqual(bare.assets, document.assets);
+    assert.deepEqual(bare.warnings, []);
+  }
 });

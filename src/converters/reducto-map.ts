@@ -70,14 +70,6 @@ export async function mapReducto(
         continue;
       }
       const { bytes, mediaType } = image;
-      if (bytes.byteLength > input.limits.maxBytes) {
-        warnings.push({
-          code: "asset_over_limit",
-          message: `${id} exceeds the maxBytes limit of ${input.limits.maxBytes} bytes`,
-          anchor,
-        });
-        continue;
-      }
       const extension = mediaType.slice("image/".length).replace(/[^a-z0-9]/gi, "") || "bin";
       const name = `page-${page}-${id}.${extension}`;
       const sha256 = createHash("sha256").update(bytes).digest("hex");

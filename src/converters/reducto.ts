@@ -10,6 +10,7 @@ import {
   quote,
   readKey,
 } from "../hosted.ts";
+import { defaultLimits } from "../limits.ts";
 import { loadPeer, peerProblem, reductoPeer } from "../peers.ts";
 import { mapReducto } from "./reducto-map.ts";
 
@@ -21,7 +22,13 @@ const baseURL = "https://platform.reducto.ai";
 const manifest = () => findPackageJSON(reductoPeer.name, import.meta.url) ?? "";
 const loadSdk = () => loadPeer(reductoPeer, () => import("reductoai"), manifest);
 
-async function download(url: string, send: typeof fetch, signal: AbortSignal, limit: number) {
+async function download(
+  url: string,
+  send: typeof fetch,
+  signal: AbortSignal,
+  limit: number,
+  kind: "result" | "crop",
+) {
   const target = new URL(url);
   if (
     target.protocol !== "https:" ||
@@ -40,8 +47,10 @@ async function download(url: string, send: typeof fetch, signal: AbortSignal, li
   let length = 0;
   for await (const bytes of response.body) {
     length += bytes.byteLength;
-    if (length > limit)
+    if (length > limit) {
+      if (kind === "crop") return undefined;
       throw refuse("maxInflatedBytes", "Reducto download exceeds maxInflatedBytes");
+    }
     chunks.push(bytes);
   }
   return {
@@ -138,14 +147,17 @@ export function reductoConverter(options: ReductoOptions): Converter {
           throw new Error("Invalid Reducto page count");
         let full = result;
         if (result.type === "url") {
-          const payload = await download(result.url, send, signal, maxInflatedBytes);
+          const payload = await download(result.url, send, signal, maxInflatedBytes, "result");
           if (!payload) throw new Error("Could not download Reducto result");
-          full = JSON.parse(payload.bytes.toString("utf8"));
+          const data = JSON.parse(payload.bytes.toString("utf8"));
+          full = Array.isArray(data) ? { type: "full", chunks: data } : data;
         }
-        if (full.type !== "full" || !Array.isArray(full.chunks))
+        if ((full.type !== undefined && full.type !== "full") || !Array.isArray(full.chunks))
           throw new Error("Invalid Reducto result");
+        // Retention limits apply in keepAssetBytes, after the crop has been listed and hashed.
+        const cropLimit = Math.max(defaultLimits.maxBytes, input.limits.maxBytes);
         const mapped = await mapReducto(full.chunks, input, async (url) => {
-          const image = await download(url, send, signal, maxInflatedBytes);
+          const image = await download(url, send, signal, cropLimit, "crop");
           return image?.mediaType.startsWith("image/") && image.bytes.length ? image : undefined;
         });
         return { ...mapped, metadata: { pageCount } };

@@ -31,7 +31,7 @@ test("Reducto preserves blockless chunks and maps each table to its own segment"
   assert.deepEqual(segments, [{ start: 11, end: markdown.length - 1, anchors: ["a1"] }]);
 });
 
-test("Reducto keeps figure descriptions and anchored warnings when crops are unavailable or oversized", async () => {
+test("Reducto lists oversized crops and warns only for unavailable images", async () => {
   const figure = { type: "Figure", content: "Chart", bbox };
   const result = await mapReducto(
     [
@@ -48,11 +48,14 @@ test("Reducto keeps figure descriptions and anchored warnings when crops are una
   );
   assert.deepEqual(
     result.warnings.map(({ code, anchor }) => [code, anchor]),
-    [
-      ["image_missing", "a1"],
-      ["asset_over_limit", "a1"],
-    ],
+    [["image_missing", "a1"]],
   );
-  assert.deepEqual(result.assets, []);
-  assert.equal(serialize(result.tree).markdown, "Chart\n\nPlot\n");
+  assert.equal(result.assetBytes, undefined);
+  assert.equal(result.assets.length, 1);
+  assert.equal(result.assets[0]?.anchor, "a1");
+  assert.equal(result.assets[0]?.byteLength, 3);
+  assert.equal(
+    serialize(result.tree).markdown,
+    "Chart\n\nPlot\n\n![Figure](page-2-figure-2.png)\n",
+  );
 });
