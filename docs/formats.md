@@ -144,7 +144,9 @@ The input is parsed and written back with the fixed serializer, so its style cha
 
 [Google Document AI and Amazon Textract](api.md#google-document-ai-and-amazon-textract) run only when named. Each sends the file to its regional service with `retention: "provider-terms"`.
 
-- **Markdown** includes headings, paragraphs and GFM tables in layout order. Google reads nested layout blocks. Textract follows child references to assemble text and table cells.
+- **Markdown** includes headings, paragraphs and GFM tables in layout order.
+  - Google preserves heading levels 1–5, image OCR text and table captions. A `heading-3` block containing “Sales” becomes `### Sales`. Spanning cells leave covered positions blank, with column spans capped at 64.
+  - Textract matches layout tables to structured tables by shared blocks, then by the greatest bounding box overlap on the same page. Unmatched layout tables retain their text. Each list item has its own anchor.
 - **Anchors** identify each text block or table by its starting page and bounding box when available. See [coordinate units](format.md#anchors).
 - **Metadata** includes `pageCount` when known. Neither converter returns assets or warnings.
 
