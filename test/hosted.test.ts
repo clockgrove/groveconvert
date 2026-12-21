@@ -6,10 +6,13 @@ import {
   countPages,
   dataUrl,
   hostedFailure,
+  providerTerms,
   quote,
   quoteFrom,
   readKey,
+  uploadEstimate,
 } from "../src/hosted.ts";
+import { defaultLimits } from "../src/limits.ts";
 import { priceFor, priceTable } from "../src/prices.ts";
 import { readFileSync } from "node:fs";
 
@@ -182,4 +185,26 @@ test("dataUrl is base64", () => {
     dataUrl("text/plain", new TextEncoder().encode("hi")),
     "data:text/plain;base64,aGk=",
   );
+});
+
+test("provider terms reject unsupported retention values without accepting null as omitted", () => {
+  for (const value of ["zero", "other", null]) {
+    const error = thrown(() => providerTerms("context-dev", value));
+    assert.equal(error.code, "invalid_input");
+    assert.deepEqual(error.details, { converter: "context-dev", option: "retention" });
+  }
+});
+
+test("an Office upload estimates one request without claiming an exact page count", async () => {
+  const bytes = readFileSync(new URL("./fixtures/office/report.docx", import.meta.url));
+  const mediaType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const input = { mediaType, bytes, hints: {}, depth: 0, limits: defaultLimits };
+  assert.deepEqual(await uploadEstimate(input, "jina-reader"), {
+    mediaType,
+    bytes: bytes.byteLength,
+    pages: 1,
+    pagesExact: false,
+    calls: 1,
+    price: "unknown",
+  });
 });
