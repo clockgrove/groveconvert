@@ -111,7 +111,7 @@ test("npm install commands name this package and each peer at its tested minimum
 
   const { missing } = await available();
   for (const peer of missing) {
-    assert.ok(readme.includes(peer.install), `README shows "${peer.install}"`);
+    assert.ok(commands.includes(peer.install), `README shows "${peer.install}"`);
   }
 });
 

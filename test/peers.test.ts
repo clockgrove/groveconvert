@@ -142,21 +142,29 @@ test("the native peer is an exact dependency, not a peer", () => {
   assert.equal(pkg.peerDependenciesMeta?.[native.name], undefined);
 });
 
-test("install commands name the tested package version", () => {
-  for (const p of [
-    ...peers,
-    azureDocumentPeer,
-    googlePeer,
-    textractPeer,
-    contextPeer,
-    mistralPeer,
-    reductoPeer,
-    aiPeer,
-    openaiCompatiblePeer,
+test("missing peers recommend the exact install command for the tested versions", () => {
+  const resolve = fakeResolve(undefined);
+  for (const group of [
+    ...peers.map((peer) => [peer]),
+    [azureDocumentPeer],
+    [googlePeer],
+    [textractPeer],
+    [contextPeer],
+    [mistralPeer],
+    [reductoPeer],
+    [aiPeer, openaiCompatiblePeer],
   ]) {
-    const version = pkg.devDependencies[p.name] ?? pkg.dependencies[p.name];
-    assert.ok(p.install.includes(`${p.name}@${version}`));
-    assert.doesNotMatch(p.install, /--save-exact/);
+    const packages = group.map(
+      ({ name }) => `${name}@${pkg.devDependencies[name] ?? pkg.dependencies[name]}`,
+    );
+    const command = `npm install ${packages.join(" ")}`;
+    for (const peer of group) {
+      assert.equal(missingPeer(peer, resolve)?.install, command);
+      assert.equal(
+        peerProblem(peer, resolve),
+        `${peer.name}@${peer.version} is needed and is not installed; install it with: ${command}`,
+      );
+    }
   }
 });
 
