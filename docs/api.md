@@ -267,7 +267,7 @@ const routes = await describe();
 
 ## Hosted converters
 
-Three converters send the file to a hosted service. They are not built in: you construct them and pass them in `converters`. They run only when `converter` names them. Otherwise the local converters run, and when only hosted ones accept the type the call fails with `hosted_not_named`, whose `details.hint` says how to name one and `details.converters` lists them. Both set `leavesMachine`, `paid` and, because the reply varies, `deterministic: false`. A result's `producer.leavesMachine` is true when the content was sent off the machine, and `producer.retention` records the terms that applied (`"zero"` or `"provider-terms"`); local converters record none.
+Three converters send the file to a hosted service. They are not built in: you construct them and pass them in `converters`. They run only when `converter` names them. Otherwise the local converters run, and when only hosted ones accept the type the call fails with `hosted_not_named`, whose `details.hint` says how to name one and `details.converters` lists them. All three set `leavesMachine`, `paid` and, because the reply varies, `deterministic: false`. A result's `producer.leavesMachine` is true when the content was sent off the machine, and `producer.retention` records the terms that applied (`"zero"` or `"provider-terms"`); local converters record none.
 
 All take `HostedOptions`:
 

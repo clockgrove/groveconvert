@@ -30,6 +30,8 @@ export {
 } from "./converters/index.ts";
 export type { MistralOcrOptions } from "./converters/mistral.ts";
 export { mistralOcrConverter } from "./converters/mistral.ts";
+export type { ReductoOptions } from "./converters/reducto.ts";
+export { reductoConverter } from "./converters/reducto.ts";
 export type { VisionOptions, VisionRoute } from "./converters/vision.ts";
 export { visionConverter, visionPrompt } from "./converters/vision.ts";
 export type { CacheKeyParts, CachedConversion, ConversionCache } from "./cache.ts";
