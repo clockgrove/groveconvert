@@ -68,7 +68,7 @@ interface Estimate {
 }
 ```
 
-`pagesExact` is true when the converter counted the pages: PDF, images, XLSX, XLSM, and the Office and OpenDocument formats whose package declares a count. Otherwise `pages` is a guess from the size, and `pagesExact` is false. `pagesNeedingOcr` is set by the LiteParse converters, from LiteParse's own page check; the `pdf` converter leaves it out. `calls` and `price` are set only by converters that leave the machine. `price` comes from a checked-in table that records the vendor page (`source`) and the date it was read (`read`); it is `"unknown"` when no such page was read.
+`pagesExact` is true when the converter counted the pages: PDF, images (except TIFF on Azure), XLSX, XLSM, and the Office and OpenDocument formats whose package declares a count. Otherwise `pages` is a guess from the size, and `pagesExact` is false. `pagesNeedingOcr` is set by the LiteParse converters, from LiteParse's own page check; the `pdf` converter leaves it out. `calls` and `price` are set only by converters that leave the machine. `price` comes from a checked-in table that records the vendor page (`source`) and the date it was read (`read`); it is `"unknown"` when no such page was read.
 
 ## Options
 
@@ -294,11 +294,11 @@ If the variable is unset or empty, `convert` rejects with `credential_missing` (
 Both [Azure converters](recipes.md#convert-with-azure) take `AzureOptions`, which extends `HostedOptions`. Set `retention: "provider-terms"` explicitly. Each request uses the key in `keyEnv` and the HTTPS resource origin in `endpointEnv`. Supply variable names only. The origin can end in a slash and must have no credentials, resource path, query or fragment.
 
 - `azureDocumentIntelligenceConverter(options: AzureDocumentIntelligenceOptions)` has id `azure-document-intelligence`. Install `npm install --save-exact @azure-rest/ai-document-intelligence@1.1.0`. The SDK sends the file to `prebuilt-layout` for Markdown and figures. Pass `assets: true` to `convert` to download figure bytes.
-- `azureContentUnderstandingConverter(options: AzureContentUnderstandingOptions)` has id `azure-content-understanding` and uses REST with no optional peer. It selects `prebuilt-documentSearch` for PDFs and images, `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video. Set `analyzerId` to use a different analyzer on the resource. Use letters, digits, underscores and hyphens.
+- `azureContentUnderstandingConverter(options: AzureContentUnderstandingOptions)` has id `azure-content-understanding` and uses REST with no optional peer. It selects `prebuilt-documentSearch` for PDFs and images, `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video. Set `analyzerId` to use a different analyzer on the resource. Use 1–64 ASCII letters, digits, periods, underscores or hyphens. Audio and video transcripts have time anchors for individual WebVTT cues. Missing phrases appear in chronological order.
 
 Use the optional `onOperationId(id)` callback to save the id after submission. To resume, construct the same converter with `operationId` and pass the original input. This polls the existing operation without uploading or invoking the callback again. Polling honors `Retry-After`, defaults to two seconds and stops at `limits.timeoutMs`. A cache hit skips submission, polling and the callback. Use `force: true` to bypass it. Cache keys include the environment variable names, analyzer or model and any operation id. Use a separate cache or force conversion if you change resources under the same variable names.
 
-For Azure, `estimate` counts one analysis in `calls`, excluding polling and figure downloads. Audio and video return `pages: 1` with `pagesExact: false`.
+For Azure, `estimate` reports the minimum request count in `calls`. A new analysis takes two requests (submission and the first poll). Resuming takes one poll. Further polls and figure downloads can increase the total. TIFF, audio and video return `pages: 1` with `pagesExact: false`. A multipage TIFF can therefore be submitted before the converter checks `maxPages` against the result.
 
 ### Mistral OCR
 

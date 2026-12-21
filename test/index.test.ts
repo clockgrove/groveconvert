@@ -22,17 +22,20 @@ test("the package entry exports the public API", () => {
   assert.ok(groveconvert.defaultRegistry().get(groveconvert.pdfConverter.id));
 });
 
+const azureOptions: groveconvert.AzureOptions = {
+  keyEnv: "GC_AZURE_TEST_KEY",
+  endpointEnv: "GC_AZURE_TEST_ENDPOINT",
+  retention: "provider-terms",
+  fetch: async () => assert.fail("unexpected request"),
+};
+
+const azureFactories = [
+  groveconvert.azureDocumentIntelligenceConverter,
+  groveconvert.azureContentUnderstandingConverter,
+];
+
 test("Azure routes require explicit selection and report unknown prices without sending input", async () => {
-  const options: groveconvert.AzureOptions = {
-    keyEnv: "GC_AZURE_TEST_KEY",
-    endpointEnv: "GC_AZURE_TEST_ENDPOINT",
-    retention: "provider-terms",
-    fetch: async () => assert.fail("unexpected request"),
-  };
-  const converters = [
-    groveconvert.azureDocumentIntelligenceConverter(options),
-    groveconvert.azureContentUnderstandingConverter(options),
-  ];
+  const converters = azureFactories.map((factory) => factory(azureOptions));
   const registry = new groveconvert.Registry(converters);
   await assert.rejects(registry.select("image/png"), { code: "hosted_not_named" });
   for (const c of converters) {
@@ -42,6 +45,30 @@ test("Azure routes require explicit selection and report unknown prices without 
     const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010802000000", "hex");
     const estimate = await groveconvert.estimate(png, { converters, converter: c.id });
     assert.equal(estimate.price, "unknown");
+    assert.equal(estimate.calls, 2);
+  }
+});
+
+test("Azure estimates count only the first poll on resume", async () => {
+  const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010802000000", "hex");
+  for (const factory of azureFactories) {
+    const c = factory({ ...azureOptions, operationId: "job-1" });
+    const estimate = await groveconvert.estimate(png, { converters: [c], converter: c.id });
     assert.equal(estimate.calls, 1);
+  }
+});
+
+test("Azure estimates flag uncounted TIFF pages as inexact", async () => {
+  // Two linked TIFF image file directories.
+  const tiff = Buffer.from(
+    "49492a000800000001000001030001000000010000001a000000010000010300010000000100000000000000",
+    "hex",
+  );
+  for (const factory of azureFactories) {
+    const c = factory(azureOptions);
+    const estimate = await groveconvert.estimate(tiff, { converters: [c], converter: c.id });
+    assert.equal(estimate.mediaType, "image/tiff");
+    assert.equal(estimate.pages, 1);
+    assert.equal(estimate.pagesExact, false);
   }
 });
