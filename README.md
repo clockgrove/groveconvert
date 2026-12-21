@@ -141,12 +141,12 @@ The schema checks shape. [docs/format.md](docs/format.md) lists every field, a f
 
 ## Hosted OCR and vision models
 
-For hosted PDF conversion, choose a service that matches your input and retention requirements.
+For hosted conversion, choose a service that matches your input and retention requirements.
 
 | Converter             | Sends                                                           | To                                                                | Retention                                                                                                 |
 | --------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `contextDevConverter` | PDF bytes with OCR enabled                                      | Context.dev Parse                                                 | Requires `retention: "provider-terms"`.                                                                   |
-| `jinaReaderConverter` | Base64-encoded PDF in JSON                                      | Jina Reader                                                       | Requires `retention: "provider-terms"`.                                                                   |
+| `contextDevConverter` | PDF (OCR), DOCX, PPTX or XLSX bytes                             | Context.dev Parse                                                 | Defaults to `"provider-terms"`. Zero retention is unavailable.                                            |
+| `jinaReaderConverter` | Base64 PDF in JSON or multipart DOCX, PPTX or XLSX              | Jina Reader                                                       | Defaults to `"provider-terms"`. Zero retention is unavailable.                                            |
 | `mistralOcrConverter` | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
 | `visionConverter`     | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
 

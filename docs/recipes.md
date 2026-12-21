@@ -242,7 +242,7 @@ Assets with the same hash share one entry, so the file is written once per listi
 
 ## Choose a hosted PDF converter
 
-Install `context.dev@3.44.1` for Context.dev. Jina Reader needs no extra package. Set the selected service's key in the named environment variable. Only the selected service receives the PDF.
+Install `context.dev@3.44.1` for Context.dev. Jina Reader needs no extra package. Set the selected service's key in the named environment variable. Only the selected service receives the PDF. The same example works with DOCX, PPTX and XLSX files. Both services use their own retention terms.
 
 ```js
 import { readFile } from "node:fs/promises";
@@ -254,8 +254,8 @@ import {
 } from "@clockgrove/groveconvert";
 
 const bytes = await readFile("document.pdf");
-const context = contextDevConverter({ keyEnv: "CONTEXT_API_KEY", retention: "provider-terms" });
-const jina = jinaReaderConverter({ keyEnv: "JINA_API_KEY", retention: "provider-terms" });
+const context = contextDevConverter({ keyEnv: "CONTEXT_API_KEY" });
+const jina = jinaReaderConverter({ keyEnv: "JINA_API_KEY" });
 const options = { converters: [context, jina], converter: "context-dev" }; // or "jina-reader"
 const plan = await estimate(bytes, options);
 console.log(plan.calls, plan.price); // 1, "unknown"
