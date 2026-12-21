@@ -1,7 +1,7 @@
 {
   "name": "@clockgrove/groveconvert",
   "version": "0.3.0",
-  "description": "Convert files to canonical Markdown with metadata and source anchors, locally, in pure JavaScript and WebAssembly.",
+  "description": "Convert PDFs, Office files, spreadsheets, emails, web pages, captions and scans to Markdown with metadata and source anchors (page, slide, cell range, time), locally, with English OCR built in.",
   "license": "MIT",
   "repository": {
     "type": "git",

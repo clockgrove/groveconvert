@@ -59,18 +59,13 @@ const claimed = [
   "markdown", // notes.md
   "js", // convert.mjs
   "console",
-  "js", // dump.mjs
-  "console",
   "sh", // npm install ajv ajv-formats
   "js", // validate.mjs
   "console",
   "sh", // peers
-  "js", // peers.mjs
-  "console",
   "js", // hosted.mjs
   "console",
-  "csv", // prices.csv
-  "ts", // mine.mts
+  "js", // peers.mjs
   "console",
 ];
 
@@ -136,7 +131,7 @@ test("every sample runs and prints what the README shows", () => {
     );
 
     const runs = blocks.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 6);
+    assert.equal(runs.length, 4);
     for (const block of runs) {
       const [command, ...output] = block.body.trimEnd().split("\n");
       const argv = /^\$ node (.+)$/.exec(command as string)?.[1]?.split(" ");
