@@ -65,6 +65,17 @@ test("ODF and EPUB are detected from the mimetype entry", async () => {
   }
 });
 
+test("WAV, MP3 and MP4 require byte signatures regardless of name or hint", async () => {
+  const mp3 = new Uint8Array(417);
+  mp3.set([0xff, 0xfb, 0x90, 0x64]);
+  assert.equal(await detectMediaType(enc("RIFF\x24\0\0\0WAVEfmt "), "x.mp4"), "audio/wav");
+  assert.equal(await detectMediaType(mp3, "x.wav"), "audio/mpeg");
+  assert.equal(await detectMediaType(enc("\0\0\0\x10ftypisom\0\0\0\0"), "x.mp3"), "video/mp4");
+  await assert.rejects(detectMediaType(enc("words"), "x.mp4", { mediaType: "audio/mpeg" }), {
+    code: "unsupported_media",
+  });
+});
+
 test("PDF, RTF and MSG are detected from bytes", async () => {
   assert.equal(await detectMediaType(enc("%PDF-1.7\n%%EOF\n")), "application/pdf");
   assert.equal(await detectMediaType(enc("{\\rtf1\\ansi hello}")), "application/rtf");

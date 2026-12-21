@@ -32,7 +32,10 @@ const textTypes = new Set([
   "image/svg+xml",
 ]);
 
-const rasterImages = new Set([
+const rasterImagesAndMedia = new Set([
+  "audio/wav",
+  "audio/mpeg",
+  "video/mp4",
   "image/png",
   "image/jpeg",
   "image/tiff",
@@ -184,7 +187,7 @@ function sniff(text: string): string | undefined {
   return undefined;
 }
 
-/** Media type from the bytes (PDF, RTF, Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF); the extension and hint only decide among text formats, which include SVG. Throws `unsupported_media` naming the type. */
+/** Media type from the bytes (PDF, RTF, Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, WAV, MP3, MP4); the extension and hint only decide among text formats, which include SVG. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
   name?: string,
@@ -199,7 +202,7 @@ export async function detectMediaType(
   if ((mime && isZipMime(mime)) || (mime === undefined && startsWith(bytes, "PK\x03\x04"))) {
     return detectZip(bytes, mime ?? "application/zip");
   }
-  if (mime && rasterImages.has(mime)) return mime;
+  if (mime && rasterImagesAndMedia.has(mime)) return mime;
 
   const text = isText(bytes, hints?.encoding);
   const textish = mime === undefined || mime.startsWith("text/") || /xml|json/.test(mime);
