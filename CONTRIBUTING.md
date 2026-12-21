@@ -1,6 +1,6 @@
 # Contributing to GroveConvert
 
-GroveConvert does not accept pull requests from outside contributors. Issues are welcome, and so are private security reports ([SECURITY.md](SECURITY.md)).
+Issues and pull requests are welcome, and so are private security reports ([SECURITY.md](SECURITY.md)). Open an issue before a large change, so we can agree on it first.
 
 GroveConvert is licensed under the [MIT License](LICENSE). Contributions are accepted under the MIT License: by opening a pull request you agree that your contribution is licensed under it, and you confirm that you have the right to license it so.
 
