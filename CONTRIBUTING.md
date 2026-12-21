@@ -1,6 +1,6 @@
 # Contributing to GroveConvert
 
-For 0.x releases, GroveConvert does not accept pull requests from outside contributors. Issues are welcome, and so are private security reports ([SECURITY.md](SECURITY.md)).
+GroveConvert does not accept pull requests from outside contributors. Issues are welcome, and so are private security reports ([SECURITY.md](SECURITY.md)).
 
 GroveConvert is licensed under the [MIT License](LICENSE). Contributions are accepted under the MIT License: by opening a pull request you agree that your contribution is licensed under it, and you confirm that you have the right to license it so.
 
@@ -8,7 +8,7 @@ Read [AGENTS.md](AGENTS.md) for the repository rules; they apply to human and ag
 
 ## Versioning
 
-Starting with 1.0.0, follow semantic versioning. Changes to the public API or canonical document format require a major release. Keep both stable in minor and patch releases across 1.x and each later major version.
+Follow semantic versioning. Changes to the public API or canonical document format require a major release. Keep both stable in minor and patch releases.
 
 ## Issues
 
