@@ -28,6 +28,10 @@ export {
   pdfConverter,
   xlsxConverter,
 } from "./converters/index.ts";
+export type { GoogleDocumentAiOptions } from "./converters/google.ts";
+export { googleDocumentAiConverter } from "./converters/google.ts";
+export type { TextractOptions } from "./converters/textract.ts";
+export { textractConverter } from "./converters/textract.ts";
 export type { MistralOcrOptions } from "./converters/mistral.ts";
 export { mistralOcrConverter } from "./converters/mistral.ts";
 export type { ReductoOptions } from "./converters/reducto.ts";

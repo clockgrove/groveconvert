@@ -1,0 +1,64 @@
+{
+  "DocumentMetadata": { "Pages": 1 },
+  "Blocks": [
+    {
+      "BlockType": "PAGE",
+      "Page": 1,
+      "Id": "p",
+      "Relationships": [{ "Type": "CHILD", "Ids": ["l", "t", "a", "b"] }]
+    },
+    { "BlockType": "LINE", "Page": 1, "Id": "l", "Text": "Crops" },
+    {
+      "BlockType": "TABLE",
+      "Page": 1,
+      "Id": "t",
+      "Geometry": { "BoundingBox": { "Left": 0.25, "Top": 0.5, "Width": 0.5, "Height": 0.25 } },
+      "Relationships": [{ "Type": "CHILD", "Ids": ["c2", "c1", "c3", "c4"] }]
+    },
+    {
+      "BlockType": "CELL",
+      "Id": "c1",
+      "RowIndex": 1,
+      "ColumnIndex": 1,
+      "Relationships": [{ "Type": "CHILD", "Ids": ["w1"] }]
+    },
+    {
+      "BlockType": "CELL",
+      "Id": "c2",
+      "RowIndex": 1,
+      "ColumnIndex": 2,
+      "Relationships": [{ "Type": "CHILD", "Ids": ["w2"] }]
+    },
+    {
+      "BlockType": "CELL",
+      "Id": "c3",
+      "RowIndex": 2,
+      "ColumnIndex": 1,
+      "Relationships": [{ "Type": "CHILD", "Ids": ["w3"] }]
+    },
+    {
+      "BlockType": "CELL",
+      "Id": "c4",
+      "RowIndex": 2,
+      "ColumnIndex": 2,
+      "Relationships": [{ "Type": "CHILD", "Ids": ["w4"] }]
+    },
+    { "BlockType": "WORD", "Id": "w1", "Text": "Crop" },
+    { "BlockType": "WORD", "Id": "w2", "Text": "Area" },
+    { "BlockType": "WORD", "Id": "w3", "Text": "Rice" },
+    { "BlockType": "WORD", "Id": "w4", "Text": "30" },
+    {
+      "BlockType": "LAYOUT_TITLE",
+      "Page": 1,
+      "Id": "a",
+      "Geometry": { "BoundingBox": { "Left": 0.25, "Top": 0, "Width": 0.5, "Height": 0.125 } },
+      "Relationships": [{ "Type": "CHILD", "Ids": ["l"] }]
+    },
+    {
+      "BlockType": "LAYOUT_TABLE",
+      "Page": 1,
+      "Id": "b",
+      "Relationships": [{ "Type": "CHILD", "Ids": ["t"] }]
+    }
+  ]
+}

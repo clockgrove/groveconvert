@@ -5,3 +5,7 @@ packages: []
 # prototype-pollution advisory fixed in 0.18.2. GroveConvert uses only its syntax, not katex.
 overrides:
   katex: 0.19.1
+
+# Document AI needs protobufjs, without its postinstall version check.
+allowBuilds:
+  protobufjs: false

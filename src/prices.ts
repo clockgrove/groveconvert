@@ -13,6 +13,18 @@ const perToken = "Vision models are priced per token, not per page; the cost dep
 
 /** Rates come only from a vendor page that was read; a row without one says "unknown". */
 export const priceTable: readonly PriceEntry[] = [
+  {
+    converter: "textract",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://aws.amazon.com/textract/pricing/",
+  },
+  {
+    converter: "google-document-ai",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://cloud.google.com/document-ai/pricing",
+  },
   // Mistral lists OCR 4.1 at $4 per 1,000 pages; mistral-ocr-latest and mistral-ocr-4 are its aliases.
   ...["mistral-ocr-latest", "mistral-ocr-4-1", "mistral-ocr-4"].map(
     (model): PriceEntry => ({
