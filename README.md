@@ -10,7 +10,7 @@ Turn PDFs, Office files, spreadsheets, emails, web pages, captions and scans int
 GroveConvert reads 28 formats and returns the same JSON document for every one: the text as Markdown, the file's metadata, and anchors that tie each range of that Markdown to its place in the source. A search hit or an agent's answer can point to page 4, to cells B2:D9 of a sheet, or to 12 minutes 30 seconds into a recording, not only to a file. Scanned PDFs and photos of printed text work out of the box, with English OCR in the install. The format ships as TypeScript types and a JSON Schema, so anything that stores or passes on a document can check it.
 
 - **Local by default.** Every built-in converter runs in your process with no network access, on JavaScript and WebAssembly engines plus LiteParse's prebuilt binary for OCR and layout.
-- **Hosted only when named.** Mistral OCR and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
+- **Hosted only when named.** Context.dev, Jina Reader, Mistral OCR and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
 - **Safe on untrusted files.** Each conversion runs in a worker thread with limits on size, pages, memory and time.
 
 **Status:** 0.x, pre-1.0. The API and format may change in any 0.x release.
@@ -141,16 +141,19 @@ The schema checks shape. [docs/format.md](docs/format.md) lists every field, a f
 
 ## Hosted OCR and vision models
 
-Two converters send a file to a service, for when a scan needs more than local OCR:
+For hosted PDF conversion, choose a service that matches your input and retention requirements.
 
 | Converter             | Sends                                                           | To                                                                | Retention                                                                                                 |
 | --------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `contextDevConverter` | PDF bytes with OCR enabled                                      | Context.dev Parse                                                 | Requires `retention: "provider-terms"`.                                                                   |
+| `jinaReaderConverter` | Base64-encoded PDF in JSON                                      | Jina Reader                                                       | Requires `retention: "provider-terms"`.                                                                   |
 | `mistralOcrConverter` | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
 | `visionConverter`     | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
 
-Each needs an optional peer, pinned to an exact version:
+Jina Reader uses the built-in `fetch`. For the others, install the pinned SDK for your converter.
 
 ```sh
+npm install --save-exact context.dev@3.44.1                 # for contextDevConverter
 npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrConverter
 npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```

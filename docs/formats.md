@@ -18,6 +18,8 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | Markdown                             | `text/markdown`                                                                                                                                                        | `markdown`            | `mdast-util-from-markdown` with GFM, math, YAML frontmatter          |
 | EML, MSG                             | `message/rfc822`, `application/vnd.ms-outlook`                                                                                                                         | `email`               | `postal-mime`; `@kenjiuno/msgreader` and `rtf-stream-parser` for MSG |
 | WebVTT, SRT                          | `text/vtt`, `application/x-subrip`                                                                                                                                     | `captions`            | `media-captions`                                                     |
+| PDF, hosted                          | `application/pdf`                                                                                                                                                      | `context-dev` (named) | `context.dev` (optional peer)                                        |
+| PDF, hosted                          | `application/pdf`                                                                                                                                                      | `jina-reader` (named) | Runtime `fetch`                                                      |
 | PDF, PNG, JPEG, WebP, AVIF, hosted   | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/avif`                                                                                               | `mistral-ocr` (named) | `@mistralai/mistralai` (optional peer)                               |
 | PDF, PNG, JPEG, WebP, GIF, hosted    | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/gif`                                                                                                | `vision` (named)      | `ai`, `@ai-sdk/openai-compatible` (optional peers)                   |
 
@@ -25,7 +27,7 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 
 ## Licences and install sizes
 
-Every default converter is in the default install. A hosted converter needs the optional peer named in Built on, installed at the pinned version.
+Every default converter is in the default install. For hosted converters with optional peers, install the pinned versions listed below.
 
 | Converter     | Kind    | Formats                                                | Built on                                                       | Licence                | Install size                                                                   |
 | ------------- | ------- | ------------------------------------------------------ | -------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
@@ -38,6 +40,8 @@ Every default converter is in the default install. A hosted converter needs the 
 | `email`       | default | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser`      | MIT-0; Apache-2.0; MIT | 1.8 MB                                                                         |
 | `captions`    | default | WebVTT, SRT                                            | `media-captions`                                               | MIT                    | 0.2 MB                                                                         |
 | `liteparse`   | default | PDF, images                                            | `@llamaindex/liteparse@2.26.0`, `@tesseract.js-data/eng@1.0.0` | Apache-2.0             | 85.1 MB: 71.2 MB LiteParse with the linux-x64 binary, 13.9 MB English OCR data |
+| `context-dev` | hosted  | PDF                                                    | `context.dev@3.44.1`                                           | MIT                    | Unmeasured                                                                     |
+| `jina-reader` | hosted  | PDF                                                    | Runtime `fetch`                                                | —                      | No extra package                                                               |
 | `mistral-ocr` | hosted  | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                                   | Apache-2.0             | 44.0 MB                                                                        |
 | `vision`      | hosted  | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`               | Apache-2.0             | 21.0 MB                                                                        |
 
@@ -136,9 +140,15 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
 - **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue.
 
-## Hosted: Mistral OCR and vision models
+## Hosted converters
 
 These converters send the file to a service, so they run only when you construct them, pass them in `converters` and name them in `converter`; see [api.md](api.md#hosted-converters). `producer.leavesMachine` is true and `producer.retention` records the retention terms (`"zero"` or `"provider-terms"`).
+
+### Context.dev and Jina Reader
+
+Both return whole-document Markdown without page anchors or extracted assets. Tables depend on the Markdown the service returns. Context.dev enables OCR and maps the response type to `metadata.properties.type`. Jina Reader supplies `metadata.title` and `metadata.properties.description` when present and nonempty. Both require provider terms and cache non-deterministic results.
+
+### Mistral OCR and vision models
 
 - **Anchors:** `{ page }`, 1-based, one per page. The Mistral OCR converter adds `{ page, bbox }` to each image it finds, `bbox` being `[x0, y0, x1, y1]` in PDF points, top-left origin.
 - **Assets:** Mistral OCR returns the images of each page (`page-<n>-<id>`). The vision converter has none.

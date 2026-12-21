@@ -119,6 +119,21 @@ test("Mistral OCR is priced from the vendor page; vision and unlisted models are
   assert.equal(quote("nothing", "x", 3), "unknown");
 });
 
+test("Context.dev and Jina Reader have explicit unknown per-page prices", () => {
+  for (const [converter, source] of [
+    ["context-dev", "https://docs.context.dev/parse/overview"],
+    ["jina-reader", "https://r.jina.ai/docs"],
+  ] as const) {
+    assert.deepEqual(priceFor(converter, "*"), {
+      converter,
+      model: "*",
+      usdPerPage: "unknown",
+      source,
+    });
+    assert.equal(quote(converter, "*", 3), "unknown");
+  }
+});
+
 test("priceFor falls back to the converter's * row", () => {
   assert.equal(priceFor("vision:openrouter", "a/b")?.model, "*");
   assert.equal(priceFor("mistral-ocr", "other"), undefined);

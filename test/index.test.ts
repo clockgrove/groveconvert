@@ -12,6 +12,16 @@ test("the package entry exports the public API", () => {
   assert.equal(typeof groveconvert.available, "function");
   assert.equal(typeof groveconvert.describe, "function");
   assert.equal(groveconvert.liteparseConverter.id, "liteparse");
+  const context: groveconvert.ContextDevOptions = {
+    keyEnv: "CONTEXT_API_KEY",
+    retention: "provider-terms",
+  };
+  const jina: groveconvert.JinaReaderOptions = {
+    keyEnv: "JINA_API_KEY",
+    retention: "provider-terms",
+  };
+  assert.equal(groveconvert.contextDevConverter(context).id, "context-dev");
+  assert.equal(groveconvert.jinaReaderConverter(jina).id, "jina-reader");
   assert.equal(typeof groveconvert.mistralOcrConverter, "function");
   assert.equal(typeof groveconvert.visionConverter, "function");
   assert.equal(typeof groveconvert.visionPrompt, "string");

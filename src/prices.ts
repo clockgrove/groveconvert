@@ -25,6 +25,18 @@ export const priceTable: readonly PriceEntry[] = [
     }),
   ),
   {
+    converter: "context-dev",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://docs.context.dev/parse/overview",
+  },
+  {
+    converter: "jina-reader",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://r.jina.ai/docs",
+  },
+  {
     converter: "vision:vercel-ai-gateway",
     model: "*",
     usdPerPage: "unknown",

@@ -28,6 +28,10 @@ export {
   pdfConverter,
   xlsxConverter,
 } from "./converters/index.ts";
+export type { ContextDevOptions } from "./converters/context.ts";
+export { contextDevConverter } from "./converters/context.ts";
+export type { JinaReaderOptions } from "./converters/jina.ts";
+export { jinaReaderConverter } from "./converters/jina.ts";
 export type { MistralOcrOptions } from "./converters/mistral.ts";
 export { mistralOcrConverter } from "./converters/mistral.ts";
 export type { VisionOptions, VisionRoute } from "./converters/vision.ts";
