@@ -51,6 +51,7 @@
     "ai": "7.1.15",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "reductoai": "0.22.0",
     "typescript": "7.0.2",
     "zod": "4.6.7"
   },
@@ -85,7 +86,8 @@
     "@aws-sdk/client-textract": "3.1194.0",
     "@google-cloud/documentai": "10.4.1",
     "@mistralai/mistralai": "4.2.0",
-    "ai": "7.1.15"
+    "ai": "7.1.15",
+    "reductoai": "0.22.0"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai-compatible": {
@@ -101,6 +103,9 @@
       "optional": true
     },
     "ai": {
+      "optional": true
+    },
+    "reductoai": {
       "optional": true
     }
   }

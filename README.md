@@ -10,7 +10,7 @@ Turn PDFs, Office files, spreadsheets, emails, web pages, captions and scans int
 GroveConvert reads 28 formats and returns the same JSON document for every one: the text as Markdown, the file's metadata, and anchors that tie each range of that Markdown to its place in the source. A search hit or an agent's answer can point to page 4, to cells B2:D9 of a sheet, or to 12 minutes 30 seconds into a recording, not only to a file. Scanned PDFs and photos of printed text work out of the box, with English OCR in the install. The format ships as TypeScript types and a JSON Schema, so anything that stores or passes on a document can check it.
 
 - **Local by default.** Every built-in converter runs in your process with no network access, on JavaScript and WebAssembly engines plus LiteParse's prebuilt binary for OCR and layout.
-- **Hosted only when named.** Google Document AI, Amazon Textract, Mistral OCR and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
+- **Hosted only when named.** Google Document AI, Amazon Textract, Mistral OCR, Reducto and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
 - **Safe on untrusted files.** Each conversion runs in a worker thread with limits on size, pages, memory and time.
 
 **Status:** 0.x, pre-1.0. The API and format may change in any 0.x release.
@@ -141,13 +141,14 @@ The schema checks shape. [docs/format.md](docs/format.md) lists every field, a f
 
 ## Hosted OCR and vision models
 
-Four converters can send a file to a service for OCR or layout analysis.
+Five hosted converters can process scans and other documents for OCR or layout analysis.
 
 | Converter                   | Sends                                                           | To                                                                | Retention                                                                                                 |
 | --------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `googleDocumentAiConverter` | The file (PDF, PNG, JPEG)                                       | Google Document AI Layout Parser                                  | Pass `retention: "provider-terms"` to accept your Google Cloud terms.                                     |
 | `textractConverter`         | The file (single-page PDF, PNG, JPEG)                           | Amazon Textract AnalyzeDocument with layout and tables            | Pass `retention: "provider-terms"` to accept your AWS terms.                                              |
 | `mistralOcrConverter`       | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
+| `reductoConverter`          | The PDF                                                         | Reducto Parse                                                     | Pass `retention: "provider-terms"` to accept your Reducto account's terms.                                |
 | `visionConverter`           | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
 
 Each needs an optional peer, pinned to an exact version:
@@ -156,6 +157,7 @@ Each needs an optional peer, pinned to an exact version:
 npm install --save-exact @aws-sdk/client-textract@3.1194.0   # for textractConverter
 npm install --save-exact @google-cloud/documentai@10.4.1   # for googleDocumentAiConverter
 npm install --save-exact @mistralai/mistralai@4.2.0          # for mistralOcrConverter
+npm install --save-exact reductoai@0.22.0                    # for reductoConverter
 npm install --save-exact ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```
 

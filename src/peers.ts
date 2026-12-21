@@ -48,6 +48,12 @@ export const mistralPeer: Peer = {
   converter: "mistral-ocr",
   install: "npm install --save-exact @mistralai/mistralai@4.2.0",
 };
+export const reductoPeer: Peer = {
+  name: "reductoai",
+  version: "0.22.0",
+  converter: "reducto",
+  install: "npm install --save-exact reductoai@0.22.0",
+};
 export const aiPeer: Peer = {
   name: "ai",
   version: "7.1.15",

@@ -21,6 +21,7 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | PDF, PNG, JPEG, hosted               | `application/pdf`, `image/png`, `image/jpeg`                                                                                                                           | `google-document-ai` (named) | `@google-cloud/documentai` (optional peer)                           |
 | Single-page PDF, PNG, JPEG, hosted   | `application/pdf`, `image/png`, `image/jpeg`                                                                                                                           | `textract` (named)           | `@aws-sdk/client-textract` (optional peer)                           |
 | PDF, PNG, JPEG, WebP, AVIF, hosted   | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/avif`                                                                                               | `mistral-ocr` (named)        | `@mistralai/mistralai` (optional peer)                               |
+| PDF, hosted                          | `application/pdf`                                                                                                                                                      | `reducto` (named)            | `reductoai` (optional peer)                                          |
 | PDF, PNG, JPEG, WebP, GIF, hosted    | `application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `image/gif`                                                                                                | `vision` (named)             | `ai`, `@ai-sdk/openai-compatible` (optional peers)                   |
 
 `…` stands for `application/vnd.openxmlformats-officedocument.`.
@@ -43,6 +44,7 @@ Every default converter is in the default install. A hosted converter needs the 
 | `google-document-ai` | hosted  | PDF, PNG, JPEG                                         | `@google-cloud/documentai@10.4.1`                              | Apache-2.0             | unmeasured                                                                     |
 | `textract`           | hosted  | Single-page PDF, PNG, JPEG                             | `@aws-sdk/client-textract@3.1194.0`                            | Apache-2.0             | unmeasured                                                                     |
 | `mistral-ocr`        | hosted  | PDF, PNG, JPEG, WebP, AVIF                             | `@mistralai/mistralai@4.2.0`                                   | Apache-2.0             | 44.0 MB                                                                        |
+| `reducto`            | hosted  | PDF                                                    | `reductoai@0.22.0`                                             | Apache-2.0             | Unmeasured                                                                     |
 | `vision`             | hosted  | PDF, PNG, JPEG, WebP, GIF                              | `ai@7.1.15`, `@ai-sdk/openai-compatible@3.0.109`               | Apache-2.0             | 21.0 MB                                                                        |
 
 Licence is the `license` field of each package. GroveConvert itself is MIT.
@@ -149,6 +151,14 @@ The input is parsed and written back with the fixed serializer, so its style cha
   - Textract matches layout tables to structured tables by shared blocks, then by the greatest bounding box overlap on the same page. Unmatched layout tables retain their text. Each list item has its own anchor.
 - **Anchors** identify each text block or table by its starting page and bounding box when available. See [coordinate units](format.md#anchors).
 - **Metadata** includes `pageCount` when known. Neither converter returns assets or warnings.
+
+## Hosted: Reducto Parse
+
+The [Reducto converter](api.md#reducto-parse) uploads a PDF only when named. The producer records `leavesMachine: true` and `retention: "provider-terms"`. Results are cached.
+
+Blocks appear in chunk order, including Markdown tables. A chunk without blocks contributes its own Markdown. Block anchors use 1-based `page` and normalized `bbox` coordinates `[left, top, right, bottom]`, measured from the top left as fractions of page width and height. Figure crops become assets.
+
+Each crop download is capped at the larger of 100 MiB and `maxBytes`. A missing crop or one that exceeds this cap produces an `image_missing` warning. With `assets: true`, a downloaded crop that exceeds the [asset limits](api.md#limits) stays listed in `document.assets`. Its bytes are omitted from the map and the document gets an `asset_over_limit` warning.
 
 ## Hosted: Mistral OCR and vision models
 
