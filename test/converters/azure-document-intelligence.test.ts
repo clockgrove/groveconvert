@@ -113,6 +113,33 @@ test("layout SDK submits Markdown, polls and maps UTF-16 spans, tables and figur
   assert.deepEqual(assets.get(sha256), new Uint8Array(png));
 });
 
+test("layout charges repeated figure bytes once at the inflated byte limit", async (t) => {
+  const body = JSON.parse(fixture);
+  const figures = body.analyzeResult.figures;
+  figures.push({ ...figures[0], id: "2.2" });
+  const { options } = replay(
+    t,
+    [Response.json(body), new Response(png), new Response(png)],
+    "job-1",
+  );
+  const { document, assets } = await convert(png, {
+    ...options,
+    assets: true,
+    limits: { maxInflatedBytes: png.length },
+  });
+  const hash = createHash("sha256").update(png).digest("hex");
+  assert.deepEqual(
+    document.assets.map(({ id, sha256 }) => [id, sha256]),
+    [
+      ["2.1", hash],
+      ["2.2", hash],
+    ],
+  );
+  assert.deepEqual(document.warnings, []);
+  assert.equal(assets.size, 1);
+  assert.deepEqual(assets.get(hash), new Uint8Array(png));
+});
+
 test("layout resumes by id without submitting or downloading unrequested bytes", async (t) => {
   const { ids, calls, options } = replay(t, [Response.json(JSON.parse(fixture))], "job-1");
   const doc = await convert(pdf, options);

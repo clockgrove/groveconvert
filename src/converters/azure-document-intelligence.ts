@@ -134,9 +134,10 @@ async function layout(
       client,
       operationId,
       figure.id,
-      Math.min(input.limits.maxBytes, remaining),
+      Math.min(input.limits.maxBytes, input.limits.maxInflatedBytes),
     );
-    if (!bytes) {
+    const hash = bytes && createHash("sha256").update(bytes).digest("hex");
+    if (!bytes || !hash || (bytes.length > remaining && !assetBytes.has(hash))) {
       warnings.push({
         code: "asset_over_limit",
         message: `Figure ${name} exceeded the asset byte limit`,
@@ -145,9 +146,11 @@ async function layout(
       continue;
     }
     asset.byteLength = bytes.length;
-    asset.sha256 = createHash("sha256").update(bytes).digest("hex");
-    if (!assetBytes.has(asset.sha256)) remaining -= bytes.length;
-    assetBytes.set(asset.sha256, bytes);
+    asset.sha256 = hash;
+    if (!assetBytes.has(hash)) {
+      remaining -= bytes.length;
+      assetBytes.set(hash, bytes);
+    }
   }
 
   // Match spans before canonical serialization changes whitespace and offsets.
@@ -196,8 +199,10 @@ export function azureDocumentIntelligenceConverter(
       return {
         mediaType: input.mediaType,
         bytes: input.bytes.byteLength,
-        ...(await countPages(input)),
-        calls: 1,
+        ...(input.mediaType === "image/tiff"
+          ? { pages: 1, pagesExact: false }
+          : await countPages(input)),
+        calls: settings.options.operationId === undefined ? 2 : 1,
         price: "unknown",
       };
     },
