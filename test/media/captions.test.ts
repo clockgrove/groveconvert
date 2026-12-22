@@ -90,7 +90,7 @@ test("random captions give the times, the speakers and the text they were made f
     const { random, upTo, pick, several } = randomFrom(seed);
     let at = 0;
     const cues = Array.from({ length: upTo(15) }, (_, i) => {
-      const from = at + upTo(900_000);
+      const from = at + upTo(pick([900, 9000, 900_000]));
       at = from + upTo(9000);
       const text = `${i} ${several(2, () => several(6, () => pick(words), " "), "\n")}`;
       const speaker = random() < 0.3 ? pick(["Ann", "Bo & Co", "Dr. Lee"]) : undefined;
