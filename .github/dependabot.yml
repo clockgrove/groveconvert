@@ -5,6 +5,51 @@
 # render it again when a manifest or lockfile appears in a new directory.
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # The hosted SDKs stay at the lowest version the package supports, and users get newer ones through the caret
+    # range. The release suite tests the newest weekly. Only a major or a security update needs a pull request.
+    ignore:
+      - dependency-name: "@ai-sdk/openai-compatible"
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: "@aws-sdk/client-textract"
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: "@azure-rest/ai-document-intelligence"
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: "@google-cloud/documentai"
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: "@mistralai/mistralai"
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: ai
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: context.dev
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: reductoai
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      # Types follow a Node major chosen by hand.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+    groups:
+      # Their versions are also in docs, src and tests, so a person finishes the update. Kept out of the group below,
+      # which merges by itself.
+      pinned-elsewhere:
+        applies-to: version-updates
+        patterns: ["@llamaindex/liteparse", "@tesseract.js-data/eng"]
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      majors:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
