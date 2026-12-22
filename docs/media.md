@@ -262,15 +262,16 @@ It takes a file of up to 25 MB. The price is `"unknown"`: OpenRouter states pric
 
 **Vercel AI Gateway.** [`vercelAiGatewayTranscriber`](https://vercel.com/docs/ai-gateway/modalities/speech-to-text) sends the file as base64 in a JSON body to `POST https://ai-gateway.vercel.sh/v4/ai/transcription-model`, to the provider of the model you choose. Use a key in `AI_GATEWAY_API_KEY`.
 
-| Option      | Meaning                                                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                              |
-| `model`     | Required, with no default. The model as the gateway names it, such as `"elevenlabs/scribe-v2"`; without it the call fails at construction with `invalid_input`     |
-| `retention` | `"provider-terms"` by default. `"zero"` sends `providerOptions: { gateway: { zeroDataRetention: true } }`, so the request goes only to providers that keep nothing |
-| `id`        | `"vercel-ai-gateway"` by default                                                                                                                                   |
-| `fetch`     | The `fetch` to send with; default the global one                                                                                                                   |
+| Option      | Meaning                                                                                                                                                                                   |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                                                     |
+| `model`     | Required, with no default. The model as the gateway names it, such as `"elevenlabs/scribe-v2"`; without it the call fails at construction with `invalid_input`                            |
+| `speakers`  | `false` by default. Sends `diarize` to ElevenLabs models and `diarization` to Azure models; any other model fails at construction with `invalid_input`, since its reply gives no speakers |
+| `retention` | `"provider-terms"` by default. `"zero"` sends `providerOptions: { gateway: { zeroDataRetention: true } }`, so the request goes only to providers that keep nothing                        |
+| `id`        | `"vercel-ai-gateway"` by default                                                                                                                                                          |
+| `fetch`     | The `fetch` to send with; default the global one                                                                                                                                          |
 
-No size limit is documented, so this package refuses a file over 400,000,000 bytes. The price is `"unknown"`: the catalog lists a price per second for each model. The speakers come where the model gives them: ElevenLabs words and Azure phrases. A reply with no times is one segment for the whole recording, with the warning `no_timestamps`. With `retention: "zero"`, a model with no such provider fails with `unavailable` and `no_zdr_host`, and a 403 on a plan without zero data retention gives `request_refused`.
+No size limit is documented, so this package refuses a file over 400,000,000 bytes. The price is `"unknown"`: the catalog lists a price per second for each model. The language you pass goes in the provider's own options, under `providerOptions`: `languageCode` for ElevenLabs, `language` for OpenAI, Groq and Deepgram. For any other provider it is not sent, and the transcript has the warning `language_unsupported`. The speakers come where the model gives them: ElevenLabs words and Azure phrases. A reply with no times is one segment for the whole recording, with the warning `no_timestamps`. With `retention: "zero"`, a model with no such provider fails with `unavailable` and `no_zdr_host`, and a 403 on a plan without zero data retention gives `request_refused`.
 
 **Cloudflare AI Gateway.** [`cloudflareAiGatewayTranscriber`](https://developers.cloudflare.com/ai-gateway/) sends the file as base64 in a JSON body to `POST https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/run`. Use a token in `CLOUDFLARE_API_TOKEN`.
 
@@ -287,7 +288,7 @@ No size limit is documented, so this package refuses a file over 400,000,000 byt
 
 Every request sends `cf-aig-collect-log: false`, so AI Gateway logs neither the audio nor the transcript; with Unified Billing, billing metadata is still logged. A file of up to 18,749,925 bytes (a 25 MB data URI) goes to scribe or grok, and up to 400,000,000 bytes to whisper. It costs $0.19998 for each hour with `elevenlabs/scribe-v3`, $0.10002 with `xai/grok-stt` and $0.03078 with `@cf/openai/whisper-large-v3-turbo`, read 2026-12-22.
 
-For either of them, the script above needs only two lines changed. For AssemblyAI:
+For any of these four, the script above needs only two lines changed. For AssemblyAI:
 
 ```js
 import { assemblyAiTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
@@ -387,7 +388,7 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 
 A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. AssemblyAI, OpenRouter, the Vercel AI Gateway and the Cloudflare AI Gateway give `over_quota` for a spent account or a rate limit, with `retryAfterS` when the service says how long to wait, and `too_large` for a file over the service's limit. ElevenLabs gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
 
-`transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed, or when Parakeet was unsure of most words and so probably does not know the language it heard.
+`transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed or the Vercel AI Gateway has no way to send it to the model's provider, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 
 ## Public declarations
 
@@ -684,6 +685,7 @@ export interface VercelAiGatewayTranscriberOptions {
   keyEnv: string;
   id?: string;
   model: string;
+  speakers?: boolean;
   retention?: Retention;
   fetch?: typeof fetch;
 }

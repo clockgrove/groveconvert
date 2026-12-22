@@ -3,8 +3,15 @@ import { ConvertError } from "../errors.ts";
 import { identify } from "../header.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
-import { languageTag } from "./language.ts";
-import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
+import { languageCode, languageTag } from "./language.ts";
+import {
+  type ScribeWord,
+  scribeWords,
+  serviceTranscriber,
+  speakerNames,
+  speechSegments,
+  type SpokenWord,
+} from "./service.ts";
 import type { Transcriber, TranscriptSegment, TranscriptWarning } from "./transcript.ts";
 
 export interface VercelAiGatewayTranscriberOptions {
@@ -14,6 +21,8 @@ export interface VercelAiGatewayTranscriberOptions {
   id?: string;
   /** The model, as the gateway names it, such as `"elevenlabs/scribe-v2"`. */
   model: string;
+  /** Asks for the voices told apart, as `Speaker 1`, `Speaker 2`. Only ElevenLabs and Azure models can. Default false. */
+  speakers?: boolean;
   /** Default `"provider-terms"`. `"zero"` routes the request only to providers that keep nothing; a model with none is refused. */
   retention?: Retention;
   /** fetch used for the request; defaults to the global fetch. */
@@ -24,6 +33,21 @@ export interface VercelAiGatewayTranscriberOptions {
 const REVISION = "1";
 /** No limit is documented; the base64 of a larger file may not fit a JS string. */
 const MOST = 400_000_000;
+
+/**
+ * How each provider's options, under its name in `providerOptions`, ask for a language and for the
+ * voices told apart, as the AI SDK's providers read them. Speakers only where the reply gives them.
+ */
+const PROVIDERS: Record<
+  string,
+  { language?: (code: string) => Record<string, unknown>; speakers?: Record<string, unknown> }
+> = {
+  elevenlabs: { language: (code) => ({ languageCode: code }), speakers: { diarize: true } },
+  azure: { speakers: { diarization: { enabled: true } } },
+  openai: { language: (code) => ({ language: code }) },
+  groq: { language: (code) => ({ language: code }) },
+  deepgram: { language: (code) => ({ language: code }) },
+};
 
 type Timed = { text: string; startSecond: number; endSecond: number };
 
@@ -36,13 +60,7 @@ interface Reply {
   durationInSeconds?: number | null;
   providerMetadata?: {
     elevenlabs?: {
-      words?: {
-        text: string;
-        type?: "word" | "spacing" | "audio_event";
-        start?: number;
-        end?: number;
-        speaker_id?: string | null;
-      }[];
+      words?: ScribeWord[];
     };
     azure?: {
       phrases?: {
@@ -87,7 +105,7 @@ function explain(model: string) {
 export function vercelAiGatewayTranscriber(
   options: VercelAiGatewayTranscriberOptions,
 ): Transcriber {
-  const { id = "vercel-ai-gateway", model } = options;
+  const { id = "vercel-ai-gateway", model, speakers = false } = options;
   if (typeof model !== "string" || model.trim() === "") {
     throw new ConvertError("invalid_input", `${id} needs the id of the model to use`, {
       converter: id,
@@ -101,6 +119,15 @@ export function vercelAiGatewayTranscriber(
       option: "retention",
     });
   }
+  const provider = model.split("/")[0] ?? "";
+  const takes = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider] : undefined;
+  if (speakers && !takes?.speakers) {
+    throw new ConvertError(
+      "invalid_input",
+      `${id} cannot tell voices apart with ${model}: only ElevenLabs and Azure models give speakers through the gateway`,
+      { converter: id, option: "speakers" },
+    );
+  }
   const service = hostedService({
     id,
     keyEnv: options.keyEnv,
@@ -110,20 +137,34 @@ export function vercelAiGatewayTranscriber(
   const { usdPerHour, source, read } = priceFor("vercel-ai-gateway", model) ?? {};
   return serviceTranscriber({
     id,
-    revision: [REVISION, model].join("-"),
+    revision: [REVISION, model, ...(speakers ? ["speakers"] : [])].join("-"),
     retention,
     maxFileBytes: MOST,
     ...(usdPerHour && source && read ? { price: { usdPerHour, source, read } } : {}),
-    async send(file, { signal, timeoutMs, onProgress }) {
+    async send(file, { language, signal, timeoutMs, onProgress }) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const mediaType =
         file.type || identify(bytes.subarray(0, 4096))?.mediaType || "application/octet-stream";
+      const warnings: TranscriptWarning[] = [];
+      const spoken = languageCode(language);
+      if (spoken && !takes?.language) {
+        warnings.push({
+          code: "language_unsupported",
+          message: `${id}: the gateway takes no language for ${model}, so "${language}" was not sent and the model detects it`,
+        });
+      }
+      const asked = {
+        ...(spoken && takes?.language ? takes.language(spoken) : {}),
+        ...(speakers ? takes?.speakers : {}),
+      };
+      const providerOptions = {
+        ...(retention === "zero" ? { gateway: { zeroDataRetention: true } } : {}),
+        ...(Object.keys(asked).length > 0 ? { [provider]: asked } : {}),
+      };
       const body = JSON.stringify({
         audio: Buffer.from(bytes).toString("base64"),
         mediaType,
-        ...(retention === "zero"
-          ? { providerOptions: { gateway: { zeroDataRetention: true } } }
-          : {}),
+        ...(Object.keys(providerOptions).length > 0 ? { providerOptions } : {}),
       });
       const reply = (await service.request(
         "https://ai-gateway.vercel.sh/v4/ai/transcription-model",
@@ -140,29 +181,16 @@ export function vercelAiGatewayTranscriber(
         },
       )) as Reply;
 
-      const names = new Map<string, string>();
-      const nameOf = (who: string | number | null | undefined): string | undefined => {
-        if (who === undefined || who === null || who === "") return undefined;
-        const key = String(who);
-        if (!names.has(key)) names.set(key, `Speaker ${names.size + 1}`);
-        return names.get(key);
-      };
-      const spoken = reply?.providerMetadata?.elevenlabs?.words;
+      const { nameOf, settle } = speakerNames();
+      const scribed = reply?.providerMetadata?.elevenlabs?.words;
       const phrases = reply?.providerMetadata?.azure?.phrases;
-      const warnings: TranscriptWarning[] = [];
       const known = reply?.durationInSeconds ?? undefined;
       let segments: TranscriptSegment[];
       let endS = 0;
-      if (Array.isArray(spoken) && spoken.length > 0) {
-        const words: SpokenWord[] = [];
-        for (const word of spoken) {
-          if (word.type === "audio_event") continue;
-          const startS = word.start ?? endS;
-          endS = Math.max(startS, word.end ?? startS);
-          const speaker = word.type === "word" ? nameOf(word.speaker_id) : undefined;
-          words.push({ text: word.text, startS, endS, ...(speaker ? { speaker } : {}) });
-        }
-        segments = speechSegments(words);
+      if (Array.isArray(scribed) && scribed.length > 0) {
+        const read = scribeWords(scribed, nameOf);
+        endS = read.endS;
+        segments = speechSegments(read.words);
       } else if (
         Array.isArray(phrases) &&
         phrases.some((p) => typeof p.offsetMilliseconds === "number")
@@ -214,8 +242,7 @@ export function vercelAiGatewayTranscriber(
           });
         }
       }
-      // With one voice, a name tells nothing apart.
-      if (names.size < 2) for (const segment of segments) delete segment.speaker;
+      settle(segments);
       const audioS = known ?? endS;
       const heard = languageTag(reply.language);
       onProgress?.({ audioS });

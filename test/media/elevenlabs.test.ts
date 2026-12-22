@@ -14,6 +14,7 @@ import {
   transcribe,
   transcriptionConverter,
 } from "../../src/media.ts";
+import { scribeWords, speakerNames } from "../../src/media/service.ts";
 import { ffmpeg, skip } from "../support/media.ts";
 
 /** `documented` is the reply shown in the service's guide; the refusals are what it answered in December 2026. */
@@ -291,4 +292,41 @@ test("words become one segment for each sentence, voice or stretch between pause
   // Hindi's full stop and Arabic's question mark.
   assert.equal(speechSegments([say("यह है।", 0), say(" कब؟", 1), say(" x", 2)]).length, 3);
   assert.deepEqual(speechSegments([]), []);
+});
+
+test("Scribe's words are read once for every service that gives them", () => {
+  const voices = speakerNames();
+  const { words, endS } = scribeWords(
+    [
+      { text: "Hi", type: "word", start: 0, end: 0.4, speaker_id: "b" },
+      { text: " ", type: "spacing", start: 0.4, end: 0.5, speaker_id: "b" },
+      { text: "(laughs)", type: "audio_event", start: 0.5, end: 1, speaker_id: "c" },
+      // Grok gives no type: it is a word, with its speaker.
+      { text: "yes", start: 1.2, end: 1.6, speaker: 2 },
+    ],
+    voices.nameOf,
+  );
+  assert.equal(endS, 1.6);
+  assert.deepEqual(words, [
+    { text: "Hi", startS: 0, endS: 0.4, speaker: "Speaker 1" },
+    { text: " ", startS: 0.4, endS: 0.5 },
+    { text: "yes", startS: 1.2, endS: 1.6, speaker: "Speaker 2" },
+  ]);
+  assert.deepEqual(
+    voices.settle(speechSegments(words)).map((s) => s.speaker),
+    ["Speaker 1", "Speaker 2"],
+  );
+  // With `spaced`, a word with no space before it gets one; one voice names nobody.
+  const one = speakerNames();
+  const spaced = scribeWords(
+    [
+      { text: "a", start: 0, end: 0.2, speaker: 1 },
+      { text: "b", start: 0.3, end: 0.5, speaker: 1 },
+    ],
+    one.nameOf,
+    true,
+  );
+  assert.deepEqual(one.settle(speechSegments(spaced.words)), [
+    { startS: 0, endS: 0.5, text: "a b" },
+  ]);
 });

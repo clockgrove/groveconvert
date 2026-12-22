@@ -3,7 +3,7 @@ import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
 import { languageCode, languageTag } from "./language.ts";
-import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
+import { serviceTranscriber, speakerNames, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber, TranscriptSegment, TranscriptWarning } from "./transcript.ts";
 
 export interface OpenRouterTranscriberOptions {
@@ -117,13 +117,7 @@ export function openRouterTranscriber(options: OpenRouterTranscriberOptions): Tr
         });
       }
 
-      const names = new Map<string, string>();
-      const nameOf = (who: Who | undefined): string | undefined => {
-        if (who === undefined || who === null || who === "") return undefined;
-        const key = String(who);
-        if (!names.has(key)) names.set(key, `Speaker ${names.size + 1}`);
-        return names.get(key);
-      };
+      const { nameOf, settle } = speakerNames();
       const warnings: TranscriptWarning[] = [];
       let segments: TranscriptSegment[];
       const known = reply.duration ?? reply.usage?.seconds;
@@ -165,8 +159,7 @@ export function openRouterTranscriber(options: OpenRouterTranscriberOptions): Tr
           });
         }
       }
-      // With one voice, a name tells nothing apart.
-      if (names.size < 2) for (const segment of segments) delete segment.speaker;
+      settle(segments);
       const audioS = known ?? endS;
       const heard = languageTag(reply.language);
       onProgress?.({ audioS });

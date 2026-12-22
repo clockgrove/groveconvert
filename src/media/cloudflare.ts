@@ -4,7 +4,13 @@ import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, redact, type ServiceFault, type ServiceReply } from "../service.ts";
 import { languageCode, languageTag } from "./language.ts";
-import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
+import {
+  type ScribeWord,
+  scribeWords,
+  serviceTranscriber,
+  speakerNames,
+  speechSegments,
+} from "./service.ts";
 import type { Transcriber, TranscriptSegment, TranscriptWarning } from "./transcript.ts";
 
 export interface CloudflareAiGatewayTranscriberOptions {
@@ -64,8 +70,6 @@ const MODELS: Record<string, Known> = {
 /** Models whose schema is known to give no times. */
 const TIMELESS = new Set(["openai/gpt-4o-transcribe"]);
 
-type Who = string | number | null | undefined;
-
 interface Reply {
   text?: string;
   language?: string | null;
@@ -73,14 +77,7 @@ interface Reply {
   duration?: number | null;
   audio_duration_secs?: number | null;
   transcription_info?: { language?: string | null; duration?: number | null };
-  words?: {
-    text: string;
-    type?: string;
-    start?: number | null;
-    end?: number | null;
-    speaker?: Who;
-    speaker_id?: Who;
-  }[];
+  words?: ScribeWord[];
   segments?: { start: number; end: number; text: string }[];
 }
 
@@ -197,13 +194,7 @@ export function cloudflareAiGatewayTranscriber(
         body?.result && typeof body.result === "object" ? body.result : body
       ) as Reply | null;
 
-      const names = new Map<string, string>();
-      const nameOf = (who: Who): string | undefined => {
-        if (who === undefined || who === null || who === "") return undefined;
-        const key = String(who);
-        if (!names.has(key)) names.set(key, `Speaker ${names.size + 1}`);
-        return names.get(key);
-      };
+      const { nameOf, settle } = speakerNames();
       let endS = 0;
       let segments: TranscriptSegment[] = [];
       if (known.kind === "whisper" && Array.isArray(reply?.segments) && reply.segments.length > 0) {
@@ -216,17 +207,9 @@ export function cloudflareAiGatewayTranscriber(
         Array.isArray(reply?.words) &&
         reply.words.length > 0
       ) {
-        const words: SpokenWord[] = [];
-        for (const w of reply.words) {
-          if (w.type === "audio_event") continue;
-          const startS = w.start ?? endS;
-          const stop = Math.max(startS, w.end ?? startS);
-          endS = Math.max(endS, stop);
-          const speaker = w.type === "spacing" ? undefined : nameOf(w.speaker_id ?? w.speaker);
-          const text = known.kind === "grok" && !/^\s/.test(w.text) ? ` ${w.text}` : w.text;
-          words.push({ text, startS, endS: stop, ...(speaker ? { speaker } : {}) });
-        }
-        segments = speechSegments(words);
+        const read = scribeWords(reply.words, nameOf, known.kind === "grok");
+        endS = read.endS;
+        segments = speechSegments(read.words);
       }
       const warnings: TranscriptWarning[] = [];
       const info = reply?.transcription_info;
@@ -244,8 +227,7 @@ export function cloudflareAiGatewayTranscriber(
           });
         }
       }
-      // With one voice, a name tells nothing apart.
-      if (names.size < 2) for (const segment of segments) delete segment.speaker;
+      settle(segments);
       const audioS = known_ ?? endS;
       const heard = languageTag(reply?.language_code ?? reply?.language ?? info?.language);
       onProgress?.({ audioS });

@@ -69,9 +69,63 @@ test("a recording goes to the gateway as JSON, and the reply becomes segments", 
     mediaType: string;
     providerOptions?: unknown;
   };
-  assert.deepEqual(Object.keys(body).sort(), ["audio", "mediaType"]);
+  assert.deepEqual(Object.keys(body).sort(), ["audio", "mediaType", "providerOptions"]);
+  // The language goes where the model's provider reads it.
+  assert.deepEqual(body.providerOptions, { elevenlabs: { languageCode: "en" } });
   assert.equal(body.mediaType, "audio/wav");
   assert.deepEqual(new Uint8Array(Buffer.from(body.audio, "base64")), wav);
+});
+
+test("the language and the voices go to the provider's own options, or are refused or warned of", async () => {
+  const sent = async (options: Partial<VercelAiGatewayTranscriberOptions>, language?: string) => {
+    const { transcriber, requests } = gateway(replies.segments, undefined, options);
+    const out = await transcribe(
+      { bytes: wav },
+      { transcriber, ...(language ? { language } : {}) },
+    );
+    const body = (await requests[0]?.json()) as { providerOptions?: unknown };
+    return { revision: transcriber.revision, providerOptions: body.providerOptions, out };
+  };
+
+  const scribe = await sent({ speakers: true, retention: "zero" }, "de");
+  assert.equal(scribe.revision, "1-elevenlabs/scribe-v2-speakers");
+  assert.deepEqual(scribe.providerOptions, {
+    gateway: { zeroDataRetention: true },
+    elevenlabs: { languageCode: "de", diarize: true },
+  });
+
+  const azure = await sent({ model: "azure/mai-transcribe-1", speakers: true });
+  assert.deepEqual(azure.providerOptions, { azure: { diarization: { enabled: true } } });
+
+  const whisper = await sent({ model: "openai/whisper-1" }, "pt-BR");
+  assert.deepEqual(whisper.providerOptions, { openai: { language: "pt" } });
+  assert.deepEqual(whisper.out.warnings, []);
+
+  // No language option is known for this provider: the caller is told it was not sent.
+  const other = await sent({ model: "mistral/voxtral-mini" }, "fr");
+  assert.equal(other.providerOptions, undefined);
+  assert.equal(other.out.warnings[0]?.code, "language_unsupported");
+  assert.match(other.out.warnings[0]?.message ?? "", /"fr" was not sent/);
+
+  // A model whose reply gives no speakers is refused by name, with no request.
+  const requests: unknown[] = [];
+  assert.throws(
+    () =>
+      vercelAiGatewayTranscriber({
+        keyEnv,
+        model: "openai/whisper-1",
+        speakers: true,
+        fetch: async () => {
+          requests.push(1);
+          return Response.json({});
+        },
+      }),
+    (error: ConvertError) =>
+      error.code === "invalid_input" &&
+      error.details?.option === "speakers" &&
+      error.message.includes("openai/whisper-1"),
+  );
+  assert.equal(requests.length, 0);
 });
 
 test("zero retention is asked for in the request", async () => {

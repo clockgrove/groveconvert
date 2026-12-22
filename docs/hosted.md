@@ -231,7 +231,7 @@ When the route reports what each reply cost (`usage.cost`, in US dollars; both r
 
 ## Audio and video
 
-Four services transcribe. To do it on your own machine, see [media.md](media.md).
+Six services transcribe: ElevenLabs, AssemblyAI, OpenRouter, the Vercel AI Gateway, the Cloudflare AI Gateway and Azure Content Understanding. To do it on your own machine, see [media.md](media.md).
 
 |           | `elevenLabsTranscriber`                                                        | `azureContentUnderstandingConverter`                  |
 | --------- | ------------------------------------------------------------------------------ | ----------------------------------------------------- |

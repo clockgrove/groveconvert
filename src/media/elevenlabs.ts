@@ -2,7 +2,7 @@ import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
-import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
+import { scribeWords, serviceTranscriber, speakerNames, speechSegments } from "./service.ts";
 import type { Transcriber } from "./transcript.ts";
 
 export interface ElevenLabsTranscriberOptions {
@@ -113,21 +113,9 @@ export function elevenLabsTranscriber(options: ElevenLabsTranscriberOptions): Tr
           reason: "unavailable",
         });
       }
-      const names = new Map<string, string>();
-      const words: SpokenWord[] = [];
-      let endS = 0;
-      for (const word of reply.words) {
-        if (word.type === "audio_event") continue;
-        const startS = word.start ?? endS;
-        endS = Math.max(startS, word.end ?? startS);
-        const who = word.type === "word" ? word.speaker_id : undefined;
-        if (who && !names.has(who)) names.set(who, `Speaker ${names.size + 1}`);
-        const speaker = who ? names.get(who) : undefined;
-        words.push({ text: word.text, startS, endS, ...(speaker ? { speaker } : {}) });
-      }
-      const segments = speechSegments(words);
-      // With one voice, a name tells nothing apart.
-      if (names.size < 2) for (const segment of segments) delete segment.speaker;
+      const voices = speakerNames();
+      const { words, endS } = scribeWords(reply.words, voices.nameOf);
+      const segments = voices.settle(speechSegments(words));
       const heard = languageOf(reply.language_code);
       const audioS = reply.audio_duration_secs ?? endS;
       onProgress?.({ audioS });

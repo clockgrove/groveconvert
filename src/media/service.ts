@@ -108,6 +108,66 @@ export interface SpokenWord {
   speaker?: string;
 }
 
+/** A voice as a service names it: a label, a number, or nothing. */
+export type Voice = string | number | null | undefined;
+
+/** Names voices `Speaker 1`, `Speaker 2`, … in the order they are first heard. */
+export function speakerNames(): {
+  nameOf(who: Voice): string | undefined;
+  /** With one voice, a name tells nothing apart: drops every name unless two voices were heard. */
+  settle(segments: TranscriptSegment[]): TranscriptSegment[];
+} {
+  const names = new Map<string, string>();
+  return {
+    nameOf(who) {
+      if (who === undefined || who === null || who === "") return undefined;
+      const key = String(who);
+      if (!names.has(key)) names.set(key, `Speaker ${names.size + 1}`);
+      return names.get(key);
+    },
+    settle(segments) {
+      if (names.size < 2) for (const segment of segments) delete segment.speaker;
+      return segments;
+    },
+  };
+}
+
+/** A word as ElevenLabs Scribe gives it, directly or through a gateway; xAI's Grok gives the same shape with no `type`. */
+export interface ScribeWord {
+  text: string;
+  type?: string | null;
+  start?: number | null;
+  end?: number | null;
+  speaker_id?: Voice;
+  speaker?: Voice;
+}
+
+/**
+ * Words in ElevenLabs' shape as spoken words. Sounds (`audio_event`) are left out. An entry with
+ * no type is a word, and every entry but `spacing` names its speaker. With `spaced`, a word with no
+ * space before it gets one, for a service that gives no spacing entries. `endS` is where the last
+ * word ends.
+ */
+export function scribeWords(
+  entries: Iterable<ScribeWord>,
+  nameOf: (who: Voice) => string | undefined,
+  spaced = false,
+): { words: SpokenWord[]; endS: number } {
+  const words: SpokenWord[] = [];
+  let endS = 0;
+  for (const entry of entries) {
+    if (entry.type === "audio_event") continue;
+    const startS = entry.start ?? endS;
+    const stop = Math.max(startS, entry.end ?? startS);
+    endS = Math.max(endS, stop);
+    const speaker =
+      entry.type === "spacing" ? undefined : nameOf(entry.speaker_id ?? entry.speaker);
+    const text = spaced && !/^\s/.test(entry.text) ? ` ${entry.text}` : entry.text;
+    words.push({ text, startS, endS: stop, ...(speaker ? { speaker } : {}) });
+  }
+  return { words, endS };
+}
+
 /** A pause this long ends a segment, whether or not a sentence does. */
 const PAUSE_S = 2;
 const ends = /[.?!\u061f\u06d4\u0964\u2026\u3002\uff01\uff1f]["'\u201d\u2019)\]]*$/;

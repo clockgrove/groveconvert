@@ -163,7 +163,8 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - `model` is required: ask the user which one. The key is in `AI_GATEWAY_API_KEY`.
 - No size limit is documented, so a file over 400,000,000 bytes is refused. The price is `"unknown"`: the catalog prices per second.
 - `retention` defaults to `"provider-terms"`. `"zero"` sends `providerOptions.gateway.zeroDataRetention: true`; a model with no such provider fails with `unavailable` and `no_zdr_host`, and a 403 on a plan without zero data retention is `request_refused`.
-- Speakers come where the model gives them (ElevenLabs words, Azure phrases). A reply with no times becomes one segment with the warning `no_timestamps`.
+- `speakers: true` is taken only for ElevenLabs and Azure models (it sends their own diarization option); any other model fails at construction. Speakers come where the model gives them (ElevenLabs words, Azure phrases). A reply with no times becomes one segment with the warning `no_timestamps`.
+- The language passed to `transcribe` goes in the provider's own options (ElevenLabs, OpenAI, Groq, Deepgram); for another provider it is not sent, with the warning `language_unsupported`.
 
 ## Cloudflare AI Gateway transcription
 
