@@ -7,7 +7,7 @@
 
 Turn PDFs, Office files, spreadsheets, emails, web pages, captions and scans into clean Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp.
 
-GroveConvert reads 28 formats and returns the same JSON document for every one: the text as Markdown, the file's metadata, and anchors that tie each range of that Markdown to its place in the source. A search hit or an agent's answer can point to page 4, to cells B2:D9 of a sheet, or to 12 minutes 30 seconds into a recording, not only to a file. Scanned PDFs and photos of printed text work out of the box, with English OCR in the install. The format ships as TypeScript types and a JSON Schema, so anything that stores or passes on a document can check it.
+GroveConvert reads 40 formats and returns the same JSON document for every one: the text as Markdown, the file's metadata, and anchors that tie each range of that Markdown to its place in the source. A search hit or an agent's answer can point to page 4, to cells B2:D9 of a sheet, or to 12 minutes 30 seconds into a recording, not only to a file. Scanned PDFs and photos of printed text work out of the box, with English OCR in the install. The format ships as TypeScript types and a JSON Schema, so anything that stores or passes on a document can check it.
 
 - **Local by default.** Every built-in converter runs in your process with no network access, on JavaScript and WebAssembly engines plus LiteParse's prebuilt binary for OCR and layout.
 - **Hosted only when named.** Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Context.dev, Jina Reader, Mistral OCR, Reducto and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
@@ -56,7 +56,7 @@ The Markdown comes inside one JSON document. This is all of it:
   "warnings": [],
   "producer": {
     "name": "@clockgrove/groveconvert",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "converter": "xlsx@3",
     "leavesMachine": false
   }
