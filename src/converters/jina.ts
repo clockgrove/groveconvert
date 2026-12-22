@@ -2,7 +2,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { gfm } from "micromark-extension-gfm";
-import { math } from "micromark-extension-math";
+import { math } from "../math-syntax.ts";
 import type { Converter, ConverterInput, ConverterResult } from "../converter.ts";
 import { ConvertError } from "../errors.ts";
 import {

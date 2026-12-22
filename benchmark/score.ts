@@ -3,7 +3,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { gfm } from "micromark-extension-gfm";
-import { math } from "micromark-extension-math";
+import { math } from "../src/math-syntax.ts";
 import type { CanonicalDocument } from "../src/index.ts";
 import type { Block, Case, Part, Place } from "./cases.ts";
 

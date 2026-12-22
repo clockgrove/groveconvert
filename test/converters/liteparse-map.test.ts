@@ -7,7 +7,7 @@ import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
-import { math } from "micromark-extension-math";
+import { math } from "../../src/math-syntax.ts";
 import type { ConverterInput } from "../../src/converter.ts";
 import { parseInline } from "../../src/converters/liteparse-inline.ts";
 import { mapLiteParse } from "../../src/converters/liteparse-map.ts";
