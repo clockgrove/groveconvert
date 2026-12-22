@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { buildHeif, heifCoded } from "./support/heif.ts";
 import { detectMediaType } from "../src/index.ts";
 import { readHeader } from "../src/media.ts";
 import { mediaFolder, skip, speech } from "./support/media.ts";
@@ -136,11 +137,34 @@ test("other files, and bytes cut anywhere, give undefined or less, never an erro
   ]) {
     assert.equal(readHeader(bytes(other)), undefined, other);
   }
-  assert.equal(readHeader(bytes(box("ftyp", "heic", u32(0)))), undefined);
+  assert.deepEqual(readHeader(bytes(box("ftyp", "heic", u32(0)))), { mediaType: "image/heic" });
+  assert.equal(readHeader(bytes(box("ftyp", "avif", u32(0)))), undefined);
+  assert.equal(readHeader(bytes(box("ftyp", "msf1", u32(0)))), undefined);
   const whole = bytes(ftyp, box("moov", mvhd(1, 600, 6000)));
   for (const file of [whole, wav(96000), readFileSync(speech).subarray(0, 100)]) {
     for (let n = 0; n < file.length; n++) readHeader(file.subarray(0, n));
   }
+});
+
+test("a HEIC or HEIF gives its type and the size it is shown at", async () => {
+  const fixture = (name: string) =>
+    readFileSync(new URL(`./fixtures/heif/${name}`, import.meta.url));
+  const upright = fixture("report.heic");
+  assert.deepEqual(readHeader(upright), { mediaType: "image/heic", width: 1275, height: 400 });
+  assert.deepEqual(readHeader(fixture("report-turned.heic")), {
+    mediaType: "image/heic",
+    width: 400,
+    height: 1275,
+  });
+  const coded = heifCoded(upright);
+  const rotated = buildHeif([{ ...coded, rotation: 90 }]);
+  assert.deepEqual(readHeader(rotated), { mediaType: "image/heic", width: 400, height: 1275 });
+  const still = buildHeif([coded], { brand: "mif1" });
+  assert.deepEqual(readHeader(still), { mediaType: "image/heif", width: 1275, height: 400 });
+  for (const file of [upright, rotated, still]) {
+    assert.equal(await detectMediaType(file), readHeader(file)?.mediaType);
+  }
+  for (let n = 0; n < rotated.length; n += 7) readHeader(rotated.subarray(0, n));
 });
 
 test("thousands of ID3 tags in a row do not break the reader", () => {

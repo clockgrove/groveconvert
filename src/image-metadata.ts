@@ -1,5 +1,6 @@
 import exifr from "exifr";
 import type { DocumentMetadata } from "./document.ts";
+import { heifMetadataCarrier } from "./heif.ts";
 import { rfc3339 } from "./ooxml-metadata.ts";
 import { unescapeXml } from "./xml.ts";
 
@@ -9,7 +10,14 @@ type Block = Record<string, unknown> | undefined;
 const MAX_TEXT = 2000;
 const MAX_KEYWORDS = 100;
 
-const readable = new Set(["image/jpeg", "image/png", "image/tiff", "image/webp"]);
+const readable = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/tiff",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
 
 /** The Exif block of a WebP, which is a TIFF file of its own; exifr does not open WebP. */
 function webpExif(bytes: Uint8Array): Uint8Array | undefined {
@@ -67,7 +75,12 @@ export async function imageMetadata(
   mediaType: string,
 ): Promise<Omit<DocumentMetadata, "mediaType">> {
   if (!readable.has(mediaType)) return {};
-  const data = mediaType === "image/webp" ? webpExif(bytes) : bytes;
+  const data =
+    mediaType === "image/webp"
+      ? webpExif(bytes)
+      : mediaType === "image/heic" || mediaType === "image/heif"
+        ? heifMetadataCarrier(bytes)
+        : bytes;
   if (!data) return {};
   let tags: Record<string, Block>;
   try {

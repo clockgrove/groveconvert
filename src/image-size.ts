@@ -1,4 +1,5 @@
 import { type Limits } from "./limits.ts";
+import { heifSize } from "./heif.ts";
 import { refuse } from "./errors.ts";
 import { tiffDirectories } from "./tiff.ts";
 
@@ -30,6 +31,9 @@ export function imageSize(bytes: Uint8Array, mediaType: string): [number, number
         return jpegSize(v);
       case "image/tiff":
         return tiffSize(v, bytes);
+      case "image/heic":
+      case "image/heif":
+        return heifSize(bytes);
       default:
         return undefined;
     }
