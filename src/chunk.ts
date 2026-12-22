@@ -29,7 +29,7 @@ export interface ChunkPiece {
   text: string;
   /** Its plain text, without the marks and escapes of Markdown. */
   plain: string;
-  /** Titles of the headings its first block stands under, outermost first. */
+  /** Titles of the headings its text stands under, outermost first. */
   headings: string[];
   /** The header row, as Markdown, of a table this chunk continues. */
   header?: string;
@@ -249,8 +249,8 @@ function limitsOf({ maxChars, size, max, overlap = 0 }: ChunkOptions): Limits {
 
 /**
  * Splits a document, and the documents attached to it, into chunks for search that keep their sources.
- * A chunk never crosses a page, slide or sheet, starts at a heading when the one before it is at
- * least half full, and is never larger than the limit.
+ * A chunk never crosses a page, slide, sheet or section, and is never larger than the limit. A heading with
+ * no text of its own goes with the section after it.
  */
 export function chunk(document: CanonicalDocument, options: ChunkOptions = {}): Chunk[] {
   return chunksOf(document, limitsOf(options), []);
@@ -333,10 +333,29 @@ class Chunker {
       path: this.#path,
       text,
       plain: this.#plain(start, end),
-      // The last heading at or before the first block is the innermost one.
-      headings: this.#headings[this.#headingsTo(first) - 1]?.path ?? [],
+      headings: this.#headings[this.#headingsTo(this.#titled(first, end)) - 1]?.path ?? [],
       ...(header && header.end <= start ? { header: header.line } : {}),
     };
+  }
+
+  /** Start of the last heading of the run of headings at `start`, before `end`; `start` when there is none. */
+  #titled(start: number, end: number): number {
+    let at = start;
+    for (let i = firstAfter(this.#blocks, start); i < this.#blocks.length; i++) {
+      const block = this.#blocks[i] as Block;
+      if (block.kind !== "heading" || block.start >= end) break;
+      at = Math.max(at, block.start);
+    }
+    return at;
+  }
+
+  /** Where the first text from `start` on begins, after the headings there, and where its section ends. */
+  #sectionAt(start: number): { body: number; end: number } {
+    let i = firstAfter(this.#blocks, start);
+    while (this.#blocks[i]?.kind === "heading") i++;
+    const body = Math.max(start, this.#blocks[i]?.start ?? this.#markdown.length);
+    const next = this.#headings[this.#headingsTo(body)];
+    return { body, end: next?.start ?? this.#markdown.length };
   }
 
   /** How many headings start at or before `at`. */
@@ -436,54 +455,43 @@ class Chunker {
       place ??= next;
       last++;
     }
-    const limit = this.#units[last]?.end ?? this.#markdown.length;
+    const section = this.#sectionAt(start);
+    const limit = Math.min(this.#units[last]?.end ?? this.#markdown.length, section.end);
     const far = this.#reach(start, limit);
+    if (far === limit) return limit;
 
-    let end = this.#fullHeading(start, far);
-    if (end === undefined) {
-      if (far === limit) return limit;
-      const unit = this.#units[firstAfter(this.#units, far) - 1];
-      end = unit && unit.end > start ? unit.end : this.#cut(start, far);
-    }
+    const { body } = section;
+    const unit = this.#units[firstAfter(this.#units, far) - 1];
+    let end = unit && unit.end > body ? unit.end : this.#cut(start, body, far);
     // A shorter piece is hardly ever larger, but `size` is the caller's.
-    while (end > start && end < far && this.#size(start, end) > max)
-      end = this.#cut(start, end - 1);
+    while (end > start && end < far && this.#size(start, end) > max) {
+      end = this.#cut(start, body, end - 1);
+    }
     return end > start ? end : far;
   }
 
-  /** The first heading before `far` that leaves the piece from `start` at least half full. */
-  #fullHeading(start: number, far: number): number | undefined {
-    let low = this.#headingsTo(start);
-    const all = this.#headingsTo(far - 1);
-    let high = all;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      const at = (this.#headings[middle] as OutlineEntry).start;
-      if (this.#size(start, at) >= this.#limits.max / 2) high = middle;
-      else low = middle + 1;
-    }
-    return low < all ? this.#headings[low]?.start : undefined;
-  }
-
-  /** The best place to cut in a run that is too long, after `start` and at most at `far`. */
-  #cut(start: number, far: number): number {
+  /**
+   * The best place to cut in a run that is too long, after `start` and at most at `far`. The text begins at `body`:
+   * a cut before it would leave headings alone.
+   */
+  #cut(start: number, body: number, far: number): number {
     if (far <= start + 1) return far;
     const text = this.#markdown.slice(start, far);
     const next = firstAfter(this.#blocks, far);
     const block =
       (this.#blocks[next]?.start ?? far + 1) <= far ? this.#blocks[next] : this.#blocks[next - 1];
-    if (block && block.start > start && block.start - start >= (far - start) / 2)
-      return block.start;
+    if (block && block.start > body && block.start - start >= (far - start) / 2) return block.start;
     const inside = this.#blockAt(far - 1);
     const line = text.lastIndexOf("\n") + 1;
     // A row, an item and a line of code stay whole.
-    if (line > 0 && inside && /^(?:table|list|code)$/.test(inside.kind)) return start + line;
+    if (start + line > body && inside && /^(?:table|list|code)$/.test(inside.kind))
+      return start + line;
     const ahead = this.#markdown.slice(start, far + 40);
     let sentence = 0;
     for (const { index } of sentences.segment(ahead)) if (index <= far - start) sentence = index;
-    if (sentence > 0) return start + sentence;
+    if (start + sentence > body) return start + sentence;
     const space = text.lastIndexOf(" ") + 1;
-    return space > 0 ? start + space : far;
+    return start + space > body ? start + space : far;
   }
 
   /** The next piece after a cut at `at`, with as many words from before the cut as `overlap` allows. */

@@ -37,11 +37,11 @@ for (const c of chunk(doc)) {
 
 Each chunk is `{ path, start, end, text, plain, headings, kinds, anchors, header? }`:
 
-- It never crosses a page, slide or sheet, and starts at a heading where it can.
+- It never crosses a page, slide, sheet or section, so its headings are true of all its text.
 - `path` says which attachment it is in: `[]` is the file itself, `[0]` its first child.
 - `headings` are the titles above it. Put them in front of the text you embed, since "It rose 4%" means little alone.
 - `kinds` names the blocks in it, such as `table`, for filters.
-- `text` is Markdown, so `R&D` is written `R\&D`. `plain` is the same without marks and escapes: use it for keyword search and snippets.
+- `text` is Markdown, so `R&D` is written `R\&D`. `plain` is the same without marks and escapes, with each row of a table as `column: value` pairs: use it for search and snippets.
 - For a sheet, `anchors` cite the chunk's own rows.
 
 `chunk(doc, { maxChars: 1200 })` sets the size in characters; the default is 2000. For a token budget, pass the model's own counter instead of guessing from characters:
@@ -55,7 +55,7 @@ import { chunk, convert } from "@clockgrove/groveconvert";
 const file = process.argv[2] ?? "report.pdf";
 const doc = await convert(await readFile(file), { name: path.basename(file) });
 const countTokens = (text) => Math.ceil(Buffer.byteLength(text) / 3); // put your tokenizer here
-const written = (c) => [...c.headings, c.header, c.plain].filter(Boolean).join("\n");
+const written = (c) => [...c.headings, c.plain].filter(Boolean).join("\n");
 const size = (c) => countTokens(written(c));
 for (const c of chunk(doc, { size, max: 256, overlap: 30 })) {
   console.log(size(c), JSON.stringify(written(c).slice(0, 60)));
@@ -66,7 +66,7 @@ for (const c of chunk(doc, { size, max: 256, overlap: 30 })) {
 
 Store with each chunk: the file's own id, `path`, `start`, `end`, `text`, `headings`, `anchors` and `doc.producer`. A chunk with no anchors, such as text before the first heading, still belongs in the index; cite the file alone.
 
-When a long table is split, a later chunk has its column names in `header`. Put that line in front of the text you embed or show, or the rows lose their meaning, and keep `text` as it is so its offsets stay true. If the combined text has a hard limit, count all of it in `size`.
+When a long table is split, `plain` names the columns in every row, but the `text` of a later chunk does not: its column names are in `header`. If you embed or show `text`, put `header` in front of it, and keep `text` as it is so its offsets stay true. If the combined text has a hard limit, count all of it in `size`.
 
 ## Find the source of one match
 

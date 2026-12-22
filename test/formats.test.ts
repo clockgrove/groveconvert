@@ -86,7 +86,7 @@ const rows: Row[] = [
   {
     file: "html/report.html",
     type: T.html,
-    converter: "html@4",
+    converter: "html@5",
     slices: [
       [{ fragment: "quarterly-report" }, "# Quarterly report"],
       [{ fragment: "results" }, "## Results"],

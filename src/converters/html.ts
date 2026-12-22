@@ -300,6 +300,16 @@ function reshapeTables(node: HastRoot | Element): void {
       open(child);
       reshapeTables(child);
     } else {
+      const [top, ...below] = rowsOf(child);
+      const cells = top?.children.filter(isElement) ?? [];
+      // Headers that run down the side name their rows; the first row is then no header.
+      if (
+        below.length > 0 &&
+        cells.length > 1 &&
+        cells.every((c, i) => (c.tagName === "th") === (i === 0))
+      ) {
+        (cells[0] as Element).tagName = "td";
+      }
       for (const row of rowsOf(child)) {
         for (const c of row.children) if (isElement(c)) c.children = inlineCell(c.children);
       }
@@ -480,7 +490,7 @@ export function htmlToMdast(
 
 export const htmlConverter: Converter = {
   id: "html",
-  revision: "4",
+  revision: "5",
   accepts: [htmlMediaType],
   leavesMachine: false,
   paid: false,

@@ -38,7 +38,7 @@ test("an outline gives each heading its path and the range of its section", asyn
   );
 });
 
-test("a chunk names its headings and kinds, and a full one ends at a heading", async () => {
+test("a chunk names its headings and kinds, and ends with its section", async () => {
   const para = "word ".repeat(12).trim();
   const doc = await markdown(`# One\n\n${para}\n\n## Two\n\n- a\n- b\n\n| h |\n| - |\n| x |\n`);
   const chunks = chunk(doc, { maxChars: 100 });
@@ -53,6 +53,26 @@ test("a chunk names its headings and kinds, and a full one ends at a heading", a
     ],
   );
   assert.throws(() => chunk(doc, { maxChars: 0 }), { code: "invalid_input" });
+});
+
+test("a chunk stays in one section, and a heading without text goes with the next", async () => {
+  const doc = await markdown(
+    "Before.\n\n# Report\n\n## Background\n\nOld.\n\n## Empty\n\n## Findings\n\nNew.\n\n# End\n",
+  );
+  assert.deepEqual(
+    chunk(doc).map((c) => [c.headings.join(" > "), c.plain]),
+    [
+      ["", "Before."],
+      ["Report > Background", "Report\n\nBackground\n\nOld."],
+      ["Report > Findings", "Empty\n\nFindings\n\nNew."],
+      ["End", "End"],
+    ],
+  );
+  // The start of a long text stays with its headings.
+  const long = await markdown(`# Report\n\n## Findings\n\n${"word ".repeat(60)}\n`);
+  const [first, ...rest] = chunk(long, { maxChars: 40 });
+  assert.match(first?.plain ?? "", /^Report\n\nFindings\n\nword word/);
+  assert.ok(rest.every((c) => c.headings.join() === "Report,Findings"));
 });
 
 test("the chunker keeps every character, its offsets, its sources and the size limit", async () => {

@@ -1,4 +1,4 @@
-import type { Nodes, Root } from "mdast";
+import type { Nodes, Root, Table, TableCell } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
@@ -76,8 +76,8 @@ const span = (node: Nodes): [start: number, end: number] => [
 ];
 
 /**
- * Writes what a reader sees of `node`, as a browser's `innerText` would: a blank line between blocks, a line
- * for each list item and table row, and a tab between cells. An image is its alternative text.
+ * Writes what a reader sees of `node`: a blank line between blocks, and a line for each list item and table row.
+ * An image is its alternative text.
  */
 function show(node: Nodes, out: Writer): void {
   const [start, end] = span(node);
@@ -99,6 +99,8 @@ function show(node: Nodes, out: Writer): void {
       out.write(node.alt ?? "", start, end);
       return;
     case "html":
+      if (/^<br\b/i.test(node.value)) out.write("\n", end, end);
+      return;
     case "yaml":
     case "definition":
     case "footnoteReference":
@@ -112,13 +114,9 @@ function show(node: Nodes, out: Writer): void {
         end,
       );
       return;
-    case "tableRow":
-      node.children.forEach((cell, i) => {
-        if (i > 0) out.write("\t", span(cell)[0], span(cell)[0]);
-        for (const child of cell.children) show(child, out);
-      });
-      return;
     case "table":
+      showTable(node, out);
+      return;
     case "list":
     case "listItem":
       each(node.children, "\n");
@@ -132,6 +130,49 @@ function show(node: Nodes, out: Writer): void {
       if ("value" in node) out.write(node.value, start, end);
       else if ("children" in node) for (const child of node.children) show(child, out);
   }
+}
+
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/** The text of a cell, on one line. */
+const cellText = (cell: TableCell): string =>
+  oneLine(textOf({ type: "paragraph", children: cell.children }));
+
+/** A longer cell in the first row is a sentence or a title, not the name of a column. */
+const LONGEST_NAME = 80;
+
+/**
+ * Writes each row as `column: value; column: value`, because a value says little away from its header. An empty
+ * cell is left out, and a cell under no name is its value alone. The header gets a line of its own only when one
+ * of its cells would be lost: no row has a value there, or it is too long to repeat.
+ */
+function showTable(table: Table, out: Writer): void {
+  const lines = table.children.map((row) =>
+    row.children.map((cell) => ({ text: cellText(cell), at: span(cell) })),
+  );
+  const [header = [], ...rows] = lines;
+  const names = header.map(({ text }) =>
+    text.length > LONGEST_NAME ? "" : text.replace(/\s*:$/, ""),
+  );
+  const used = new Set(
+    rows.flatMap((row) => row.flatMap(({ text }, i) => (text === "" ? [] : [i]))),
+  );
+  const lost = header.some(({ text }, i) => text !== "" && !(names[i] && used.has(i)));
+  const separator = names.some((name) => name !== "") ? "; " : "\t";
+
+  const line = (cells: typeof header, named: boolean) => {
+    out.separate("\n");
+    let first = true;
+    cells.forEach(({ text, at: [start, end] }, i) => {
+      if (text === "") return;
+      if (!first) out.write(separator, start, start);
+      first = false;
+      if (named && names[i]) out.write(`${names[i]}: `, start, start);
+      out.write(text, start, end);
+    });
+  };
+  if (lost) line(header, false);
+  for (const row of rows) line(row, true);
 }
 
 /** Without the space that ends a line, and blank lines at the ends. Indents stay: code has them. */
@@ -172,7 +213,7 @@ const divider = /^.*\n\|(?:\s*:?-+:?\s*\|)+\s*(?:\n|$)/;
 
 /**
  * The plain text of Markdown from this package: a whole document, a segment or the header of a chunk. Escapes and
- * marks are gone, a link is its label, and a table's row is one line with a tab between cells. For a chunk, which
+ * marks are gone, a link is its label, and a table's row is one line of `column: value` pairs. For a chunk, which
  * may start inside a block, read its `plain`.
  */
 export function markdownToText(markdown: string): string {

@@ -16,11 +16,35 @@ test("Markdown becomes the text a reader sees", () => {
     ["> quoted\n>\n> twice", "quoted\n\ntwice"],
     ["```js\nconst a = 1;\n  b();\n```", "const a = 1;\n  b();"],
     ["$x^2$ is a square", "x^2 is a square"],
-    ["| a | b |\n|-|-|\n| c \\| d | |\n| | *e* |", "a\tb\nc | d\n\te"],
+    ["| a | b |\n|-|-|\n| c \\| d | |\n| | *e* |", "a: c | d\nb: e"],
     ["Said[^1].\n\n[^1]: By her.", "Said.\n\nBy her."],
     ["", ""],
   ];
   for (const [markdown, text] of cases) assert.equal(markdownToText(markdown), text, markdown);
+});
+
+test("each row of a table names its columns, and no word of the header is lost", async () => {
+  const table = (...rows: string[][]) =>
+    markdownToText(
+      [rows[0] ?? [], (rows[0] ?? []).map(() => "-"), ...rows.slice(1)]
+        .map((r) => `| ${r.join(" | ")} |`)
+        .join("\n"),
+    );
+  assert.equal(
+    table(["seed", "loss:"], ["45", "0.18"], ["46", ""]),
+    "seed: 45; loss: 0.18\nseed: 46",
+  );
+  assert.equal(table(["", ""], ["Name", "Ann"], ["Age", "5"]), "Name\tAnn\nAge\t5");
+  assert.equal(table(["", "2024"], ["Rent", "12"]), "Rent; 2024: 12");
+  assert.equal(table(["name", "signature"], ["Ann", ""]), "name; signature\nname: Ann");
+  assert.equal(table(["only", "a header"]), "only; a header");
+  const title =
+    "A title across the whole table that says a good deal more than the name of a column would";
+  assert.equal(table([title, ""], ["a", "1"], ["b", "2"]), `${title}\na\t1\nb\t2`);
+  const side = "<table><tr><th>Name<td>Ann<tr><th>Age<td>5</table>";
+  assert.equal(htmlToText(side), "Name\tAnn\nAge\t5");
+  const page = await convert(Buffer.from(side), { name: "a.html" });
+  assert.equal(page.markdown, "| | |\n| - | - |\n| Name | Ann |\n| Age | 5 |\n");
 });
 
 test("rows cut from a table are read as rows", () => {
@@ -54,8 +78,8 @@ test("any range of a document has its text, also from inside a block", () => {
   assert.equal(between("a link", "/x)"), "a link");
   assert.equal(between("twice", "end"), "twice \u{1F600} end");
   assert.equal(between("# not", "a list"), "# not a heading\n  * nor a list");
-  assert.equal(between("  * nor", "| b |"), "  * nor a list\n\na\tb");
-  assert.equal(between("| c", "d* |"), "c\td");
+  assert.equal(between("  * nor", "| b |"), "  * nor a list");
+  assert.equal(between("| c", "d* |"), "a: c; b: d");
   // Every way to cut it in two keeps every word.
   const words = plain().replace(/\s+/g, "");
   for (let at = 0; at <= markdown.length; at++) {
@@ -66,12 +90,19 @@ test("any range of a document has its text, also from inside a block", () => {
 test("every chunk and segment of a document has its text", async () => {
   const rows = Array.from({ length: 200 }, (_, i) => `${i},item_${i}*`);
   const doc = await convert(Buffer.from(["id,name", ...rows].join("\n")), { name: "a.csv" });
-  const text = chunk(doc, { maxChars: 300 }).map((c) => markdownToText(c.text));
+  const chunks = chunk(doc, { maxChars: 300 });
+  const text = chunks.map((c) => markdownToText(c.text));
+  const named = (text[0] as string).split("\n").length;
   assert.ok(text.length > 5);
   assert.deepEqual(text.join("\n").split("\n"), [
-    "id\tname",
-    ...rows.map((r) => r.replace(",", "\t")),
+    // Only the first chunk's Markdown has the header; `plain` names the columns in every chunk.
+    ...rows.slice(0, named).map((r) => r.replace(/(.*),/, "id: $1; name: ")),
+    ...rows.slice(named).map((r) => r.replace(",", "\t")),
   ]);
+  assert.deepEqual(
+    chunks.flatMap((c) => c.plain.split("\n")),
+    rows.map((r) => r.replace(/(.*),/, "id: $1; name: ")),
+  );
 });
 
 test("HTML becomes the text a browser shows", () => {
@@ -83,7 +114,7 @@ test("HTML becomes the text a browser shows", () => {
     ["x &lt; y &amp;&amp; z &gt; w &#39;q&#x27; &eacute;", "x < y && z > w 'q' é"],
     ["if a < b then c > d", "if a < b then c > d"],
     ["<ul><li>a<li>b</ul><p>c", "a\nb\n\nc"],
-    ["<table><tr><th>k<th>v<tr><td>1<td>2</table>", "k\tv\n1\t2"],
+    ["<table><tr><th>k<th>v<tr><td>1<td>2</table>", "k: 1; v: 2"],
     ['<a href="javascript:x()">go</a> <span hidden>no</span><p style="display:none">no</p>', "go"],
     ["<div><p>open <i>and <b>never</i> closed", "open and never closed"],
     ["*not* _marks_ 1. R&amp;D", "*not* _marks_ 1. R&D"],

@@ -314,7 +314,7 @@ Nine converters send the file to a hosted service. One transcribes audio and vid
 
 These work on any canonical document, just converted or read back from a store.
 
-`chunk(document, options)` splits a document and its `children` into pieces for a search index. A chunk stays on one page, slide or sheet, and starts at a heading when the one before it is at least half full. A block that does not fit is cut at a sentence, else at a space, and inside a word only when nothing else fits; rows, list items and lines of code stay whole while they fit. No text is lost.
+`chunk(document, options)` splits a document and its `children` into pieces for a search index. A chunk stays on one page, slide or sheet and in one section, so its `headings` are true of all its text. A heading with no text of its own goes with the section after it. To make fuller chunks from short sections, join neighbours whose `headings` begin alike. A block that does not fit is cut at a sentence, else at a space, and inside a word only when nothing else fits; rows, list items and lines of code stay whole while they fit. No text is lost.
 
 | Option     | Effect                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -327,19 +327,19 @@ These work on any canonical document, just converted or read back from a store.
 
 Each chunk holds:
 
-| Field          | Holds                                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `path`         | Which document it is in, as indexes into `children`: `[]` for the file itself, `[0]` for its first attachment.     |
-| `start`, `end` | Offsets into that document's `markdown`. `text` is the slice between them.                                         |
-| `plain`        | The same as plain text: no escapes or marks, and a tab between the cells of a row.                                 |
-| `headings`     | The titles above it, outermost first. Put them in front of the text you embed.                                     |
-| `kinds`        | The kinds of block in it: `heading`, `paragraph`, `list`, `table`, `code`, `quote` or `other`.                     |
-| `anchors`      | Where it came from. The range of a sheet is narrowed to the chunk's own rows when they match the range one to one. |
-| `header`       | The header row, when the chunk continues a table that an earlier chunk began.                                      |
+| Field          | Holds                                                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `path`         | Which document it is in, as indexes into `children`: `[]` for the file itself, `[0]` for its first attachment.          |
+| `start`, `end` | Offsets into that document's `markdown`. `text` is the slice between them.                                              |
+| `plain`        | The same as plain text: no escapes or marks, and each row of a table as `column: value` pairs, so it needs no `header`. |
+| `headings`     | The titles its text stands under, outermost first. Put them in front of the text you embed.                             |
+| `kinds`        | The kinds of block in it: `heading`, `paragraph`, `list`, `table`, `code`, `quote` or `other`.                          |
+| `anchors`      | Where it came from. The range of a sheet is narrowed to the chunk's own rows when they match the range one to one.      |
+| `header`       | The header row, when the chunk continues a table that an earlier chunk began.                                           |
 
 `outline(document)` lists the headings: `level`, `title`, `path` (the titles above it and its own), `anchors`, and the `start` and `end` of its section. Use it to show what is in a long file, then read one section with `markdown.slice(start, end)`.
 
-`markdownToText(markdown)` gives the plain text of a whole document, of a segment's `markdown.slice(start, end)` or of a chunk's `header`. A chunk has its own in `plain`. Use it for a search index or a snippet, where `R\&D` should read `R&D`. Escapes and marks are gone, a link is its label, an image its alternative text, and a table's row is one line with a tab between cells. Keep the Markdown and its offsets beside it: they are what citations point into.
+`markdownToText(markdown)` gives the plain text of a whole document, of a segment's `markdown.slice(start, end)` or of a chunk's `header`. A chunk has its own in `plain`. Use it for a search index or a snippet, where `R\&D` should read `R&D`. Escapes and marks are gone, a link is its label, an image its alternative text. A table's row is one line that names its columns, such as `city: Oslo; ferries: 12`, without its empty cells. Without a header, as in the `text` of a later chunk of a table, the row is its values with a tab between them. Keep the Markdown and its offsets beside it: they are what citations point into.
 
 `htmlToText(html)` does the same for a piece of HTML that is not a file, such as a feed's description. It leaves out scripts, styles and hidden parts, never throws, and treats a line break in the source as a space, as a browser does.
 
