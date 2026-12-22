@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { heifMetadataCarrier, heifPictures, heifSize, heifType } from "../src/heif.ts";
+import { heifMetadataBlocks, heifPictures, heifSize, heifType } from "../src/heif.ts";
 import { buildHeif, heifCoded } from "./support/heif.ts";
 
 const fixture = (file: string) =>
@@ -77,25 +77,22 @@ test("a file with no primary picture in its list gives no size", () => {
   assert.equal(heifSize(file), undefined);
 });
 
-test("Exif and XMP come out in a JPEG that carries them", () => {
+test("Exif and XMP come out whole: the TIFF block and the packet", () => {
   const exif = Buffer.from("II*\0\x08\0\0\0\0\0\0\0\0\0", "latin1");
   const file = buildHeif([coded], { exif, xmp: "<x:xmpmeta/>" });
-  const jpeg = Buffer.from(heifMetadataCarrier(file) ?? []);
-  assert.deepEqual([...jpeg.subarray(0, 4)], [0xff, 0xd8, 0xff, 0xe1]);
-  assert.deepEqual([...jpeg.subarray(-2)], [0xff, 0xd9]);
-  const text = jpeg.toString("latin1");
-  assert.ok(text.includes(`Exif\0\0${exif.toString("latin1")}`));
-  assert.ok(text.includes("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>"));
-  assert.equal(heifMetadataCarrier(upright), undefined);
-  assert.equal(heifMetadataCarrier(buildHeif([coded])), undefined);
+  const blocks = heifMetadataBlocks(file);
+  assert.deepEqual(Buffer.from(blocks?.exif ?? []), exif);
+  assert.equal(Buffer.from(blocks?.xmp ?? []).toString("utf8"), "<x:xmpmeta/>");
+  assert.deepEqual(heifMetadataBlocks(upright), {});
+  assert.deepEqual(heifMetadataBlocks(buildHeif([coded])), {});
 });
 
-test("a block too long for a JPEG segment is left out", () => {
-  const big = "x".repeat(70000);
-  const file = buildHeif([coded], { xmp: big, exif: Buffer.from("MM\0*\0\0\0\x08") });
-  const text = Buffer.from(heifMetadataCarrier(file) ?? []).toString("latin1");
-  assert.ok(text.includes("Exif"));
-  assert.ok(!text.includes("adobe"));
+test("a block longer than a JPEG segment comes out whole", () => {
+  const big = `<x:xmpmeta/>${" ".repeat(70000)}`;
+  const exif = Buffer.concat([Buffer.from("MM\0*\0\0\0\x08"), Buffer.alloc(70000)]);
+  const blocks = heifMetadataBlocks(buildHeif([coded], { xmp: big, exif }));
+  assert.equal(blocks?.xmp?.length, big.length);
+  assert.equal(blocks?.exif?.length, exif.length);
 });
 
 test("bytes cut anywhere, or garbled, give nothing and never an error", () => {
@@ -108,7 +105,7 @@ test("bytes cut anywhere, or garbled, give nothing and never an error", () => {
     heifType(cut);
     heifPictures(cut);
     heifSize(cut);
-    heifMetadataCarrier(cut);
+    heifMetadataBlocks(cut);
   }
   assert.equal(heifPictures(whole.subarray(0, 100)), undefined);
   let seed = 7;
@@ -119,7 +116,7 @@ test("bytes cut anywhere, or garbled, give nothing and never an error", () => {
       bent[seed % bent.length] = seed >> 8;
     }
     heifPictures(bent);
-    heifMetadataCarrier(bent);
+    heifMetadataBlocks(bent);
   }
   assert.equal(heifPictures(new Uint8Array(0)), undefined);
   assert.equal(heifPictures(Buffer.from("not a picture at all")), undefined);

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { ConverterInput } from "../../src/converter.ts";
 import { liteparseConverterWith } from "../../src/converters/liteparse.ts";
@@ -250,4 +253,27 @@ test("decoder: without libheif-js reading fails with how to install it, and esti
   const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   assert.equal(manifest.peerDependenciesMeta["libheif-js"].optional, true);
   assert.equal(manifest.peerDependencies["libheif-js"], heifPeer.version);
+});
+
+test("decoder: a HEIC it cannot read or decode writes nothing to standard output", () => {
+  const dir = mkdtempSync(join(tmpdir(), "groveconvert-heic-"));
+  try {
+    const mdat = Buffer.from(upright).indexOf("mdat");
+    const damaged = upright.slice();
+    damaged.fill(0xff, mdat + 12);
+    const cli = new URL("../../src/cli.ts", import.meta.url).pathname;
+    for (const [name, bytes] of [
+      ["truncated.heic", upright.subarray(0, 3000)],
+      ["damaged.heic", damaged],
+    ] as const) {
+      const file = join(dir, name);
+      writeFileSync(file, bytes);
+      const run = spawnSync(process.execPath, [cli, file], { encoding: "utf8" });
+      assert.notEqual(run.status, 0, name);
+      assert.equal(run.stdout, "", name);
+      assert.match(run.stderr, /convert_failed/, name);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

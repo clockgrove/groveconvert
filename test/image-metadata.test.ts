@@ -141,6 +141,17 @@ test("a HEIC with only Exif or only XMP gives what each holds", async () => {
   assert.equal(xmpOnly.created, undefined);
 });
 
+test("a HEIC whose XMP is longer than a JPEG segment keeps it", async () => {
+  const padded = xmpPacket.replace("<?xpacket end", `${" ".repeat(70000)}<?xpacket end`);
+  const metadata = await imageMetadata(
+    buildHeif([coded], { exif: block(true), xmp: padded }),
+    "image/heic",
+  );
+  assert.equal(metadata.title, "Barn at dusk");
+  assert.deepEqual(metadata.authors, ["Grace Hopper"]);
+  assert.equal(metadata.created, "2024-03-14T09:30:00+02:00");
+});
+
 test("a HEIC with no metadata, or a cut one, gives none", async () => {
   assert.deepEqual(await imageMetadata(fixture("heif/report.heic"), "image/heic"), {});
   assert.deepEqual(await imageMetadata(buildHeif([coded]), "image/heic"), {});

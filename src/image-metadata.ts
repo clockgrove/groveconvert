@@ -1,6 +1,6 @@
 import exifr from "exifr";
 import type { DocumentMetadata } from "./document.ts";
-import { heifMetadataCarrier } from "./heif.ts";
+import { heifMetadataBlocks } from "./heif.ts";
 import { rfc3339 } from "./ooxml-metadata.ts";
 import { unescapeXml } from "./xml.ts";
 
@@ -75,27 +75,36 @@ export async function imageMetadata(
   mediaType: string,
 ): Promise<Omit<DocumentMetadata, "mediaType">> {
   if (!readable.has(mediaType)) return {};
-  const data =
-    mediaType === "image/webp"
-      ? webpExif(bytes)
-      : mediaType === "image/heic" || mediaType === "image/heif"
-        ? heifMetadataCarrier(bytes)
-        : bytes;
-  if (!data) return {};
+  const options = {
+    tiff: true,
+    exif: true,
+    gps: true,
+    xmp: true,
+    iptc: true,
+    mergeOutput: false,
+    reviveValues: false,
+    translateValues: false,
+  };
+  const read = async (parse: () => Promise<unknown>): Promise<Record<string, Block>> => {
+    try {
+      return ((await parse()) ?? {}) as Record<string, Block>;
+    } catch {
+      return {};
+    }
+  };
   let tags: Record<string, Block>;
-  try {
-    tags = ((await exifr.parse(data, {
-      tiff: true,
-      exif: true,
-      gps: true,
-      xmp: true,
-      iptc: true,
-      mergeOutput: false,
-      reviveValues: false,
-      translateValues: false,
-    })) ?? {}) as Record<string, Block>;
-  } catch {
-    return {};
+  if (mediaType === "image/heic" || mediaType === "image/heif") {
+    // Each block is read whole: a HEIF item has no 64 KB segment limit as a JPEG's has.
+    const blocks = heifMetadataBlocks(bytes);
+    const { exif, xmp } = blocks ?? {};
+    tags = {
+      ...(exif ? await read(() => exifr.parse(exif, options)) : {}),
+      ...(xmp ? await read(() => exifr.sidecar(xmp, options, "xmp")) : {}),
+    };
+  } else {
+    const data = mediaType === "image/webp" ? webpExif(bytes) : bytes;
+    if (!data) return {};
+    tags = await read(() => exifr.parse(data, options));
   }
   const { ifd0, exif, gps, xmp, iptc, dc } = tags;
   const first = (...values: unknown[]) => values.map(text).find((v) => v !== undefined);

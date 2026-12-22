@@ -1,9 +1,6 @@
 /** Most items, references and properties read from one file. */
 const MOST = 10_000;
 
-/** The largest block a JPEG segment holds. */
-const MOST_SEGMENT = 65533;
-
 /** A top-level picture of a HEIF file, its size as shown (a turn of 90 or 270 degrees swaps width and height). */
 export interface HeifPicture {
   id: number;
@@ -277,7 +274,7 @@ export function heifSize(bytes: Uint8Array): [number, number] | undefined {
   return primary && [primary.width, primary.height];
 }
 
-/** The bytes of an item, from file offsets or the `idat` box. */
+/** The bytes of an item, from file offsets or the `idat` box; never more than the file's own length. */
 function itemData(b: Uint8Array, meta: Meta, id: number): Uint8Array | undefined {
   const parts: Uint8Array[] = [];
   let total = 0;
@@ -289,39 +286,32 @@ function itemData(b: Uint8Array, meta: Meta, id: number): Uint8Array | undefined
     const to = length === 0 ? end : from + length;
     if (to > end || from > to) return undefined;
     total += to - from;
-    if (total > MOST_SEGMENT + 8) return undefined;
+    if (total > b.length) return undefined;
     parts.push(b.subarray(from, to));
   }
   return parts.length === 0 ? undefined : Buffer.concat(parts);
 }
 
-/** A small JPEG holding the file's Exif and XMP blocks, which a JPEG reader reads as if they were a photo's own; undefined when the file has neither. */
-export function heifMetadataCarrier(bytes: Uint8Array): Uint8Array | undefined {
+/** The file's Exif block (a TIFF block, from its header on) and XMP packet, whole, whatever their length; undefined when the file's index does not read. */
+export function heifMetadataBlocks(
+  bytes: Uint8Array,
+): { exif?: Uint8Array; xmp?: Uint8Array } | undefined {
   try {
     const meta = readMeta(bytes);
     if (!meta) return undefined;
-    const segments: Buffer[] = [];
-    const add = (marker: Buffer, body: Uint8Array) => {
-      const length = Buffer.alloc(2);
-      length.writeUInt16BE(2 + marker.length + body.length);
-      if (2 + marker.length + body.length <= MOST_SEGMENT) {
-        segments.push(Buffer.from([0xff, 0xe1]), length, marker, Buffer.from(body));
-      }
-    };
+    const blocks: { exif?: Uint8Array; xmp?: Uint8Array } = {};
     const exif = meta.items.find((i) => i.type === "Exif");
     const block = exif && itemData(bytes, meta, exif.id);
     if (block && block.length >= 4) {
       const skip = new DataView(block.buffer, block.byteOffset, block.byteLength).getUint32(0);
-      if (4 + skip <= block.length)
-        add(Buffer.from("Exif\0\0", "latin1"), block.subarray(4 + skip));
+      if (4 + skip < block.length) blocks.exif = block.subarray(4 + skip);
     }
     const xmp = meta.items.find(
       (i) => i.type === "mime" && i.contentType === "application/rdf+xml",
     );
     const packet = xmp && itemData(bytes, meta, xmp.id);
-    if (packet) add(Buffer.from("http://ns.adobe.com/xap/1.0/\0", "latin1"), packet);
-    if (segments.length === 0) return undefined;
-    return Buffer.concat([Buffer.from([0xff, 0xd8]), ...segments, Buffer.from([0xff, 0xd9])]);
+    if (packet && packet.length > 0) blocks.xmp = packet;
+    return blocks;
   } catch {
     return undefined;
   }

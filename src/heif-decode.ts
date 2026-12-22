@@ -3,25 +3,46 @@ import { crc32, deflateSync } from "node:zlib";
 import { heifPeer, loadPeer } from "./peers.ts";
 
 interface HeifImage {
+  handle: unknown;
   get_width(): number;
   get_height(): number;
   is_primary(): boolean;
-  display(
-    target: { data: Uint8ClampedArray; width: number; height: number },
-    done: (shown: { data: Uint8ClampedArray; width: number; height: number } | null) => void,
-  ): void;
   free(): void;
 }
 
+interface HeifChannel {
+  id: unknown;
+  width: number;
+  height: number;
+  stride: number;
+  data: Uint8Array;
+}
+
+/** The parts of libheif-js's Emscripten module this file uses; the version is pinned in `src/peers.ts`. */
 export interface HeifDecoderModule {
   HeifDecoder: new () => { decode(bytes: Uint8Array): HeifImage[] };
+  heif_js_decode_image2(
+    handle: unknown,
+    colorspace: unknown,
+    chroma: unknown,
+  ): Promise<{ code?: unknown; image: unknown; channels: HeifChannel[] } | null | undefined>;
+  heif_image_release(image: unknown): void;
+  heif_colorspace: { heif_colorspace_RGB: unknown };
+  heif_chroma: { heif_chroma_interleaved_RGBA: unknown };
+  heif_channel: { heif_channel_interleaved: unknown };
 }
+
+type HeifFactory = (options: { print(): void; printErr(): void }) => HeifDecoderModule;
 
 const require = createRequire(import.meta.url);
 
 /** Loads the optional decoder once; undefined when it is not installed or fails to load. */
 export function loadHeifDecoder(): Promise<HeifDecoderModule | undefined> {
-  return loadPeer(heifPeer, async () => require("libheif-js/wasm-bundle") as HeifDecoderModule);
+  return loadPeer(heifPeer, async () => {
+    // The module's own output goes nowhere: standard output carries only the document (and the MCP server's JSON-RPC).
+    const factory = require("libheif-js/libheif-wasm/libheif-bundle.js") as HeifFactory;
+    return factory({ print: () => {}, printErr: () => {} });
+  });
 }
 
 const chunk = (type: string, body: Buffer): Buffer => {
@@ -63,22 +84,47 @@ export async function heifToPng(
   decoder: HeifDecoderModule,
   bytes: Uint8Array,
 ): Promise<Uint8Array> {
-  const images = new decoder.HeifDecoder().decode(bytes);
+  const images = quietly(() => new decoder.HeifDecoder().decode(bytes));
   try {
     const image = images.find((i) => i.is_primary()) ?? images[0];
     if (!image) throw new Error("the file holds no picture");
     const width = image.get_width();
     const height = image.get_height();
-    const shown = await new Promise<{
-      data: Uint8ClampedArray;
-      width: number;
-      height: number;
-    } | null>((resolve) =>
-      image.display({ data: new Uint8ClampedArray(width * height * 4), width, height }, resolve),
+    // As libheif-js's `display` does, without its `console.log` on failure.
+    const decoded = await decoder.heif_js_decode_image2(
+      image.handle,
+      decoder.heif_colorspace.heif_colorspace_RGB,
+      decoder.heif_chroma.heif_chroma_interleaved_RGBA,
     );
-    if (!shown) throw new Error("the picture could not be decoded");
-    return encodePng(shown.data, shown.width, shown.height);
+    if (!decoded || decoded.code) throw new Error("the picture could not be decoded");
+    try {
+      const channel = decoded.channels.find(
+        (c) => c.id === decoder.heif_channel.heif_channel_interleaved,
+      );
+      if (!channel || channel.width !== width || channel.height !== height) {
+        throw new Error("the picture could not be decoded");
+      }
+      const rgba = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        const from = y * channel.stride;
+        rgba.set(channel.data.subarray(from, from + width * 4), y * width * 4);
+      }
+      return encodePng(rgba, width, height);
+    } finally {
+      decoder.heif_image_release(decoded.image);
+    }
   } finally {
     for (const image of images) image.free();
+  }
+}
+
+/** Runs `parse` with `console.log` silenced: libheif-js's decoder reports a file it cannot read there, on standard output. */
+function quietly<T>(parse: () => T): T {
+  const log = console.log;
+  console.log = () => {};
+  try {
+    return parse();
+  } finally {
+    console.log = log;
   }
 }
