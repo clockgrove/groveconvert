@@ -45,7 +45,7 @@ interface DocumentWithAssets {
 }
 ```
 
-`ConvertAssetsOptions` is `ConvertOptions` plus `assets: true`. Without `assets: true`, `convert` resolves to the bare `CanonicalDocument` and keeps no asset bytes.
+`ConvertAssetsOptions` is `ConvertOptions` plus `assets: true`. Without `assets: true`, `convert` resolves to the bare `CanonicalDocument`, keeps no asset bytes and, for a PDF, lists no page screenshots.
 
 The keys are 64 lowercase hex characters, the `sha256` listed on each asset. The map covers the assets of the document and of its `children`, the converted email attachments. Assets with the same hash share one entry. An asset with no `sha256`, or whose converter returned no bytes, has no entry. The pipeline checks each entry's SHA-256 against the listed `sha256` before returning it. The [recipe](recipes.md#save-a-documents-assets) saves them to disk.
 

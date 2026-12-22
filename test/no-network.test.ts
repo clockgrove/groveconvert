@@ -186,7 +186,7 @@ test("a scanned PDF and a photo of printed text convert with default options and
   assert.deepEqual(attempts, []);
   assert.equal(results.length, 2);
   for (const result of results) {
-    assert.equal(result.converter, "liteparse@3");
+    assert.equal(result.converter, "liteparse@4");
     assert.match(result.markdown, /Quarterly report/);
     assert.match(result.markdown, /Revenue grew/);
   }

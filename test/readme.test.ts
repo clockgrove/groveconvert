@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { available, convert } from "../src/index.ts";
+import { available } from "../src/index.ts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
@@ -55,16 +55,22 @@ const blocks = fencedBlocks(readme);
 // Every fenced block in the README is claimed here. Add a sample to the README and this list must
 // change with it, so no sample goes untested.
 const claimed = [
-  "text", // the example: budget.xlsx as Markdown
-  "json", // the example: the whole document
-  "sh", // npm install: the default install itself is run by install-size.test.ts
-  "markdown", // notes.md
+  "sh", // the command, five ways
   "js", // convert.mjs
+  "json", // the MCP configuration
+  "sh", // npm install, and the download of budget.xlsx: the install itself is run by install-size.test.ts
+  "console", // the command
+  "console", // --outline
+  "js", // find.mjs
   "console",
+  "sh", // --json
+  "json", // what --json prints
   "sh", // npm install ajv ajv-formats
   "js", // validate.mjs
   "console",
+  "console", // --chunks
   "sh", // peers
+  "sh", // the download of scanned.pdf
   "js", // hosted.mjs
   "console",
   "js", // peers.mjs
@@ -78,28 +84,81 @@ test("every code block in the README is claimed by this test", () => {
   );
 });
 
-test("the example is what convert returns for its file", async () => {
-  const [markdown, json] = blocks as [Block, Block];
-  const file = path.join(repoRoot, "test", "fixtures", "xlsx", "budget.xlsx");
-  const doc = await convert(fs.readFileSync(file), { name: "budget.xlsx" });
-  assert.equal(markdown.body, doc.markdown);
-  const shown = JSON.parse(json.body) as typeof doc;
-  // Each release writes its own version.
-  assert.deepEqual(
-    { ...shown, producer: { ...shown.producer, version: doc.producer.version } },
-    doc,
-  );
+/** The lines of the README's sh blocks, without their comments. */
+const shellLines = blocks
+  .filter((b) => b.lang === "sh")
+  .flatMap((b) => b.body.split("\n"))
+  .map((line) => line.replace(/\s+#.*$/, "").trim())
+  .filter((line) => line !== "");
 
-  const [, word, offset] = /finds “(\w+)” at offset (\d+)/.exec(readme) ?? [];
-  assert.equal(doc.markdown.indexOf(word as string), Number(offset));
+const raw = "https://raw.githubusercontent.com/clockgrove/groveconvert/main/";
+/** The repository's copy of each file the README downloads. */
+const downloads = shellLines
+  .filter((line) => line.startsWith("curl "))
+  .map((line) => {
+    const url = /^curl -fLO (\S+)$/.exec(line)?.[1];
+    assert.ok(url !== undefined && url.startsWith(raw), line);
+    return path.join(repoRoot, url.slice(raw.length));
+  });
+
+/** Runs a README command the way a reader would, with the network cut off. */
+function runCommand(command: string, cwd: string) {
+  const [program, ...rest] = command.split(" ");
+  let argv = rest;
+  if (program === "npx") {
+    const args = rest[0] === "-y" ? rest.slice(1) : rest;
+    assert.equal(args[0], rest[0] === "-y" ? pkg.name : "groveconvert", command);
+    argv = [path.join(repoRoot, "src", "cli.ts"), ...args.slice(1)];
+  } else {
+    assert.equal(program, "node", command);
+  }
+  const env = { ...process.env };
+  delete env.MISTRAL_API_KEY;
+  const run = spawnSync(process.execPath, ["--import", trap, ...argv], {
+    cwd,
+    env,
+    encoding: "utf8",
+  });
+  // Converting part of a file says so.
+  const warned = command.includes("--pages") ? /^.*: pages_selected: .*\n$/ : /^$/;
+  assert.match(run.stderr, warned, `${command} wrote to stderr`);
+  assert.equal(run.status, 0, command);
+  return run.stdout;
+}
+
+test("the JSON shown is what the command before it prints", () => {
+  const [config, json] = blocks.filter((b) => b.lang === "json") as [Block, Block];
+  const command = shellLines.find((line) => line === "npx groveconvert budget.xlsx --json");
+  assert.ok(command);
+  const printed = JSON.parse(runCommand(command, path.dirname(downloads[0] as string)));
+  const shown = JSON.parse(json.body);
+  // Each release writes its own version.
+  shown.producer.version = printed.producer.version;
+  assert.deepEqual(shown, printed);
+
+  const { args } = JSON.parse(config.body).mcpServers.groveconvert;
+  assert.deepEqual(args.slice(0, 4), ["-y", pkg.name, "mcp", "--root"]);
+});
+
+test("the commands and the code that open the README run", () => {
+  const dir = fs.mkdtempSync(path.join(repoRoot, "test", ".readme-"));
+  try {
+    const pdf = path.join(repoRoot, "benchmark", "files", "invoices.pdf");
+    fs.copyFileSync(pdf, path.join(dir, "report.pdf"));
+    const commands = shellLines.filter((line) => line.startsWith("npx -y "));
+    assert.equal(commands.length, 5);
+    for (const command of commands) assert.notEqual(runCommand(command, dir), "", command);
+
+    const code = blocks.find((b) => b.saveAs === "convert.mjs");
+    fs.writeFileSync(path.join(dir, "convert.mjs"), code?.body ?? "");
+    assert.match(runCommand("node convert.mjs", dir), /^page 1 /m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("npm install commands name this package and each peer at its tested minimum", async () => {
-  const commands = blocks
-    .filter((b) => b.lang === "sh")
-    .flatMap((b) => b.body.split("\n"))
-    .map((line) => line.replace(/\s+#.*$/, "").trim())
-    .filter((line) => line !== "");
+  const commands = shellLines.filter((line) => /^npm /.test(line));
   assert.ok(commands.length > 0);
 
   const named: string[] = [];
@@ -136,35 +195,19 @@ test("npm install commands name this package and each peer at its tested minimum
 test("every sample runs and prints what the README shows", () => {
   const dir = fs.mkdtempSync(path.join(repoRoot, "test", ".readme-"));
   try {
-    for (const block of blocks.slice(2)) {
-      if (block.lang === "sh" || block.lang === "console") continue;
+    for (const block of blocks.filter((b) => b.lang === "js")) {
       assert.ok(block.saveAs, `a ${block.lang} block follows a "Save ... as" sentence`);
       fs.writeFileSync(path.join(dir, block.saveAs), block.body);
     }
-    // The hosted sample reads a scanned PDF the reader supplies.
-    fs.copyFileSync(
-      path.join(repoRoot, "test", "fixtures", "pdf", "scanned.pdf"),
-      path.join(dir, "scan.pdf"),
-    );
+    for (const file of downloads) fs.copyFileSync(file, path.join(dir, path.basename(file)));
 
     const runs = blocks.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 4);
+    assert.equal(runs.length, claimed.filter((lang) => lang === "console").length);
     for (const block of runs) {
-      const [command, ...output] = block.body.trimEnd().split("\n");
-      const argv = /^\$ node (.+)$/.exec(command as string)?.[1]?.split(" ");
-      assert.ok(argv, `console block starts with "$ node": ${command}`);
-      const env = { ...process.env };
-      delete env.MISTRAL_API_KEY;
-      const run = spawnSync(process.execPath, ["--import", trap, ...argv], {
-        cwd: dir,
-        env,
-        encoding: "utf8",
-      });
-      assert.equal(run.stderr, "", `${command} wrote to stderr`);
-      assert.equal(run.status, 0, command);
-      // The document shows the version it was written for; each release prints its own.
-      const anyVersion = (text: string) => text.replace(/"version": "[^"]*"/, '"version": "<v>"');
-      assert.equal(anyVersion(run.stdout), anyVersion(`${output.join("\n")}\n`), command);
+      const [first, ...output] = block.body.trimEnd().split("\n");
+      const command = /^\$ (.+)$/.exec(first as string)?.[1];
+      assert.ok(command, `a console block starts with "$ ": ${first}`);
+      assert.equal(runCommand(command, dir).trimEnd(), output.join("\n"), command);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

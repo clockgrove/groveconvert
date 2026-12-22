@@ -12,7 +12,7 @@
 | `metadata` | `mediaType` always. When known: `title`, `authors` (array), `language`, `created`, `modified` (RFC 3339), `pageCount`, `properties`          |
 | `anchors`  | `{ id }` plus one kind: `page` and optional `bbox`; `section`; `slide`; `sheet` and `range`; `startS` and `endS`; `fragment`               |
 | `segments` | `{ start, end, anchors }`: a range of `markdown` and the anchor ids it came from                                                           |
-| `assets`   | `{ id, name, mediaType, byteLength?, sha256?, anchor? }`: embedded images, page screenshots, attachments. Never the bytes                  |
+| `assets`   | `{ id, name, mediaType, byteLength?, sha256?, anchor? }`: embedded images, attachments, and page screenshots with `assets: true`. Never the bytes                  |
 | `warnings` | `{ code, message, anchor? }`                                                                                                               |
 | `producer` | `{ name, version, converter, leavesMachine, retention? }`: `converter` is `id@revision`, such as `html@1`                                  |
 | `children` | Only when the source has converted attachments: one whole document each                                                                    |

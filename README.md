@@ -1,25 +1,74 @@
 # GroveConvert
 
-[![npm](https://img.shields.io/npm/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
-[![CI](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/node/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+Turn PDFs, Office files, spreadsheets, emails, web pages, captions and scans into Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp. It runs locally: no API key, no network, OCR included.
 
-Turn PDFs, Office files, spreadsheets, emails, web pages, captions and scans into clean Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp.
+## Use it
 
-GroveConvert reads 40 formats and returns the same JSON document for every one: the text as Markdown, the file's metadata, and anchors that tie each range of that Markdown to its place in the source. A search hit or an agent's answer can point to page 4, to cells B2:D9 of a sheet, or to 12 minutes 30 seconds into a recording, not only to a file. Scanned PDFs and photos of printed text work out of the box, with English OCR in the install. The format ships as TypeScript types and a JSON Schema, so anything that stores or passes on a document can check it.
+From a shell, with nothing to install first. It needs Node 26 or later:
 
-- **Local by default.** Every built-in converter runs in your process with no network access, on JavaScript and WebAssembly engines plus LiteParse's prebuilt binary for OCR and layout.
-- **Hosted only when named.** Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Context.dev, Jina Reader, Mistral OCR, Reducto and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
-- **Safe on untrusted files.** Each conversion runs in a worker thread with limits on size, pages, memory and time.
+```sh
+npx -y @clockgrove/groveconvert report.pdf               # Markdown on stdout, warnings on stderr
+npx -y @clockgrove/groveconvert report.pdf --outline     # headings, each with its offset and page
+npx -y @clockgrove/groveconvert report.pdf --pages 1-2   # only these pages, slides or sheets
+npx -y @clockgrove/groveconvert report.pdf --chunks      # one JSON object per chunk, each with a citation
+npx -y @clockgrove/groveconvert report.pdf --json        # Markdown, metadata, anchors and warnings
+```
 
-**Status** — Stable: the public API and canonical document format do not break within 1.x. See [Versioning](#versioning).
+From code, after `npm install @clockgrove/groveconvert`. Save this as `convert.mjs`:
 
-## Example
+```js
+import { readFile } from "node:fs/promises";
+import { chunk, cite, convert } from "@clockgrove/groveconvert";
 
-[`budget.xlsx`](test/fixtures/xlsx/budget.xlsx) is a workbook with two sheets. GroveConvert turns it into this Markdown:
+const name = "report.pdf";
+const doc = await convert(await readFile(name), { name });
 
-```text
+console.log(doc.markdown); // the whole file as Markdown
+console.log(doc.warnings); // what was skipped or guessed
+for (const c of chunk(doc)) console.log(cite(c.anchors), c.text); // "page 1", then its text
+```
+
+As tools for an agent, over the [Model Context Protocol](https://modelcontextprotocol.io). Set the folder it may read:
+
+```json
+{
+  "mcpServers": {
+    "groveconvert": {
+      "command": "npx",
+      "args": ["-y", "@clockgrove/groveconvert", "mcp", "--root", "/path/to/documents"]
+    }
+  }
+}
+```
+
+The tools are `convert_file`, `outline_file` and `search_file`. [docs/cli.md](docs/cli.md#groveconvert-mcp) lists their arguments.
+
+What to know before you call it:
+
+- **Pass bytes, not a path,** and pass `name` too. Text formats such as CSV and Markdown are told apart only by the file extension.
+- **Read `warnings`.** A page or attachment that fails does not throw. It is reported there, and the rest of the file still converts.
+- **Failures throw a `ConvertError`** with a [`code`](#errors). The command exits 1 and prints the code to standard error.
+- **A conversion stops after 60 seconds.** For a very large file, pass `limits: { timeoutMs: 300_000 }`, or `--timeout 300` to the command.
+- **Nothing leaves the machine** unless you pass a [hosted converter](#hosted-ocr-and-vision-models) and name it.
+- **Writing code with it?** `npx skills add clockgrove/groveconvert` installs its [agent skills](#agent-skills).
+
+## Example, start to finish
+
+Install the package, and download a small workbook with two sheets:
+
+```sh
+npm install @clockgrove/groveconvert
+curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fixtures/xlsx/budget.xlsx
+```
+
+No install scripts and no native build. The default install is about 116.9 MB in 137 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+
+### From a terminal
+
+Give the command a file, and it prints the Markdown:
+
+```console
+$ npx groveconvert budget.xlsx
 ## Budget
 
 | Item | Amount | Due | Paid |
@@ -34,7 +83,54 @@ GroveConvert reads 40 formats and returns the same JSON document for every one: 
 | Reviewed |
 ```
 
-The Markdown comes inside one JSON document. This is all of it:
+`--outline` prints each heading with its offset in the Markdown and its place in the file:
+
+```console
+$ npx groveconvert budget.xlsx --outline
+0	## Budget	Budget!B2:E4
+135	## Notes	Notes!A1:A2
+```
+
+It works the same on a PDF, a slide deck, an email or a photo. Warnings go to standard error. `--pages 3-5` converts part of a file, and [docs/cli.md](docs/cli.md) lists every option.
+
+### From code
+
+Save this as `find.mjs`. It converts a file, finds a word in the Markdown, and says where in the file that word came from:
+
+```js
+import { readFile } from "node:fs/promises";
+import { cite, convert } from "@clockgrove/groveconvert";
+
+const [name, word] = process.argv.slice(2);
+const doc = await convert(await readFile(name), { name });
+
+const at = doc.markdown.indexOf(word);
+const segment = doc.segments.find((s) => s.start <= at && at < s.end);
+const anchors = doc.anchors.filter((a) => segment?.anchors.includes(a.id));
+
+console.log(`"${word}" is at offset ${at} of the Markdown`);
+console.log("anchors:", anchors);
+console.log("cite as:", cite(anchors));
+```
+
+```console
+$ node find.mjs budget.xlsx Rent
+"Rent" is at offset 62 of the Markdown
+anchors: [ { id: 'a1', sheet: 'Budget', range: 'B2:E4' } ]
+cite as: Budget!B2:E4
+```
+
+For a PDF the anchors are pages; for a slide deck, slides; for a caption file, time ranges.
+
+### What `convert` returns
+
+`--json` prints the same document that `convert` returns:
+
+```sh
+npx groveconvert budget.xlsx --json
+```
+
+This is all of it, with line breaks added for reading:
 
 ```json
 {
@@ -63,65 +159,22 @@ The Markdown comes inside one JSON document. This is all of it:
 }
 ```
 
-A search that finds “Rent” at offset 62 lands in the first segment, `[0, 133)`. Its anchor, `a1`, says where the text came from: sheet Budget, cells B2:E4.
+Each entry in `segments` ties a range of `markdown` to the `anchors` it came from. [The document](#the-document) explains every field.
 
-## Quick start
+## What you get
 
-```sh
-npm install @clockgrove/groveconvert
-```
+GroveConvert reads 40 formats and returns the same JSON document for every one: the text as Markdown, the file's metadata, and anchors that tie each range of that Markdown to its place in the source. A search hit or an agent's answer can point to page 4, to cells B2:D9 of a sheet, or to 12 minutes 30 seconds into a recording, not only to a file. Scanned PDFs and photos of printed text work out of the box, with English OCR in the install. The format ships as TypeScript types and a JSON Schema, so anything that stores or passes on a document can check it.
 
-No install scripts and no native build. The default install is about 116.9 MB in 137 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+- **Local by default.** Every built-in converter runs in your process with no network access, on JavaScript and WebAssembly engines plus LiteParse's prebuilt binary for OCR and layout.
+- **Hosted only when named.** Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Context.dev, Jina Reader, Mistral OCR, Reducto and vision models run only when you pass and name them. Vision requests ask for zero data retention unless you opt out, and every result records whether the file left the machine.
+- **Safe on untrusted files.** Each conversion runs in a worker thread with limits on size, pages, memory and time.
 
-Save this as `notes.md`:
+**Status** — Stable: the public API and canonical document format do not break within 1.x. See [Versioning](#versioning).
 
-```markdown
----
-
-title: Release notes
-author: Ada Lovelace
----
-
-# Install
-
-Run `npm install`.
-
-# Usage
-
-Call `convert()` on the file's bytes.
-```
-
-Save this as `convert.mjs`:
-
-```js
-import { readFile } from "node:fs/promises";
-import { convert } from "@clockgrove/groveconvert";
-
-const name = process.argv[2];
-const doc = await convert(await readFile(name), { name });
-
-console.log(doc.metadata);
-const byId = new Map(doc.anchors.map((a) => [a.id, a]));
-for (const s of doc.segments) {
-  const where = s.anchors.map((id) => byId.get(id));
-  console.log(where, JSON.stringify(doc.markdown.slice(s.start, s.end)));
-}
-```
-
-Run it:
-
-```console
-$ node convert.mjs notes.md
-{
-  mediaType: 'text/markdown',
-  title: 'Release notes',
-  authors: [ 'Ada Lovelace' ]
-}
-[ { id: 'a1', section: 'Install' } ] "# Install\n\nRun `npm install`."
-[ { id: 'a2', section: 'Usage' } ] "# Usage\n\nCall `convert()` on the file's bytes."
-```
-
-The frontmatter became metadata. Each segment is a range of the Markdown with the anchors it came from. Point the same script at a PDF and the anchors are pages; at a slide deck, slides; at a spreadsheet, sheets and cell ranges; at a caption file, time ranges.
+[![npm](https://img.shields.io/npm/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
+[![CI](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml)
+[![Node](https://img.shields.io/node/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ## What it reads
 
@@ -150,15 +203,15 @@ Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only
 
 `convert` returns one JSON object with seven fields:
 
-| Field      | Holds                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------- |
-| `markdown` | The text, as CommonMark with GFM extensions.                                                               |
-| `metadata` | `mediaType`, and when the file has them `title`, `authors`, `language`, dates and more.                    |
-| `anchors`  | Places in the source: a page, section, time range, cell range, slide or HTML fragment. Each has an `id`.   |
-| `segments` | Ranges `[start, end)` of `markdown`, each listing the anchor ids it came from.                             |
-| `assets`   | Embedded files and page images, listed by byte length and sha256. The bytes come back with `assets: true`. |
-| `warnings` | What was skipped or guessed, each with a `code` and a `message`.                                           |
-| `producer` | The package, the converter and its revision, whether content left the machine, and any retention terms.    |
+| Field      | Holds                                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
+| `markdown` | The text, as CommonMark with GFM extensions.                                                              |
+| `metadata` | `mediaType`, and when the file has them `title`, `authors`, `language`, dates and more.                   |
+| `anchors`  | Places in the source: a page, section, time range, cell range, slide or HTML fragment. Each has an `id`.  |
+| `segments` | Ranges `[start, end)` of `markdown`, each listing the anchor ids it came from.                            |
+| `assets`   | Embedded files, listed by byte length and sha256. With `assets: true` the bytes and page images come too. |
+| `warnings` | What was skipped or guessed, each with a `code` and a `message`.                                          |
+| `producer` | The package, the converter and its revision, whether content left the machine, and any retention terms.   |
 
 An email also carries `children`: one full document per attachment.
 
@@ -186,7 +239,7 @@ console.log(validate(doc) ? "valid" : validate.errors);
 ```
 
 ```console
-$ node validate.mjs notes.md
+$ node validate.mjs budget.xlsx
 valid
 ```
 
@@ -194,13 +247,15 @@ The schema checks shape. [docs/format.md](docs/format.md) lists every field, a f
 
 ## Chunk for search, and cite
 
-`chunk(doc)` splits a document and its attachments into pieces for a search index. Each keeps its headings and its anchors, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes the place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has an example.
+`chunk(doc, { maxChars: 2000 })` splits a document and its attachments into pieces for a search index. Each piece keeps its `headings` and its `anchors`, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes its place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file:
 
-## From a terminal, or an agent
+```console
+$ npx groveconvert budget.xlsx --chunks
+{"path":[],"start":0,"end":135,"text":"## Budget\n\n| Item | Amount | Due | Paid |\n| - | - | - | - |\n| Rent | 1200.5 | 2024-01-01 | TRUE |\n| Food | 300 | 2024-02-01 | FALSE |\n\n","headings":["Budget"],"kinds":["heading","table"],"anchors":[{"id":"a1","sheet":"Budget","range":"B2:E4"}],"cite":"Budget!B2:E4"}
+{"path":[],"start":135,"end":173,"text":"## Notes\n\n| Note |\n| - |\n| Reviewed |\n","headings":["Notes"],"kinds":["heading","table"],"anchors":[{"id":"a2","sheet":"Notes","range":"A1:A2"}],"cite":"Notes!A1:A2"}
+```
 
-`npx @clockgrove/groveconvert report.pdf` prints the Markdown, and its warnings to standard error. `--pages 3-5` converts part of a file, `--outline` lists its headings, and `--json` prints the whole document.
-
-`npx @clockgrove/groveconvert mcp --root docs` serves the files in `docs` to an agent over the Model Context Protocol, with tools to read a file in parts, list its headings and search it. [docs/cli.md](docs/cli.md) covers both.
+[docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) shows long documents and table headers.
 
 ## Hosted OCR and vision models
 
@@ -230,7 +285,13 @@ npm install reductoai@0.22.0                    # for reductoConverter
 npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109   # for visionConverter
 ```
 
-A hosted converter runs only when you pass it in `converters` and name it in `converter`. If only a hosted one accepts the type, the call fails with `hosted_not_named`. It reads credentials at conversion time from the environment variables you name. Use `keyEnv` for a single key or token. Textract takes separate variable names for AWS credentials. See the [layout examples](docs/api.md#google-document-ai-and-amazon-textract). The result records `producer.leavesMachine: true` and `producer.retention`. `estimate()` reports the requests and the price first, without making one. Save this as `hosted.mjs`, with `@mistralai/mistralai@4.2.0` installed, a one-page scanned PDF as `scan.pdf` and `MISTRAL_API_KEY` unset:
+A hosted converter runs only when you pass it in `converters` and name it in `converter`. If only a hosted one accepts the type, the call fails with `hosted_not_named`. It reads credentials at conversion time from the environment variables you name. Use `keyEnv` for a single key or token. Textract takes separate variable names for AWS credentials. See the [layout examples](docs/api.md#google-document-ai-and-amazon-textract). The result records `producer.leavesMachine: true` and `producer.retention`. `estimate()` reports the requests and the price first, without making one. To see that without an account, install `@mistralai/mistralai@4.2.0`, leave `MISTRAL_API_KEY` unset and download a one-page scan:
+
+```sh
+curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fixtures/pdf/scanned.pdf
+```
+
+Save this as `hosted.mjs`:
 
 ```js
 import { readFile } from "node:fs/promises";
@@ -250,7 +311,7 @@ try {
 ```
 
 ```console
-$ node hosted.mjs scan.pdf
+$ node hosted.mjs scanned.pdf
 1 0.004
 credential_missing MISTRAL_API_KEY
 ```
