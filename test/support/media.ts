@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { accessSync, constants, mkdtempSync, rmSync } from "node:fs";
+import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after } from "node:test";
@@ -41,6 +41,17 @@ export function mediaFolder() {
       return path;
     },
   };
+}
+
+/**
+ * Gives this process a temporary folder of its own, so that test files that run at the same time do not see
+ * each other's folders. Returns a way to list the ones that GroveConvert left there.
+ */
+export function ownTemporaryFolder(dir: string): () => string[] {
+  const own = join(dir, "tmp");
+  mkdirSync(own);
+  for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = own;
+  return () => readdirSync(own).filter((n) => n.startsWith("groveconvert-"));
 }
 
 /** Seconds until the sound first passes a level that is clearly speech. */

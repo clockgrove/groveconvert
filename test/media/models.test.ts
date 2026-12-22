@@ -24,10 +24,13 @@ test("every model file is pinned to a commit, a hash and a size", () => {
     for (const f of model.files) {
       assert.match(f.sha256, /^[0-9a-f]{64}$/);
       assert.ok(Number.isSafeInteger(f.bytes) && f.bytes > 0);
-      assert.ok(f.urls.length > 0);
-      for (const url of f.urls) {
-        assert.match(url, /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\//);
-      }
+      const [first, ...others] = f.urls;
+      assert.match(
+        first ?? "",
+        /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\//,
+      );
+      const copy = `https://github.com/clockgrove/groveconvert/releases/download/models-parakeet-v3/${f.path}`;
+      assert.deepEqual(others, id === defaultSpeechModel ? [copy] : []);
     }
   }
 });
@@ -92,4 +95,18 @@ test("a download with the wrong bytes is refused and leaves nothing", async (t) 
   assert.deepEqual(asked, [...first.urls, ...first.urls]);
   assert.ok(existsSync(join(modelsDir, first.folder)));
   assert.deepEqual(readdirSync(join(modelsDir, first.folder)), []);
+});
+
+test("a file comes from the second source when the first cannot be reached", async (t) => {
+  const modelsDir = join(dir, "second");
+  const [first] = speechModels[defaultSpeechModel].files;
+  assert.ok(first);
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    asked.push(url);
+    if (asked.length === 1) throw new TypeError("fetch failed");
+    return new Response("wrong");
+  });
+  await assert.rejects(installSpeechModel({ modelsDir }), /does not match its pinned hash/);
+  assert.deepEqual(asked, first.urls);
 });

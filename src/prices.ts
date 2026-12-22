@@ -12,6 +12,8 @@ export interface PriceEntry {
 }
 
 const perToken = "Vision models are priced per token, not per page; the cost depends on the reply.";
+const perTokenOfVideo =
+  "Priced per token; the cost depends on the length of the video and the reply.";
 
 /** Rates come only from a vendor page that was read; a row without one says "unknown". */
 export const priceTable: readonly PriceEntry[] = [
@@ -182,6 +184,27 @@ export const priceTable: readonly PriceEntry[] = [
     usdPerPage: "unknown",
     source: "https://developers.cloudflare.com/ai/models/",
     note: perToken,
+  },
+  {
+    converter: "video:vercel-ai-gateway",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://vercel.com/ai-gateway/models",
+    note: perTokenOfVideo,
+  },
+  {
+    converter: "video:openrouter",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://openrouter.ai/models",
+    note: perTokenOfVideo,
+  },
+  {
+    converter: "video:cloudflare-ai-gateway",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://developers.cloudflare.com/ai/models/",
+    note: perTokenOfVideo,
   },
 ];
 

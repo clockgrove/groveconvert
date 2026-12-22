@@ -170,9 +170,10 @@ function runCommand(
   } else {
     assert.equal(program, "node", command);
   }
-  const env: NodeJS.ProcessEnv = { ...process.env, FFMPEG: ffmpeg, ...extraEnv };
+  const env: NodeJS.ProcessEnv = { ...process.env, FFMPEG: ffmpeg };
   delete env.MISTRAL_API_KEY;
   delete env.OPENROUTER_API_KEY;
+  Object.assign(env, extraEnv);
   if (key !== undefined) env.CONTEXT_API_KEY = key;
   const run = spawnSync(
     process.execPath,
@@ -272,9 +273,9 @@ test("npm install commands name this package and each peer at its tested minimum
   }
 });
 
-/** The video of 8 seconds that docs/media.md takes frames from. */
-const eightSeconds = [
-  ...["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=8:r=10"],
+/** A test picture with speech: docs/media.md takes frames from one of 8 seconds. */
+const videoOf = (seconds: number) => [
+  ...["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `testsrc=d=${seconds}:r=10`],
   ...["-i", speech, "-c:v", "mpeg4", "-c:a", "aac"],
 ];
 
@@ -290,7 +291,7 @@ test("every sample runs and prints what is shown", () => {
     if (models) fs.symlinkSync(path.resolve(models), path.join(dir, "models"), "junction");
 
     const runs = samples.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 16);
+    assert.equal(runs.length, 17);
     for (const block of runs) {
       const [first, ...output] = block.body.trimEnd().split("\n");
       const command = /^\$ (.+)$/.exec(first as string)?.[1];
@@ -298,7 +299,12 @@ test("every sample runs and prints what is shown", () => {
       if (needsModel(command) && !models) continue;
       if (command.startsWith("node frames.mjs ")) {
         if (skip) continue;
-        execFileSync(ffmpeg, [...eightSeconds, path.join(dir, "clip.mp4")]);
+        execFileSync(ffmpeg, [...videoOf(8), path.join(dir, "clip.mp4")]);
+      }
+      // The recorded reply is about a video of this length.
+      if (command.startsWith("node watch.mjs ")) {
+        if (skip) continue;
+        execFileSync(ffmpeg, [...videoOf(22), path.join(dir, "review.mp4")]);
       }
       const printed = sendsRecording(command)
         ? runCommand(command, dir, [azureReply], undefined, azureEnv)
@@ -306,7 +312,9 @@ test("every sample runs and prints what is shown", () => {
           ? runCommand(command, dir, [captureReply], "key")
           : /^node (?:cloud|my-scribe)\.mjs /.test(command)
             ? runCommand(command, dir, [serviceReply], undefined, { ELEVENLABS_API_KEY: "key" })
-            : runCommand(command, dir);
+            : command.startsWith("node watch.mjs ")
+              ? runCommand(command, dir, [serviceReply], undefined, { OPENROUTER_API_KEY: "key" })
+              : runCommand(command, dir);
       assert.equal(printed.trimEnd(), output.join("\n"), command);
     }
   } finally {

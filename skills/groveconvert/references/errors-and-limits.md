@@ -33,7 +33,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | Content is missing: tell the user                                            | Why                                                               |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `needs_ocr`                                                                  | No text could be read there, even with OCR                        |
-| `page_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
+| `page_failed`, `part_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
 | `pages_selected`                                                             | Only the pages asked for with `pages` are here                    |
 | `repeated_text_dropped`                                                      | A very long PDF lost repeated lines; convert it with `liteparse`  |
 | `text_missing`                                                               | A PDF page or image holds words that are not in the text; for a PDF, try `converter: "pdf"` |
@@ -46,6 +46,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata                 |
 | `no_article`                                                                 | The web page has no clear article, so all of it was converted. Tell the user, or treat the page as a list of links|
 | `no_audio`, `language_unsupported`                                           | A recording has no sound, or the speech model lacks its language  |
+| `times_uncertain` | The times that a model gave for a part of a video look wrong; do not cite them |
 | `speech_may_be_missing` | Whisper ran on a processor where it can leave out speech, above all speech that repeats. Tell the user; Parakeet or a GPU is safer |
 
 `macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action, except that for an XLS `hidden_text_removed` names whole hidden sheets that were left out. `comments_ignored` counts reviewers' comments in a DOCX or ODT that are not in the Markdown. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.

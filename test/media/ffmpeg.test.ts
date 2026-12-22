@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { detectMediaType } from "../../src/index.ts";
@@ -16,9 +15,17 @@ import {
   videoFrames,
 } from "../../src/media.ts";
 import { parseFrameTimes, parseProbe } from "../../src/media/decode.ts";
-import { ffmpeg, mediaFolder, skip, soundStartsAt, speech } from "../support/media.ts";
+import {
+  ffmpeg,
+  mediaFolder,
+  ownTemporaryFolder,
+  skip,
+  soundStartsAt,
+  speech,
+} from "../support/media.ts";
 
 const { dir, make } = mediaFolder();
+const leftovers = ownTemporaryFolder(dir);
 const options = { ffmpeg, sampleRate: 16000 };
 /** Checks an error's code and some of its details. */
 const fails =
@@ -30,7 +37,6 @@ const fails =
   };
 const decodeFailed = fails("convert_failed", { reason: "decode_failed" });
 const picture = ["-f", "lavfi", "-i", "testsrc=s=640x360:d=11:r=10"];
-const leftovers = () => readdirSync(tmpdir()).filter((n) => /^groveconvert-\w{6}$/.test(n));
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const out: T[] = [];
@@ -179,7 +185,6 @@ test("frames take the width, type and total size asked for", { skip }, async () 
 test("leaving a loop early, a time limit and a cancel each stop FFmpeg and leave no files", {
   skip,
 }, async () => {
-  const before = leftovers();
   const path = make("stop.flac", "-i", speech);
   for await (const c of audioChunks({ path }, { ...options, chunkS: 1 })) {
     assert.equal(c.samples.length, 16000);
@@ -200,10 +205,7 @@ test("leaving a loop early, a time limit and a cancel each stop FFmpeg and leave
     reason,
   );
   assert.ok(Date.now() - started < 5000);
-  assert.deepEqual(
-    leftovers().filter((n) => !before.includes(n)),
-    [],
-  );
+  assert.deepEqual(leftovers(), []);
 });
 
 test("without FFmpeg, and with one that does not start, the reason is given", async () => {

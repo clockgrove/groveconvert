@@ -226,6 +226,7 @@ One `timeoutMs` covers the whole archive. For a large one, raise it, or unpack t
 No built-in converter reads audio or video, so the command and the MCP server do not take them. From code, pass one of these in `converters`:
 
 - **`transcription`, local:** made by [`transcriptionConverter`](media.md#transcribe) from `@clockgrove/groveconvert/media`, with a speech model you add. It reads every type below.
+- **`video`, hosted:** made by [`videoConverter`](hosted.md#describe-a-video) from `@clockgrove/groveconvert/media`. A model watches the video and gives its scenes, on-screen text and speech.
 - **`azure-content-understanding`, hosted:** reads WAV, MP3 and MP4. See [hosted.md](hosted.md#audio-and-video).
 
 | Kind  | Types detected                                                                       |

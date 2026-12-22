@@ -50,6 +50,7 @@ function model(
   join: string,
   about: Pick<SpeechModel, "title" | "licence" | "languages">,
   folders: readonly (keyof typeof files)[],
+  copies?: string,
 ): SpeechModel {
   const all = folders.flatMap((folder) =>
     files[folder].files.map((f) => ({
@@ -57,6 +58,7 @@ function model(
       ...f,
       urls: [
         `https://huggingface.co/${files[folder].repo}/resolve/${files[folder].revision}/${f.path}`,
+        ...(copies === undefined ? [] : [`${copies}/${f.path}`]),
       ],
     })),
   );
@@ -80,6 +82,8 @@ export const speechModels: Readonly<Record<SpeechModelId, SpeechModel>> = {
     PARAKEET_JOIN,
     { title: "Parakeet TDT 0.6B v3", licence: "CC-BY-4.0", languages: europe },
     ["parakeet-tdt-0.6b-v3", "silero-vad"],
+    // The same files, for when Hugging Face cannot be reached.
+    "https://github.com/clockgrove/groveconvert/releases/download/models-parakeet-v3",
   ),
   "whisper-large-v3-turbo": model(
     "whisper-large-v3-turbo",
