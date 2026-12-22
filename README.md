@@ -73,7 +73,7 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Images: what they show   | PNG, JPEG, WebP, GIF, and the pages of a PDF              | Hosted: `visionConverter`, with a model you choose | `{ page }`                                       |
 | Audio                    | WAV, MP3, M4A, FLAC, OGG, AAC and more                    | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
 | Video                    | MP4, MOV, WebM, MKV, AVI and more                         | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
-| Captions                 | WebVTT, SRT                                               | Local                                              | `{ startS, endS }`                               |
+| Captions                 | WebVTT, SRT, Podcasting 2.0 JSON transcripts              | Local                                              | `{ startS, endS }`                               |
 | Email and calendars      | EML, MSG, iCalendar                                       | Local                                              | `{ section }`; an attachment is a child document |
 | Web pages and text       | HTML, Markdown; plain text, code, JSON, XML, YAML         | Local                                              | `{ section }`, `{ fragment }`; none for text     |
 | Archives and mailboxes   | ZIP, TAR, GZIP, mbox                                      | Local                                              | Each file inside is a child document             |

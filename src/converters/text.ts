@@ -1,6 +1,8 @@
 import type { PhrasingContent, Root } from "mdast";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
+import { readJsonTranscript } from "../captions.ts";
 import { decodeText } from "../text.ts";
+import { captionsResult } from "./captions.ts";
 
 /** Fence language by media type, for the types whose text is always shown as it stands. */
 const typed: Record<string, string> = {
@@ -50,7 +52,7 @@ export function withLinks(text: string): PhrasingContent[] {
 /** Plain text, logs, JSON, XML, YAML and source code. Prose becomes paragraphs; the rest one code block. */
 export const textConverter: Converter = {
   id: "text",
-  revision: "1",
+  revision: "2",
   accepts: ["text/plain", ...Object.keys(typed)],
   leavesMachine: false,
   paid: false,
@@ -66,6 +68,8 @@ export const textConverter: Converter = {
     const text = decodeText(bytes, hints.encoding)
       .replace(/^\uFEFF/, "")
       .replace(/\r\n?/g, "\n");
+    const transcript = readJsonTranscript(text);
+    if (transcript) return captionsResult(transcript);
     const extension = /\.([a-z0-9]+)$/i.exec(name ?? "")?.[1]?.toLowerCase() ?? "";
     const lines = text.split("\n");
     const language = Object.hasOwn(languages, extension) ? languages[extension] : typed[mediaType];

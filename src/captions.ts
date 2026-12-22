@@ -108,8 +108,57 @@ function isRolling(texts: string[]): boolean {
 /** Whether a text opens as WebVTT. */
 const isVtt = (text: string): boolean => /^\uFEFF?WEBVTT(?:\s|$)/.test(text);
 
+/** An entry of a Podcasting 2.0 JSON transcript that has its times and its text. */
+interface TranscriptEntry {
+  speaker?: unknown;
+  startTime: number;
+  endTime: number;
+  body: string;
+}
+
+const isEntry = (e: unknown): e is TranscriptEntry => {
+  const { startTime, endTime, body } = (e ?? {}) as Partial<TranscriptEntry>;
+  return (
+    typeof startTime === "number" &&
+    typeof endTime === "number" &&
+    startTime >= 0 &&
+    endTime >= startTime &&
+    typeof body === "string" &&
+    body.trim() !== ""
+  );
+};
+
+/** Reads a Podcasting 2.0 transcript, told by its shape; undefined for any other JSON or text. */
+export function readJsonTranscript(text: string): Captions | undefined {
+  if (!/^\uFEFF?\s*\{/.test(text) || !/"segments"/.test(text) || !/"startTime"/.test(text)) return;
+  let segments: unknown;
+  try {
+    ({ segments } = JSON.parse(text.replace(/^\uFEFF/, "")) as { segments?: unknown });
+  } catch {
+    return;
+  }
+  if (!Array.isArray(segments) || !segments.some(isEntry)) return;
+  const cues: Cue[] = [];
+  const warnings: Captions["warnings"] = [];
+  for (const [i, entry] of segments.entries()) {
+    if (isEntry(entry)) {
+      const speaker = typeof entry.speaker === "string" ? entry.speaker.trim() : "";
+      const voice = { ...(speaker === "" ? {} : { speaker }), text: entry.body.trim() };
+      cues.push({ startS: entry.startTime, endS: entry.endTime, voices: [voice] });
+    } else {
+      warnings.push({
+        code: "caption_parse_error",
+        message: `segment ${i + 1}: no text, or no start and end time in order`,
+      });
+    }
+  }
+  return { cues, cueCount: segments.length, warnings };
+}
+
 /** Reads captions. Throws `convert_failed` for text that is not captions; an empty file has no cues. */
 export async function readCaptions(text: string, type?: CaptionType): Promise<Captions> {
+  const transcript = type === undefined ? readJsonTranscript(text) : undefined;
+  if (transcript) return transcript;
   const { parseText } = await loadCaptions();
   const vtt = isVtt(text);
   const parsed = await parseText(text, {

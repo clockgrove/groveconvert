@@ -67,7 +67,7 @@ These convert locally:
 | HTML                                 | `{ section }` and `{ fragment }`                |
 | Markdown                             | `{ section }`                                   |
 | EML, MSG                             | `{ section }`, attachments in `children`        |
-| WebVTT, SRT                          | `{ startS, endS }` in seconds                   |
+| WebVTT, SRT, podcast transcript JSON | `{ startS, endS }` in seconds                   |
 | Plain text, code, JSON, XML, YAML    | None: cite the file alone                       |
 | iCalendar                            | `{ section }`, one per event                    |
 | ZIP, TAR, GZIP, mbox                 | None on the text: read `children`, one per file |

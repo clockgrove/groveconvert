@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { strToU8 } from "fflate";
 import type { ConverterInput } from "../../src/converter.ts";
 import { captionsConverter } from "../../src/converters/captions.ts";
-import { canonicalDocumentSchema, convert } from "../../src/index.ts";
+import { canonicalDocumentSchema, convert, markdownToText } from "../../src/index.ts";
 import { defaultLimits } from "../../src/limits.ts";
+import { parseCaptions } from "../../src/media.ts";
 import { toCanonical } from "../../src/serialize.ts";
 import { validate } from "../support/json-schema.ts";
 
@@ -132,4 +133,56 @@ test("rolling captions are read once, and an ordinary repeated line is kept", as
     { name: "a.vtt" },
   );
   assert.equal(chorus.markdown, "No.\n\nNo.\n\nWhy?\n\nBecause.\n\nFine.\n");
+});
+
+const podcast = JSON.stringify({
+  version: "1.0.0",
+  segments: [
+    { speaker: "Ana", startTime: 0.5, endTime: 0.75, body: "Hello & *welcome*" },
+    { startTime: 1, endTime: 2, body: "to the show." },
+    { startTime: 3, body: "no end" },
+    { startTime: 4, endTime: 5, body: " " },
+  ],
+});
+
+test("a Podcasting 2.0 JSON transcript converts like captions, told by its shape", async () => {
+  for (const options of [
+    { name: "a.json" },
+    { hints: { mediaType: "application/json" } },
+    { name: "transcript" },
+  ]) {
+    const doc = await convert(Buffer.from(podcast), options);
+    assert.equal(markdownToText(doc.markdown), "Ana: Hello & *welcome*\n\nto the show.");
+    assert.deepEqual(
+      doc.anchors.map((a) => [a.startS, a.endS]),
+      [
+        [0.5, 0.75],
+        [1, 2],
+      ],
+    );
+    assert.deepEqual(
+      doc.warnings.map((w) => [w.code, w.message.slice(0, 9)]),
+      [
+        ["caption_parse_error", "segment 3"],
+        ["caption_parse_error", "segment 4"],
+      ],
+    );
+  }
+  const { segments } = await parseCaptions(podcast);
+  assert.deepEqual(segments, [
+    { startS: 0.5, endS: 0.75, text: "Hello & *welcome*", speaker: "Ana" },
+    { startS: 1, endS: 2, text: "to the show." },
+  ]);
+});
+
+test("other JSON stays JSON", async () => {
+  for (const json of [
+    '{"segments": []}',
+    '{"segments": [{"startTime": "noon", "body": "x"}]}',
+    '[{"startTime": 1, "endTime": 2, "body": "x", "segments": 1}]',
+    '{"segments": [{"startTime": 1, "endTime": 2, "body": "x"}',
+  ]) {
+    const doc = await convert(Buffer.from(json), { name: "a.json" });
+    assert.equal(doc.markdown.trim(), `\`\`\`json\n${json}\n\`\`\``);
+  }
 });

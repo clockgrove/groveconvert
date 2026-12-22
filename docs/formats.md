@@ -190,6 +190,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Plain segments:** when you want the cues rather than a document, use [`parseCaptions`](media.md#read-captions).
 - **Rolling captions:** automatic captions often show each line twice or more as it moves up the screen. When most cues repeat the end of the cue before, the repeated lines are left out, and so are cues with nothing new.
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
+- **JSON transcripts:** a podcast transcript in the [Podcasting 2.0 JSON format](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md), `{ "segments": [{ "speaker", "startTime", "endTime", "body" }] }`, converts the same way, one paragraph and anchor for each entry. It is told by its shape, so its type stays `application/json` and the `text` converter reads it. An entry without text or times is skipped with `caption_parse_error`.
 - **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue. Text with no cue at all under a caption file's name fails with `convert_failed` and `reason: "not_captions"`.
 
 ## Plain text, source code, JSON, XML, YAML

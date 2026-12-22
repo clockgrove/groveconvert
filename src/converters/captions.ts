@@ -1,6 +1,6 @@
 import type { Paragraph, PhrasingContent, Root } from "mdast";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
-import { readCaptions } from "../captions.ts";
+import { type Captions, readCaptions } from "../captions.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { decodeText } from "../text.ts";
 
@@ -17,6 +17,22 @@ export function spoken(said: readonly { speaker?: string; text: string }[]): Par
     }
   }
   return { type: "paragraph", children };
+}
+
+/** A block for each cue, anchored to its times. */
+export function captionsResult({ cues, cueCount, title, warnings }: Captions): ConverterResult {
+  const book = new AnchorBook();
+  const tree: Root = { type: "root", children: [] };
+  for (const { startS, endS, voices } of cues) {
+    tree.children.push(anchorBlock(spoken(voices), book.add({ startS, endS })));
+  }
+  return {
+    tree,
+    metadata: { ...(title === undefined ? {} : { title }), properties: { cueCount } },
+    anchors: book.list(),
+    warnings,
+    assets: [],
+  };
 }
 
 const isSrt = (input: ConverterInput) => input.mediaType === "application/x-subrip";
@@ -41,21 +57,7 @@ export const captionsConverter: Converter = {
     };
   },
   async convert(input): Promise<ConverterResult> {
-    const { cues, cueCount, title, warnings } = await readCaptions(
-      decodeText(input.bytes, input.hints.encoding),
-      isSrt(input) ? "srt" : "vtt",
-    );
-    const book = new AnchorBook();
-    const tree: Root = { type: "root", children: [] };
-    for (const { startS, endS, voices } of cues) {
-      tree.children.push(anchorBlock(spoken(voices), book.add({ startS, endS })));
-    }
-    return {
-      tree,
-      metadata: { ...(title === undefined ? {} : { title }), properties: { cueCount } },
-      anchors: book.list(),
-      warnings,
-      assets: [],
-    };
+    const text = decodeText(input.bytes, input.hints.encoding);
+    return captionsResult(await readCaptions(text, isSrt(input) ? "srt" : "vtt"));
   },
 };
