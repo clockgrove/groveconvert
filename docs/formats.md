@@ -1,6 +1,18 @@
 # Formats
 
-What each built-in converter reads, and the anchors, metadata and warnings it writes. [api.md](api.md#detection) covers how the type is detected.
+What each converter reads, and the anchors, metadata and warnings the built-in ones write. [api.md](api.md#detection) covers how the type is detected.
+
+Where each kind of input runs:
+
+| Input                                               | Runs                                                                    | Anchors                     |
+| --------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------- |
+| Documents, slides, spreadsheets, email, web pages   | Local                                                                   | Page, slide, cells, section |
+| Images, for the text in them and photo metadata     | Local, by OCR                                                           | Page and position           |
+| Images and pages, for what a picture or chart shows | Hosted only: [`vision`](hosted.md#vision-models)                        | Page                        |
+| Captions                                            | Local                                                                   | Time range                  |
+| Audio and video                                     | Hosted only: [`azure-content-understanding`](hosted.md#audio-and-video) | Time range                  |
+
+Local converters are built in: they need no key, open no connection, and are the ones the command and the MCP server use. The rows marked hosted in the table below upload the file, and run only when your code passes the converter and names it. [Audio, video and other types](#audio-video-and-other-types) says what has no local converter.
 
 Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`, `a2`, … in order of first use, and identical anchors share one id. A block before the first anchor point, such as text before the first heading, has no segment.
 
@@ -19,8 +31,8 @@ Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`,
 | EML, MSG                                       | `message/rfc822`, `application/vnd.ms-outlook`                                                                                                                                               | `email`                               | `postal-mime`; `@kenjiuno/msgreader` and `rtf-stream-parser` for MSG |
 | WebVTT, SRT                                    | `text/vtt`, `application/x-subrip`                                                                                                                                                           | `captions`                            | `media-captions`                                                     |
 | Plain text, logs, source code, JSON, XML, YAML | `text/plain`, `application/json`, `application/xml`, `application/yaml`                                                                                                                      | `text`                                | Built in                                                             |
-| iCalendar                                      | `text/calendar`                                                                                                                                                                              |
-| ZIP, TAR, GZIP, mbox                           | `application/zip`, `application/x-tar`, `application/gzip`, `application/mbox`                                                                                                               |
+| iCalendar                                      | `text/calendar`                                                                                                                                                                              | `calendar`                            | Built in                                                             |
+| ZIP, TAR, GZIP, mbox                           | `application/zip`, `application/x-tar`, `application/gzip`, `application/mbox`                                                                                                               | `archive`                             | `fflate`                                                             |
 | PDF, PNG, JPEG, BMP, TIFF, hosted              | `application/pdf`, `image/png`, `image/jpeg`, `image/bmp`, `image/tiff`                                                                                                                      | `azure-document-intelligence` (named) | `@azure-rest/ai-document-intelligence` (optional peer)               |
 | PDF, PNG, JPEG, TIFF, WAV, MP3, MP4, hosted    | `application/pdf`, `image/png`, `image/jpeg`, `image/tiff`, `audio/wav`, `audio/mpeg`, `video/mp4`                                                                                           | `azure-content-understanding` (named) | Built-in `fetch`                                                     |
 | PDF, PNG, JPEG, hosted                         | `application/pdf`, `image/png`, `image/jpeg`                                                                                                                                                 | `google-document-ai` (named)          | `@google-cloud/documentai` (optional peer)                           |
@@ -188,6 +200,12 @@ To read a `.txt` file as Markdown, pass `hints: { mediaType: "text/markdown" }`.
 
 One `timeoutMs` covers the whole archive. For a large one, raise it, or unpack the archive and convert the files one by one.
 
+## Audio, video and other types
+
+No built-in converter reads audio or video. WAV, MP3 and MP4 are detected, and convert only through the hosted `azure-content-understanding` converter, which returns the transcript with `{ startS, endS }` anchors: see [hosted.md](hosted.md#audio-and-video). Without it they fail with `converter_missing`, or with `hosted_not_named` when it is passed but not named. A caption file for the same recording converts locally: see [Captions](#captions-webvtt-srt).
+
+AVIF converts only through the hosted `mistral-ocr` converter. Any other type fails with `unsupported_media`, which names the type found: HEIC images, M4A audio and MOV video among them.
+
 ## Hosted converters
 
-[hosted.md](hosted.md) says what each hosted service accepts and returns.
+[hosted.md](hosted.md) says what each hosted service accepts and returns, and helps you choose one by the job.

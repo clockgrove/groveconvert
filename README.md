@@ -1,6 +1,9 @@
 # GroveConvert
 
-Turn PDFs, Office files, spreadsheets, emails, web pages, captions and scans into Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp. It runs locally: no API key, no network, OCR included.
+Turn documents, images, audio and video into Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp. Every input becomes one document format, with one way to cite it.
+
+- **On your machine, with no API key and no network:** PDFs, Office files, spreadsheets, email, web pages, captions and archives, and the text in scans, screenshots and photos, read by built-in OCR.
+- **Through a hosted service that you name, with your own key:** transcripts of audio and video with timestamps, and descriptions of pictures, charts and figures. This takes a few lines of code; the command and the MCP server convert locally only.
 
 ## Use it
 
@@ -8,9 +11,10 @@ From a shell, with nothing to install first. It needs Node 26 or later:
 
 ```sh
 npx -y @clockgrove/groveconvert report.pdf               # Markdown on stdout, warnings on stderr
+npx -y @clockgrove/groveconvert scan.jpg                 # an image: the text in it, read by OCR
+npx -y @clockgrove/groveconvert talk.vtt --chunks        # one JSON object per chunk, each with a citation
 npx -y @clockgrove/groveconvert report.pdf --outline     # headings, each with its offset and page
 npx -y @clockgrove/groveconvert report.pdf --pages 1-2   # only these pages, slides or sheets
-npx -y @clockgrove/groveconvert report.pdf --chunks      # one JSON object per chunk, each with a citation
 npx -y @clockgrove/groveconvert report.pdf --json        # Markdown, metadata, anchors and warnings
 ```
 
@@ -27,6 +31,8 @@ console.log(doc.markdown); // the whole file as Markdown
 console.log(doc.warnings); // what was skipped or guessed
 for (const c of chunk(doc)) console.log(cite(c.anchors), c.text); // "page 1", then its text
 ```
+
+The same call takes every type in [What it reads](#what-it-reads). Only the citation differs: `page 4`, `slide 2`, `Budget!B2:E4`, `00:01:05–00:02:10`.
 
 As tools for an agent, over the [Model Context Protocol](https://modelcontextprotocol.io). Set the folder it may read:
 
@@ -49,51 +55,77 @@ What to know before you call it:
 - **Read `warnings`.** A page or attachment that fails does not throw. It is reported there, and the rest of the file still converts.
 - **Failures throw a `ConvertError`** with a [`code`](docs/api.md#errors). The command exits 1 and prints the code to standard error.
 - **A conversion stops after 60 seconds.** For a very large file, pass `limits: { timeoutMs: 300_000 }`, or `--timeout 300` to the command.
-- **Nothing leaves the machine** unless you pass a [hosted converter](#local-or-hosted) and name it.
+- **Nothing leaves the machine** unless you pass a [hosted converter](#local-or-hosted) and name it. [Audio and video](#audio-and-video) always need one, so the command and the MCP server do not take them.
 - **Writing code with it?** `npx skills add clockgrove/groveconvert` installs its [agent skills](#agent-skills).
+
+## What it reads
+
+The type comes from the file's bytes. The file name only tells text formats apart.
+
+| Input                    | Types                                                     | Runs                                               | Cite by                                          |
+| ------------------------ | --------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
+| Documents                | PDF with text or scanned; DOC, DOCX, DOCM, ODT, RTF, EPUB | Local                                              | `{ page, bbox }` for PDF, else `{ section }`     |
+| Slides                   | PPT, PPTX, PPTM, ODP                                      | Local                                              | `{ slide }`; `{ section }` for PPT               |
+| Spreadsheets             | XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV                      | Local                                              | `{ sheet, range }`                               |
+| Images: the text in them | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG                      | Local, by OCR                                      | `{ page, bbox }`                                 |
+| Images: what they show   | PNG, JPEG, WebP, GIF, and the pages of a PDF              | Hosted: `visionConverter`, with a model you choose | `{ page }`                                       |
+| Audio                    | WAV, MP3                                                  | Hosted: `azureContentUnderstandingConverter`       | `{ startS, endS }`                               |
+| Video                    | MP4                                                       | Hosted: `azureContentUnderstandingConverter`       | `{ startS, endS }`                               |
+| Captions                 | WebVTT, SRT                                               | Local                                              | `{ startS, endS }`                               |
+| Email and calendars      | EML, MSG, iCalendar                                       | Local                                              | `{ section }`; an attachment is a child document |
+| Web pages and text       | HTML, Markdown; plain text, code, JSON, XML, YAML         | Local                                              | `{ section }`, `{ fragment }`; none for text     |
+| Archives and mailboxes   | ZIP, TAR, GZIP, mbox                                      | Local                                              | Each file inside is a child document             |
+
+**Local** rows need no key and no network, and are what the command and the MCP server convert. **Hosted** rows upload the file and run only from code, when you pass the converter and name it. Other types, such as HEIC, M4A and MOV, fail with `unsupported_media`; AVIF converts only through hosted Mistral OCR. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
+
+**Scans, screenshots and photos.** PDFs and images go to LiteParse, which runs Tesseract OCR in English with no option, no extra package and no download. Each block of text gets its position on the page, and a photo's Exif, IPTC and XMP data becomes metadata. For another language, pass a folder of Tesseract data: `ocr: { tessdataPath: "/path", language: "eng+deu" }`. A page that still has no text gets a `needs_ocr` warning. [docs/api.md](docs/api.md#ocr) has the details.
+
+**Pictures, charts and figures.** OCR reads text; it does not say what a picture shows. `visionConverter` sends each image or PDF page to a vision model and returns the text plus one short line that describes each figure. [docs/recipes.md](docs/recipes.md#describe-charts-figures-and-photos) has the code.
+
+## Audio and video
+
+Audio and video do not convert locally. One hosted converter takes them, `azureContentUnderstandingConverter`: it uploads the file to your own Azure resource and returns the transcript, each phrase with its time range in seconds. It needs no extra package. Set `AZURE_CU_ENDPOINT` to the resource's HTTPS origin and `AZURE_CU_KEY` to its key. Save this as `transcribe.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { azureContentUnderstandingConverter, cite, convert } from "@clockgrove/groveconvert";
+
+const azure = azureContentUnderstandingConverter({
+  endpointEnv: "AZURE_CU_ENDPOINT",
+  keyEnv: "AZURE_CU_KEY",
+  retention: "provider-terms", // you accept your Azure terms for the upload
+});
+const name = process.argv[2]; // a WAV, MP3 or MP4 file
+const doc = await convert(await readFile(name), { name, converters: [azure], converter: azure.id });
+for (const s of doc.segments) {
+  const anchors = doc.anchors.filter((a) => s.anchors.includes(a.id));
+  console.log(cite(anchors), doc.markdown.slice(s.start, s.end));
+}
+```
+
+This output is not from a live recording. It is the script run offline on the canned reply that the tests use, [azure-content.json](test/fixtures/hosted/azure-content.json), which holds two phrases:
+
+```console
+$ node transcribe.mjs call.wav
+00:00:00–00:00:01 Hello
+00:00:01–00:00:02 World
+```
+
+The result is the same document as for any other file, so `chunk`, `cite` and your search code need no change. A video also carries the Markdown the service writes around its transcript, such as the speakers and a list of key frames. A long recording needs more than the default 60 seconds: pass `limits: { timeoutMs }`. [docs/hosted.md](docs/hosted.md#audio-and-video) covers analyzers, resuming a job and cost.
 
 ## Example, start to finish
 
-Install the package, and download a small workbook with two sheets:
+Install the package, and download a small workbook with two sheets and a scanned balance sheet:
 
 ```sh
 npm install @clockgrove/groveconvert
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fixtures/xlsx/budget.xlsx
+curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
 ```
 
 No install scripts and no native build. The default install is about 116.9 MB in 137 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
 
-### From a terminal
-
-Give the command a file, and it prints the Markdown:
-
-```console
-$ npx groveconvert budget.xlsx
-## Budget
-
-| Item | Amount | Due | Paid |
-| - | - | - | - |
-| Rent | 1200.5 | 2024-01-01 | TRUE |
-| Food | 300 | 2024-02-01 | FALSE |
-
-## Notes
-
-| Note |
-| - |
-| Reviewed |
-```
-
-`--outline` prints each heading with its offset in the Markdown and its place in the file:
-
-```console
-$ npx groveconvert budget.xlsx --outline
-0	## Budget	Budget!B2:E4
-135	## Notes	Notes!A1:A2
-```
-
-It works the same on a PDF, a slide deck, an email or a photo. Warnings go to standard error. `--pages 3-5` converts part of a file, and [docs/cli.md](docs/cli.md) lists every option.
-
-### From code
+### Find a word and cite it
 
 Save this as `find.mjs`. It converts a file, finds a word in the Markdown, and says where in the file that word came from:
 
@@ -120,17 +152,24 @@ anchors: [ { id: 'a1', sheet: 'Budget', range: 'B2:E4' } ]
 cite as: Budget!B2:E4
 ```
 
-For a PDF the anchors are pages; for a slide deck, slides; for a caption file, time ranges.
+The scan is a picture with no text layer. The same script reads it by OCR and gives the place of the table on the page, in points:
+
+```console
+$ node find.mjs statement-scan.jpg Goodwill
+"Goodwill" is at offset 334 of the Markdown
+anchors: [ { id: 'a3', page: 1, bbox: [ 67.68, 146.3, 328.08, 335.88 ] } ]
+cite as: page 1
+```
+
+For a slide deck the anchors are slides; for captions and for audio and video transcripts, time ranges.
 
 ### What `convert` returns
 
-`--json` prints the same document that `convert` returns:
+`--json` prints the same document that `convert` returns. This is all of it, with line breaks added for reading:
 
 ```sh
 npx groveconvert budget.xlsx --json
 ```
-
-This is all of it, with line breaks added for reading:
 
 ```json
 {
@@ -161,36 +200,13 @@ This is all of it, with line breaks added for reading:
 
 Each entry in `segments` ties a range of `markdown` to the `anchors` it came from. `assets` lists embedded images and files, and an email also has `children`, one document per attachment. The package exports this format as TypeScript types and as a JSON Schema, `canonicalDocumentSchema`. [docs/format.md](docs/format.md) explains every field, and [docs/recipes.md](docs/recipes.md#validate-a-document) shows how to validate a document.
 
-## What it reads
-
-The type comes from the file's bytes. The file name only tells text formats apart.
-
-| Format                               | Anchors                                                 |
-| ------------------------------------ | ------------------------------------------------------- |
-| PDF, text layer or scanned           | `{ page }`; `{ page, bbox }` per block                  |
-| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR                      |
-| DOC, DOCX, DOCM, ODT, RTF, EPUB      | `{ section }`                                           |
-| PPT, PPTX, PPTM, ODP                 | `{ slide }`; `{ section }` for PPT                      |
-| XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV | `{ sheet, range }`                                      |
-| HTML                                 | `{ section }`, `{ fragment }`                           |
-| Markdown                             | `{ section }`                                           |
-| EML, MSG                             | `{ section }`; each attachment becomes a child document |
-| WebVTT, SRT                          | `{ startS, endS }`                                      |
-| Plain text, code, JSON, XML, YAML    | None                                                    |
-| iCalendar                            | `{ section }`                                           |
-| ZIP, TAR, GZIP, mbox                 | Each file inside becomes a child document               |
-
-Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
-
-**Scans and photos.** PDFs and images go to LiteParse, which runs Tesseract OCR in English with no option, no extra package and no download. For another language, pass a folder of Tesseract data: `ocr: { tessdataPath: "/path", language: "eng+deu" }`. A page that still has no text gets a `needs_ocr` warning. Embedded images are listed as assets; `assets: true` returns their bytes and a picture of each PDF page. [docs/api.md](docs/api.md#ocr) has the details.
-
 ## Chunk for search, and cite
 
 `chunk(doc, { maxChars: 2000 })` splits a document and its attachments into pieces for a search index. Each piece keeps its `headings` and `anchors`, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes its place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has examples.
 
 ## Local or hosted
 
-Everything above runs on your machine. When a file needs more, nine hosted services plug into the same call and return the same document format. [Context.dev](https://docs.context.dev/parse/overview), for example, takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
+Documents, images and captions convert on your machine. Nine hosted converters plug into the same call and return the same document format, for what the local engines do not do: audio and video, describing pictures, and a service's own OCR and layout. For documents, [Context.dev](https://docs.context.dev/parse/overview), for example, takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
 
 ```sh
 npm install context.dev@3.44.1
@@ -219,22 +235,16 @@ for (const doc of [local, hosted]) {
 | -------------- | ------------------------------------ | ----------------------------- |
 | File goes to   | Nowhere                              | Context.dev, under its terms  |
 | Needs          | Nothing more                         | An account, a key and its SDK |
-| Reads          | Every type in the table above        | PDF, DOCX, PPTX, XLSX         |
+| Reads          | Every local type in the table above  | PDF, DOCX, PPTX, XLSX         |
 | OCR            | Tesseract, English by default        | The service's own, for PDFs   |
 | Source anchors | Page and position, slide, cells      | None                          |
 | Better at      | Digital files, and citing the source | Scans with columns or tables  |
 
-A hosted converter runs only when you name it. The others are Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Jina Reader, Mistral OCR, Reducto and vision models. [docs/hosted.md](docs/hosted.md) compares them and covers keys, retention, prices and caching.
+A hosted converter runs only when you name it. Choose by the job: Azure Content Understanding for audio and video; a vision model for pictures and charts; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
 
 ## Untrusted input
 
 Every conversion runs in its own worker thread. By default it is bounded to 100 MiB of input, 512 MiB after inflating a zip container, 10,000 pages, 60 seconds and a 1024 MiB heap; pass `limits` to change any bound for one call. Running out of memory or time ends the worker, not your process. Encrypted files, zip entries with `..` paths and SVGs that reference outside files are refused before any parser runs. Macros and scripts never run, and external references are never fetched. [docs/api.md](docs/api.md#limits) says how each limit applies.
-
-## Go further
-
-- **Handle errors:** [docs/api.md](docs/api.md#errors) lists each `ConvertError` code and its details.
-- **See what can run here:** `available()` and `describe()` list the converters on this machine and which one each type gets. See [docs/api.md](docs/api.md#available-and-describe).
-- **Add your own converter:** pass an object with an `id`, the types it `accepts` and a `convert` function. See [docs/recipes.md](docs/recipes.md#add-your-own-converter).
 
 ## Agent skills
 
@@ -249,25 +259,15 @@ The npm package carries the same folder, so the skills in `node_modules/@clockgr
 ## Docs
 
 - [docs/cli.md](docs/cli.md): the command and the MCP server.
-- [docs/api.md](docs/api.md): `convert`, `estimate`, every option, limit and error.
+- [docs/api.md](docs/api.md): `convert`, `estimate`, every option, limit and [error](docs/api.md#errors); [`available()` and `describe()`](docs/api.md#available-and-describe) say what can run on this machine.
 - [docs/formats.md](docs/formats.md): each format's engine, anchors, metadata, warnings, licence and size.
 - [docs/format.md](docs/format.md): every field of the document, and its JSON Schema.
-- [docs/hosted.md](docs/hosted.md): the hosted converters.
-- [docs/recipes.md](docs/recipes.md): streams, validation, search, assets, your own converter.
+- [docs/hosted.md](docs/hosted.md): the hosted converters, by job: audio and video, pictures, scans.
+- [docs/recipes.md](docs/recipes.md): transcripts, photos, charts, streams, validation, search, assets, [your own converter](docs/recipes.md#add-your-own-converter).
 
 ## Built on
 
-GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading:
-
-- [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex: PDF layout and images, with [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR.
-- [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl: Office files, and the `pdf` converter.
-- [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com): XLSX and CSV.
-- [unified](https://unifiedjs.com)'s mdast and hast tools: Markdown and HTML.
-- [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader): email.
-- [media-captions](https://github.com/vidstack/media-captions): captions.
-- [exifr](https://www.npmjs.com/package/exifr): photo metadata.
-
-[docs/formats.md](docs/formats.md) lists the engine and licence for each format.
+GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading: [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex with [Tesseract](https://github.com/tesseract-ocr/tesseract) (PDF layout, images and OCR); [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl (Office files, and the `pdf` converter); [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com) (XLSX and CSV); [unified](https://unifiedjs.com)'s mdast and hast tools (Markdown and HTML); [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader) (email); [media-captions](https://github.com/vidstack/media-captions) (captions); and [exifr](https://www.npmjs.com/package/exifr) (photo metadata). [docs/formats.md](docs/formats.md#licences-and-install-sizes) lists the licence of each.
 
 ## Version and license
 

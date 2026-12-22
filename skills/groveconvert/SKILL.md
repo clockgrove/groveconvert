@@ -1,13 +1,16 @@
 ---
 name: groveconvert
-description: Converts PDFs, Word, PowerPoint, Excel, CSV, HTML, email, EPUB, captions, plain text, scans and photos of text to Markdown in Node.js with @clockgrove/groveconvert, keeping page, slide, cell and timestamp citations. Use when code needs to extract, parse, OCR, ingest, chunk or index documents, build RAG or search over files, cite answers to a page or cell, or handle a GroveConvert document, warning or ConvertError, even if the user only says "read these files" or "get the text out of this PDF".
+description: Converts documents, images, audio and video to Markdown in Node.js with @clockgrove/groveconvert, keeping page, slide, cell and timestamp citations. Runs locally with no key for PDFs, Word, PowerPoint, Excel, CSV, HTML, email, EPUB, captions and plain text, and reads the text in scans, screenshots and photos by OCR. Audio and video transcripts, and descriptions of pictures and charts, need a hosted converter that the user chooses. Use when code needs to extract, parse, OCR, transcribe, ingest, chunk or index files, build RAG or search over documents, images or recordings, cite answers to a page, cell or timestamp, or handle a GroveConvert document, warning or ConvertError, even if the user only says "read these files", "get the text out of this PDF" or "what does this screenshot say".
 license: MIT
 compatibility: Node.js 26 or later, ESM
 ---
 
 # GroveConvert
 
-`convert(bytes, options)` turns about 40 file formats into one JSON shape: Markdown, metadata, and anchors that tie ranges of the Markdown to places in the source. It runs locally, with English OCR included and no network access.
+`convert(bytes, options)` turns documents, images, audio and video into one JSON shape: Markdown, metadata, and anchors that tie ranges of the Markdown to places in the source: a page, a slide, a cell range or a time range.
+
+- **Local, with no key and no network:** documents, spreadsheets, email, web pages, captions and archives, and the text in images, read by the English OCR that comes with the install.
+- **Hosted only, with the user's key and consent:** audio and video (WAV, MP3, MP4) for a transcript with timestamps, and a vision model to describe what a picture, chart or figure shows. Local OCR reads text in an image; it does not describe the image.
 
 Do not add a PDF, Office or OCR library beside it, and do not write a parser per format: every format below already goes through the one call.
 
@@ -37,7 +40,7 @@ try {
 
 3. Run it on one real file of each format the task involves, and read the Markdown and the warnings before building on top of it.
 
-To read a file yourself rather than write code, run the command: `npx @clockgrove/groveconvert report.pdf`. `--outline` lists the headings, `--pages 3-5` converts part of a file, `--chunks` prints pieces with a `cite` field, `--json` prints the whole document. Warnings go to standard error; read them. For an agent that cannot run commands, `npx @clockgrove/groveconvert mcp --root <dir>` is an MCP server over the files in one folder.
+To read a file yourself rather than write code, run the command: `npx @clockgrove/groveconvert report.pdf`. `--outline` lists the headings, `--pages 3-5` converts part of a file, `--chunks` prints pieces with a `cite` field, `--json` prints the whole document. Warnings go to standard error; read them. The command converts locally only, so it does not take audio or video. For an agent that cannot run commands, `npx @clockgrove/groveconvert mcp --root <dir>` is an MCP server over the files in one folder.
 
 ## What goes wrong most often
 
@@ -50,6 +53,8 @@ To read a file yourself rather than write code, run the command: `npx @clockgrov
 - **Do not fetch or guess for the user.** Links and images in HTML stay as links. GroveConvert takes no URLs; download the bytes first if the task calls for it.
 
 ## Formats
+
+These convert locally:
 
 | Input                                | Anchor on each segment                          |
 | ------------------------------------ | ----------------------------------------------- |
@@ -68,7 +73,17 @@ To read a file yourself rather than write code, run the command: `npx @clockgrov
 
 Plain text is escaped, so `# note` stays those characters. For a `.txt` that holds Markdown, pass `hints: { mediaType: "text/markdown" }`.
 
-Audio, video and AVIF images need a hosted converter (see below). Anything else, such as `.heic` or `.pages`, fails with `unsupported_media`.
+These need a hosted converter, passed and named in code. Without one, audio, video and AVIF fail with `converter_missing`, and an image converts locally to its text alone:
+
+| Input                                 | Hosted converter                     | Anchor                        |
+| ------------------------------------- | ------------------------------------ | ----------------------------- |
+| Audio and video: WAV, MP3, MP4        | `azureContentUnderstandingConverter` | `{ startS, endS }` in seconds |
+| What a picture, chart or figure shows | `visionConverter`                    | `{ page }`                    |
+| AVIF images                           | `mistralOcrConverter`                | `{ page }`                    |
+
+Do not answer "what is in this photo" or "what does this chart show" from local OCR output: it holds only the text found in the image. Tell the user that a description or a transcript needs a hosted service, and use the `groveconvert-hosted` skill once they choose one.
+
+Anything else, such as `.heic`, `.m4a`, `.mov` or `.pages`, fails with `unsupported_media`.
 
 ## Options worth knowing
 
@@ -89,11 +104,11 @@ Use the exported functions; do not write your own splitter, which would lose the
 
 - `chunk(doc, { maxChars })`: pieces for search or RAG, with `headings`, `anchors` and offsets, attachments included.
 - `outline(doc)`: the headings with their ranges. For a long file, read the outline first, then only `doc.markdown.slice(entry.start, entry.end)`.
-- `cite(anchors)`: `page 4`, `Budget!A1:B3` or `00:01:05–00:02:10`.
+- `cite(anchors)`: `page 4`, `Budget!A1:B3` or `00:01:05–00:02:10`. Captions and hosted audio and video transcripts cite a time range; the anchors hold the exact seconds in `startS` and `endS`.
 
 ## Files that must not leave the machine
 
-The defaults never open a network connection. GroveConvert also has converters for cloud OCR, layout and vision services, which upload the file. Never switch to one on your own because a local result is poor: say what the local result lacks and let the user decide. Once they choose one, use the `groveconvert-hosted` skill. `doc.producer.leavesMachine` records which kind ran.
+The defaults never open a network connection. GroveConvert also has converters for cloud transcription, OCR, layout and vision services, which upload the file. Never switch to one on your own because a local result is poor: say what the local result lacks and let the user decide. Once they choose one, use the `groveconvert-hosted` skill. `doc.producer.leavesMachine` records which kind ran.
 
 ## Read next
 
