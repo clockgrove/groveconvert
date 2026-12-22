@@ -52,20 +52,29 @@ function fencedBlocks(markdown: string): Block[] {
 
 const blocks = fencedBlocks(read("README.md"));
 const hosted = fencedBlocks(read("docs/hosted.md"));
+/** The recipes that convert a photo, a recording or a chart: their scripts, and what they print. */
+const mediaRecipes = fencedBlocks(read("docs/recipes.md")).filter(
+  (b) =>
+    ["photo.mjs", "transcript.mjs", "figures.mjs"].includes(b.saveAs ?? "") &&
+    (b.lang === "js"
+      ? b.body.includes('from "@clockgrove/groveconvert"')
+      : b.lang === "console" && b.body.startsWith(`$ node ${b.saveAs} `)),
+);
 /** The samples that print something, wherever they are shown. */
-const samples = [...blocks, ...hosted, ...fencedBlocks(read("docs/api.md"))];
+const samples = [...blocks, ...hosted, ...fencedBlocks(read("docs/api.md")), ...mediaRecipes];
 
 // Every fenced block in the README is claimed here. Add a sample to the README and this list must
 // change with it, so no sample goes untested.
 const claimed = [
-  "sh", // the command, five ways
+  "sh", // the command, on a PDF, an image and captions
   "js", // convert.mjs
   "json", // the MCP configuration
-  "sh", // npm install, and the download of budget.xlsx: the install itself is run by install-size.test.ts
-  "console", // the command
-  "console", // --outline
+  "js", // transcribe.mjs
+  "console", // its transcript, from the canned reply
+  "sh", // npm install, and the downloads: the install itself is run by install-size.test.ts
   "js", // find.mjs
-  "console",
+  "console", // on a workbook
+  "console", // on a scan
   "sh", // --json
   "json", // what --json prints
   "sh", // npm install context.dev, and its key
@@ -96,8 +105,40 @@ const downloads = shellLines
     return path.join(repoRoot, url.slice(raw.length));
   });
 
+/** A file the detector takes for a WAV recording, and one it takes for an MP4 video. */
+function writeRecordings(dir: string) {
+  const wav = Buffer.alloc(44 + 8000, 128);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + 8000, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.write("data", 36);
+  fs.writeFileSync(path.join(dir, "call.wav"), wav);
+  const mp4 = Buffer.alloc(32);
+  mp4.writeUInt32BE(32, 0);
+  mp4.write("ftypisom", 4);
+  mp4.writeUInt32BE(0x200, 12);
+  mp4.write("isomiso2mp41", 16);
+  fs.writeFileSync(path.join(dir, "clip.mp4"), mp4);
+}
+
+/** The samples that send a recording to Azure Content Understanding get its canned reply instead. */
+const azureReply = pathToFileURL(
+  path.join(repoRoot, "test", "support", "azure-content-reply.ts"),
+).href;
+const azureEnv = {
+  AZURE_CU_ENDPOINT: "https://example.cognitiveservices.azure.com",
+  AZURE_CU_KEY: "key",
+};
+const sendsRecording = (command: string) => /\.(wav|mp3|mp4)\b/.test(command);
+
 /** Runs a command the way a reader would, with the network cut off. */
-function runCommand(command: string, cwd: string, preload: string[] = [], key?: string) {
+function runCommand(
+  command: string,
+  cwd: string,
+  preload: string[] = [],
+  key?: string,
+  extraEnv: Record<string, string> = {},
+) {
   const [program, ...rest] = command.split(" ");
   let argv = rest;
   if (program === "npx") {
@@ -107,7 +148,7 @@ function runCommand(command: string, cwd: string, preload: string[] = [], key?: 
   } else {
     assert.equal(program, "node", command);
   }
-  const env = { ...process.env };
+  const env = { ...process.env, ...extraEnv };
   delete env.MISTRAL_API_KEY;
   if (key !== undefined) env.CONTEXT_API_KEY = key;
   const run = spawnSync(
@@ -145,9 +186,16 @@ test("the commands and the code that open the README run", () => {
   try {
     const pdf = path.join(repoRoot, "benchmark", "files", "invoices.pdf");
     fs.copyFileSync(pdf, path.join(dir, "report.pdf"));
+    const scan = path.join(repoRoot, "benchmark", "files", "letter-scan.jpg");
+    fs.copyFileSync(scan, path.join(dir, "scan.jpg"));
+    const captions = path.join(repoRoot, "test", "fixtures", "captions", "talk.vtt");
+    fs.copyFileSync(captions, path.join(dir, "talk.vtt"));
     const commands = shellLines.filter((line) => line.startsWith("npx -y "));
-    assert.equal(commands.length, 5);
+    assert.equal(commands.length, 6);
     for (const command of commands) assert.notEqual(runCommand(command, dir), "", command);
+    const run = (file: string) => runCommand(commands.find((c) => c.includes(file)) ?? "", dir);
+    assert.match(run("scan.jpg"), /^# Lease Renewal$/m);
+    assert.match(run("talk.vtt"), /"cite":"00:00:01–00:01:08"/);
 
     const code = blocks.find((b) => b.saveAs === "convert.mjs");
     fs.writeFileSync(path.join(dir, "convert.mjs"), code?.body ?? "");
@@ -207,14 +255,18 @@ test("every sample runs and prints what is shown", () => {
       if (!fs.existsSync(file)) fs.writeFileSync(file, block.body);
     }
     for (const file of downloads) fs.copyFileSync(file, path.join(dir, path.basename(file)));
+    writeRecordings(dir);
 
     const runs = samples.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 5);
+    assert.equal(runs.length, 9);
     for (const block of runs) {
       const [first, ...output] = block.body.trimEnd().split("\n");
       const command = /^\$ (.+)$/.exec(first as string)?.[1];
       assert.ok(command, `a console block starts with "$ ": ${first}`);
-      assert.equal(runCommand(command, dir).trimEnd(), output.join("\n"), command);
+      const printed = sendsRecording(command)
+        ? runCommand(command, dir, [azureReply], undefined, azureEnv)
+        : runCommand(command, dir);
+      assert.equal(printed.trimEnd(), output.join("\n"), command);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -170,7 +170,7 @@ The media type comes from the bytes. The file name and `hints.mediaType` matter 
 3. Zip files by their entries: DOCX, DOCM, PPTX, PPTM, XLSX, XLSM, XLSB, ODT, ODS, ODP, EPUB. A macro-enabled file is told apart by its macro part. A zip that is none of these is an archive, except that Apple iWork files and Office packages of other kinds, such as Visio, fail with `unsupported_media`. Tar and gzip files are archives too.
 4. Text, by file extension first (Markdown, CSV, TSV, HTML, EML, WebVTT, SRT, SVG, JSON, XML, YAML, iCalendar, mbox and close relatives such as `.jsonl` and `.rss`), then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, `BEGIN:VCALENDAR`, an mbox `From ` line, email headers, an XML declaration). Any other text, such as a log or source code, is `text/plain`.
 
-Anything else fails with `unsupported_media`: other image types, an empty file, text with control characters that no text holds, and text under the name of a binary format, such as `report.pdf`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts AVIF it fails with `converter_missing`.
+Anything else fails with `unsupported_media`: other image types, an empty file, text with control characters that no text holds, and text under the name of a binary format, such as `report.pdf`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF, and only the hosted `azure-content-understanding` converter accepts WAV, MP3 and MP4: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts the type it fails with `converter_missing`.
 
 `detectMediaType(bytes, name?, hints?)` exports this step on its own.
 
@@ -305,7 +305,7 @@ markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email, text, calend
 
 ## Hosted converters
 
-Nine converters send the file to a hosted service. They run only when you pass them in `converters` and name one in `converter`. [hosted.md](hosted.md) covers each service, its options, keys, retention, prices and caching.
+Nine converters send the file to a hosted service. One transcribes audio and video, one asks a vision model to describe pictures and charts, and the others are OCR and layout services. They run only when you pass them in `converters` and name one in `converter`. [hosted.md](hosted.md) helps you choose one and covers each service, its options, keys, retention, prices and caching.
 
 ## Chunks, outlines and citations
 

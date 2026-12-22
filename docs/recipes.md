@@ -1,6 +1,6 @@
 # Recipes
 
-Each recipe runs on Node 26 or later with `@clockgrove/groveconvert` installed, as an `.mjs` file. Recipes that read a document use `guide.json` from the [format example](format.md#example). Recipes that convert a file use this one, saved as `notes.md`:
+Each recipe runs on Node 26 or later with `@clockgrove/groveconvert` installed, as an `.mjs` file. The first three convert a photo, a recording and a chart. Recipes that read a document use `guide.json` from the [format example](format.md#example). The other recipes that convert a file use this one, saved as `notes.md`:
 
 ```markdown
 ---
@@ -18,6 +18,9 @@ Run `npm install`.
 Call `convert()` on the file's bytes.
 ```
 
+- [Read a photo, a scan or a screenshot](#read-a-photo-a-scan-or-a-screenshot)
+- [Transcribe a recording with timestamps](#transcribe-a-recording-with-timestamps)
+- [Describe charts, figures and photos](#describe-charts-figures-and-photos)
 - [Handle errors](#handle-errors)
 - [Convert a large file from a stream](#convert-a-large-file-from-a-stream)
 - [Validate a document](#validate-a-document)
@@ -28,6 +31,130 @@ Call `convert()` on the file's bytes.
 - [Save a document's assets](#save-a-documents-assets)
 - [Add your own converter](#add-your-own-converter)
 - [Export the schema as a JSON file](#export-the-schema-as-a-json-file)
+
+## Read a photo, a scan or a screenshot
+
+An image converts locally, with no key and no network. OCR reads the text in it and gives each block its place on the page. It does not say what the picture shows; for that, see [Describe charts, figures and photos](#describe-charts-figures-and-photos). Download a scanned balance sheet:
+
+```sh
+curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
+```
+
+Save this as `photo.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { convert } from "@clockgrove/groveconvert";
+
+const name = process.argv[2];
+const doc = await convert(await readFile(name), { name });
+
+console.log(doc.metadata);
+console.log(doc.warnings.map((w) => w.code));
+for (const s of doc.segments.slice(0, 2)) {
+  const [place] = doc.anchors.filter((a) => s.anchors.includes(a.id));
+  console.log(place.page, place.bbox, JSON.stringify(doc.markdown.slice(s.start, s.end)));
+}
+```
+
+```console
+$ node photo.mjs statement-scan.jpg
+{ mediaType: 'image/jpeg', pageCount: 1 }
+[]
+1 [ 56.74, 76.32, 283.89, 90.32 ] "# Consolidated Balance Sheet"
+1 [ 57.02, 115.78, 233.49, 122.78 ] "In thousands of dollars, at 31 December."
+```
+
+- **Place:** an image is page 1, and `bbox` is `[x0, y0, x1, y1]` in points from the top left. Use it to draw a box around a search hit.
+- **Check the warnings.** `needs_ocr` means no text was found, as in a photo of a landscape. `ocr_low_confidence` means most of the text is likely wrong, as with a language the OCR data does not cover; pass [`ocr`](api.md#ocr) for other languages.
+- **A camera photo** also gets metadata from its Exif, IPTC and XMP data: when it was taken, the author, the camera and a description. The place it was taken is left out. [formats.md](formats.md#pdf-and-images-with-liteparse) lists the fields.
+- **Types:** PNG, JPEG, TIFF, WebP, BMP, GIF and SVG. A phone's HEIC photo fails with `unsupported_media`; save it as JPEG first.
+
+## Transcribe a recording with timestamps
+
+Audio (WAV, MP3) and video (MP4) convert only through the hosted `azureContentUnderstandingConverter`, which uploads the file to your Azure resource. [hosted.md](hosted.md#audio-and-video) says what it needs and returns. This script chunks the transcript for search and keeps the second to seek a player to. It saves the operation id, so a run that times out can start again without a second upload.
+
+Save this as `transcript.mjs`:
+
+```js
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { azureContentUnderstandingConverter, chunk, cite, convert } from "@clockgrove/groveconvert";
+
+const name = process.argv[2];
+const saved = `${name}.operation`; // the id of an analysis that is still running
+const azure = azureContentUnderstandingConverter({
+  endpointEnv: "AZURE_CU_ENDPOINT",
+  keyEnv: "AZURE_CU_KEY",
+  retention: "provider-terms",
+  operationId: existsSync(saved) ? readFileSync(saved, "utf8") : undefined,
+  onOperationId: (id) => writeFileSync(saved, id),
+});
+const doc = await convert(readFileSync(name), {
+  name,
+  converters: [azure],
+  converter: azure.id,
+  limits: { timeoutMs: 600_000 },
+});
+rmSync(saved, { force: true });
+
+for (const c of chunk(doc, { maxChars: 800 })) {
+  const startS = Math.min(...c.anchors.map((a) => a.startS));
+  console.log({ cite: cite(c.anchors), startS, text: c.text });
+}
+```
+
+This output is not from a live recording. It is the script run offline on the canned reply that the tests use, the `audio` entry of [azure-content.json](../test/fixtures/hosted/azure-content.json). Its two phrases fit in one chunk:
+
+```console
+$ node transcript.mjs call.wav
+{ cite: '00:00:00–00:00:02', startS: 0.25, text: 'Hello\n\nWorld\n' }
+```
+
+Each phrase keeps its own anchor in `c.anchors`, so a hit inside a chunk can still be placed to the phrase with the lookup in [Cite the source of a search hit](#cite-the-source-of-a-search-hit). When you already have captions, convert the WebVTT or SRT file instead: that runs locally and gives the same time anchors.
+
+## Describe charts, figures and photos
+
+OCR reads text. To learn what a chart, a diagram or a photo shows, send the page to a vision model with the hosted `visionConverter`. It takes PNG, JPEG, WebP, GIF and PDF, one request per image or PDF page, and returns the text of the page plus one short italic line for each figure on it. The model is yours to choose. Install its packages:
+
+```sh
+npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109
+```
+
+Save this as `figures.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { convert, estimate, visionConverter } from "@clockgrove/groveconvert";
+
+const name = process.argv[2];
+const bytes = await readFile(name);
+const vision = visionConverter({
+  route: "openrouter",
+  model: "openai/gpt-5-mini",
+  keyEnv: "OPENROUTER_API_KEY",
+});
+const options = { name, converters: [vision], converter: vision.id };
+
+const plan = await estimate(bytes, options);
+console.log(`${plan.calls} request, price ${plan.price}`);
+try {
+  const doc = await convert(bytes, options);
+  console.log(doc.markdown);
+  console.log("cost in US dollars:", doc.metadata.properties?.costUsd);
+} catch (error) {
+  console.log(error.code, error.details.keyEnv);
+}
+```
+
+A description needs a key, so none is shown here. With `OPENROUTER_API_KEY` unset, the script stops before any request:
+
+```console
+$ node figures.mjs statement-scan.jpg
+1 request, price unknown
+credential_missing OPENROUTER_API_KEY
+```
+
+With the key set, each page's Markdown has a `{ page }` anchor, and requests ask for zero data retention unless you pass `retention: "provider-terms"`. For a long PDF, pass `pages: "4,7"` to send only the pages with figures. [hosted.md](hosted.md#vision-models) covers routes, models, retention and cost.
 
 ## Handle errors
 

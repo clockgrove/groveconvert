@@ -27,6 +27,7 @@ export const hosted = visionConverter({
 ```
 
 - Reads PDF, PNG, JPEG, WebP, GIF. Anchors: `{ page }`.
+- Returns the text of each page plus one short italic line for each chart, diagram, photo or drawing on it. It is the only converter that describes a picture.
 - One request per PDF page, so a long file is slow: raise `timeoutMs`.
 - Asks for zero data retention unless given `retention: "provider-terms"`.
 - Priced per token, so `estimate` says `"unknown"`. The actual cost is in `doc.metadata.properties.costUsd` when the route reports it.
@@ -102,8 +103,10 @@ export const hosted = azureContentUnderstandingConverter({
 });
 ```
 
-- The only converter for WAV, MP3 and MP4. Also reads PDF, PNG, JPEG, TIFF.
+- The only converter for WAV, MP3 and MP4. Also reads PDF, PNG, JPEG, TIFF. M4A, MOV and other recordings fail with `unsupported_media`: convert them to MP3 or MP4 first.
 - Anchors: `{ startS, endS }` in seconds for audio and video, `{ page }` for documents.
+- Audio comes back as one paragraph per transcript phrase. Video comes back as the service's Markdown, with each transcript cue as a paragraph that starts with the speaker; key frames are named there, and their images are not downloaded.
+- The call works only from code. The `groveconvert` command and MCP server do not take audio or video.
 - Picks a prebuilt analyzer by type. Set `analyzerId` for the user's own.
 - Transcription is slow: raise `timeoutMs` and keep the operation id, as above.
 
