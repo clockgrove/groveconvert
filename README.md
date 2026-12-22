@@ -71,7 +71,7 @@ A search that finds “Rent” at offset 62 lands in the first segment, `[0, 133
 npm install @clockgrove/groveconvert
 ```
 
-No install scripts and no native build. The default install is about 115.6 MB in 136 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+No install scripts and no native build. The default install is about 116.9 MB in 137 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
 
 Save this as `notes.md`:
 

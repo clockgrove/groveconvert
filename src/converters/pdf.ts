@@ -11,6 +11,7 @@ import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
+import { inPages } from "../pages.ts";
 
 type Wasm = typeof import("@firecrawl/pdf-inspector-wasm");
 
@@ -119,6 +120,38 @@ export function pdfDate(raw: string | undefined): string | undefined {
   return Number.isNaN(Date.parse(iso)) || Number(mo) > 12 || Number(d) > 31 ? undefined : iso;
 }
 
+/** The document information dictionary: title, author, dates and the programs that made the file. */
+function infoOf(
+  result: ReturnType<Wasm["detectPdf"]>,
+): Omit<DocumentMetadata, "mediaType" | "pageCount"> {
+  const properties: Record<string, string> = {};
+  for (const key of ["subject", "keywords", "creator", "producer"] as const) {
+    const value = result[key]?.trim();
+    if (value) properties[key] = value;
+  }
+  const title = result.title?.trim();
+  const author = result.author?.trim();
+  const created = pdfDate(result.creationDate);
+  const modified = pdfDate(result.modDate);
+  return {
+    ...(title ? { title } : {}),
+    ...(author ? { authors: [author] } : {}),
+    ...(created ? { created } : {}),
+    ...(modified ? { modified } : {}),
+    ...(Object.keys(properties).length > 0 ? { properties } : {}),
+  };
+}
+
+/** The document information of a PDF that another engine converts; empty when it cannot be read. */
+export async function pdfInfo(bytes: Uint8Array): Promise<ReturnType<typeof infoOf>> {
+  try {
+    const wasm = await load();
+    return wasm ? infoOf(wasm.detectPdf(bytes)) : {};
+  } catch {
+    return {};
+  }
+}
+
 const marker = /^<!-- Page (\d+) -->[ \t]*$/gm;
 
 /** Markdown of each page keyed by 1-based page number. */
@@ -132,6 +165,59 @@ function splitPages(markdown: string): Map<number, string> {
   return pages;
 }
 
+/** How often each word stands in `text`. */
+function wordCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const [word] of text.replace(marker, "").matchAll(/[\p{L}\p{N}]+/gu)) {
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Whether `text` lacks a word of `source`, or has it fewer times. */
+function losesWords(source: string, text: string): boolean {
+  const counts = wordCounts(text);
+  return [...wordCounts(source)].some(([word, n]) => (counts.get(word) ?? 0) < n);
+}
+
+/** Pages the engine can read in one call without comparing their lines. */
+const SAFE_PAGES = 2;
+
+/**
+ * The Markdown of each page, with the lines that repeat across pages. Given three pages or more,
+ * the engine drops a line that stands on several of them, even in the body, so a file that lost
+ * words is read again two pages at a time. A page keeps its first reading unless that one lost words,
+ * because headings and tables come out better with the whole file in view.
+ */
+function readPages(
+  wasm: Wasm,
+  input: ConverterInput,
+  whole: ReturnType<Wasm["processPdf"]>,
+): Map<number, string> {
+  const pages = splitPages(whole.markdown ?? "");
+  if (whole.pageCount <= SAFE_PAGES) return pages;
+  if (!losesWords(wasm.extractText(input.bytes), whole.markdown ?? "")) return pages;
+  const wanted = Array.from({ length: whole.pageCount }, (_, i) => i + 1).filter(
+    (p) => !input.pages || inPages(input.pages, p),
+  );
+  for (let i = 0; i < wanted.length; i += SAFE_PAGES) {
+    const again = wasm.processPdf(input.bytes, {
+      ...engineOptions,
+      pages: wanted.slice(i, i + SAFE_PAGES),
+    });
+    for (const [page, markdown] of splitPages(again.markdown ?? "")) {
+      if (losesWords(markdown, pages.get(page) ?? "")) pages.set(page, markdown);
+    }
+  }
+  return new Map([...pages].sort(([a], [b]) => a - b));
+}
+
+const engineOptions = {
+  includePageMarkers: true,
+  profile: "fidelity",
+  includeImages: false,
+} as const;
+
 const parse = (markdown: string): RootContent[] =>
   fromMarkdown(markdown, {
     extensions: [gfm(), math()],
@@ -140,7 +226,7 @@ const parse = (markdown: string): RootContent[] =>
 
 export const pdfConverter: Converter = {
   id: "pdf",
-  revision: "2",
+  revision: "3",
   accepts: ["application/pdf"],
   leavesMachine: false,
   paid: false,
@@ -169,12 +255,10 @@ export const pdfConverter: Converter = {
     const wasm = await wasmOrThrow();
     if (hasEncrypt(input.bytes)) throw encrypted("the PDF is encrypted");
     let result: ReturnType<Wasm["processPdf"]>;
+    let pages: Map<number, string>;
     try {
-      result = wasm.processPdf(input.bytes, {
-        includePageMarkers: true,
-        profile: "fidelity",
-        includeImages: false,
-      });
+      result = wasm.processPdf(input.bytes, engineOptions);
+      pages = readPages(wasm, input, result);
     } catch (cause) {
       const text = String(cause);
       if (/encrypt|password/i.test(text)) throw encrypted("the PDF is encrypted");
@@ -189,11 +273,14 @@ export const pdfConverter: Converter = {
     const book = new AnchorBook();
     const tree: Root = { type: "root", children: [] };
     const warnings: Warning[] = [];
-    for (const [page, markdown] of splitPages(result.markdown ?? "")) {
+    const firstRead = new Set(splitPages(result.markdown ?? "").keys());
+    for (const [page, markdown] of pages) {
       const id = book.add({ page });
       for (const block of parse(markdown)) tree.children.push(anchorBlock(block, id));
     }
     for (const page of result.pagesNeedingOcr) {
+      // Text that only the second reading found means the first was wrong about the page.
+      if (!firstRead.has(page) && pages.get(page)?.trim()) continue;
       warnings.push({
         code: "needs_ocr",
         message: `page ${page} has no text layer; its text needs OCR`,
@@ -208,20 +295,7 @@ export const pdfConverter: Converter = {
       });
     }
 
-    const properties: Record<string, string> = {};
-    for (const key of ["subject", "keywords", "creator", "producer"] as const) {
-      if (result[key]) properties[key] = result[key];
-    }
-    const created = pdfDate(result.creationDate);
-    const modified = pdfDate(result.modDate);
-    const metadata: Omit<DocumentMetadata, "mediaType"> = {
-      ...(result.title ? { title: result.title } : {}),
-      ...(result.author ? { authors: [result.author] } : {}),
-      ...(created ? { created } : {}),
-      ...(modified ? { modified } : {}),
-      pageCount: result.pageCount,
-      ...(Object.keys(properties).length > 0 ? { properties } : {}),
-    };
+    const metadata = { ...infoOf(result), pageCount: result.pageCount };
     return { tree, metadata, anchors: book.list(), warnings, assets: [] };
   },
 };

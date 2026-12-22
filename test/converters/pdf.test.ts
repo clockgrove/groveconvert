@@ -4,10 +4,11 @@ import { test } from "node:test";
 import type { ConverterInput } from "../../src/converter.ts";
 import { pdfConverter } from "../../src/converters/pdf.ts";
 import { ConvertError } from "../../src/errors.ts";
-import { canonicalDocumentSchema } from "../../src/index.ts";
+import { type CanonicalDocument, canonicalDocumentSchema, convert } from "../../src/index.ts";
 import { defaultLimits } from "../../src/limits.ts";
 import { toCanonical } from "../../src/serialize.ts";
 import { validate } from "../support/json-schema.ts";
+import { textPdf } from "../support/text-pdf.ts";
 
 const input = (file: string): ConverterInput => ({
   bytes: new Uint8Array(readFileSync(new URL(`../fixtures/pdf/${file}`, import.meta.url))),
@@ -121,4 +122,54 @@ test("the word /Encrypt in page text is not encryption: only the trailer's entry
     bytes: Buffer.from(changed, "latin1"),
   });
   assert.equal(estimate.pages, 2);
+});
+
+const invoice = (i: number) => [
+  `Invoice number ${1000 + i}`,
+  `Customer ${["Ada", "Bob", "Cyd", "Dee"][i % 4]} ordered item ${i * 7}.`,
+  "Payment is due within thirty days of the date on this invoice.",
+  `Total for this invoice: ${240 + i} dollars`,
+];
+
+/** Each page's text, by the `{ page }` anchor of its blocks. */
+function pageTexts(doc: CanonicalDocument): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const s of doc.segments) {
+    for (const id of s.anchors) {
+      const a = doc.anchors.find((x) => x.id === id);
+      if (a && "page" in a && a.page !== undefined) {
+        out.set(a.page, `${out.get(a.page) ?? ""}${doc.markdown.slice(s.start, s.end)}\n`);
+      }
+    }
+  }
+  return out;
+}
+
+test("lines that repeat across pages stay on every page", async () => {
+  for (const count of [3, 4, 200]) {
+    const doc = await convert(textPdf(Array.from({ length: count }, (_, i) => invoice(i))), {
+      converter: "pdf",
+    });
+    const pages = pageTexts(doc);
+    assert.equal(pages.size, count);
+    for (const [page, text] of pages) {
+      const got = text.replace(/\s+/g, " ");
+      for (const line of invoice(page - 1)) assert.ok(got.includes(line), `${page}: ${line}`);
+    }
+    assert.deepEqual(doc.warnings, []);
+  }
+});
+
+test("repeated lines survive a page selection, and lines repeated on one page are kept", async () => {
+  const file = textPdf(Array.from({ length: 9 }, (_, i) => invoice(i)));
+  const doc = await convert(file, { converter: "pdf", pages: "2,5-7" });
+  assert.deepEqual([...pageTexts(doc).keys()], [2, 5, 6, 7]);
+  assert.equal(doc.markdown.match(/Payment is due/g)?.length, 4);
+  const same = await convert(
+    textPdf([["Yes.", "No.", "Yes.", "No.", "Yes."], ["Yes."], ["Yes."]]),
+    {
+      converter: "pdf",
+    },
+  );
+  assert.equal(same.markdown.match(/Yes\./g)?.length, 5);
 });

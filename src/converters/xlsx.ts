@@ -6,10 +6,10 @@ import readXlsxFile, {
 import { strFromU8, unzipSync } from "fflate";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
-import type { Warning } from "../document.ts";
+import type { DocumentMetadata, Warning } from "../document.ts";
 import { refuse } from "../errors.ts";
 import { ConvertError } from "../errors.ts";
-import { unescapeXml } from "../xml.ts";
+import { coreMetadata } from "../ooxml-metadata.ts";
 import { a1Column, gfmTable } from "./csv.ts";
 import { type FormattedBook, readFormatted } from "./xlsx-formatted.ts";
 
@@ -17,11 +17,11 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 const XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
 
 interface Package {
-  title?: string;
+  metadata: Omit<DocumentMetadata, "mediaType">;
   hasMacros: boolean;
 }
 
-/** Checks the container's limits and reads the core title and the presence of a VBA part; nothing else is inflated. */
+/** Checks the container's limits and reads the core properties and the presence of a VBA part; nothing else is inflated. */
 function inspect(input: ConverterInput): Package {
   let hasMacros = false;
   let inflated = 0;
@@ -51,10 +51,7 @@ function inspect(input: ConverterInput): Package {
     throw refuse("maxInflatedBytes", `workbook inflates to ${inflated} bytes`);
   }
   const core = parts["docProps/core.xml"];
-  const title = core
-    ? /<(?:\w+:)?title\b[^>]*>([^<]*)<\/(?:\w+:)?title>/.exec(strFromU8(core))?.[1]
-    : undefined;
-  return { title: title ? unescapeXml(title) : undefined, hasMacros };
+  return { metadata: core ? coreMetadata(strFromU8(core)) : {}, hasMacros };
 }
 
 const failed = (message: string, cause?: unknown) =>
@@ -128,7 +125,7 @@ const headingOf = (name: string): Heading => ({
 });
 
 const metadataOf = (pkg: Package, names: string[], hidden: string[]) => ({
-  ...(pkg.title ? { title: pkg.title } : {}),
+  ...pkg.metadata,
   properties: { sheets: names, ...(hidden.length > 0 ? { hiddenSheets: hidden } : {}) },
 });
 
