@@ -111,13 +111,7 @@ test("note.eml: markdown, metadata, anchors, assets and children", async () => {
   assert.equal(doc.children?.length, 2);
   assert.equal(
     doc.children?.[0]?.markdown,
-    [
-      "| Region | Revenue |",
-      "| ------ | ------- |",
-      "| North  | 12      |",
-      "| South  | 9       |",
-      "",
-    ].join("\n"),
+    ["| Region | Revenue |", "| - | - |", "| North | 12 |", "| South | 9 |", ""].join("\n"),
   );
   const forwarded = doc.children?.[1];
   assert.equal(forwarded?.metadata.title, "Forwarded");
@@ -251,13 +245,7 @@ test("rtf.msg: HTML-encapsulated RTF body and a converted attachment", async () 
   assert.equal(doc.children?.length, 1);
   assert.equal(
     doc.children?.[0]?.markdown,
-    [
-      "| Region | Revenue |",
-      "| ------ | ------- |",
-      "| North  | 12      |",
-      "| South  | 9       |",
-      "",
-    ].join("\n"),
+    ["| Region | Revenue |", "| - | - |", "| North | 12 |", "| South | 9 |", ""].join("\n"),
   );
   for (const d of allDocs(doc)) assert.deepEqual(validate(canonicalDocumentSchema, d), []);
 });

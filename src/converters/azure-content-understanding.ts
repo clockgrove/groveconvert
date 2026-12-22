@@ -242,7 +242,7 @@ export function azureContentUnderstandingConverter(
   }
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts,
     leavesMachine: true,
     paid: true,

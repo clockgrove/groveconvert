@@ -230,7 +230,7 @@ export function textractConverter(options: TextractOptions): Converter {
   const endpoint = `https://textract.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`;
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts: ["application/pdf", "image/jpeg", "image/png"],
     leavesMachine: true,
     paid: true,

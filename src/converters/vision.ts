@@ -204,7 +204,7 @@ export function visionConverter(options: VisionOptions): Converter {
   return {
     id,
     // Bump when visionPrompt changes.
-    revision: "2",
+    revision: "3",
     accepts,
     leavesMachine: true,
     retention,

@@ -52,6 +52,6 @@ test("Textract replays AWS's published table checkbox response", async (t) => {
     fetch: replay("textract-recorded.json", "application/x-amz-json-1.1"),
   });
   const doc = await convert(pdf, { converters: [c], converter: c.id, cache: memoryCache() });
-  assert.equal(doc.markdown, "| \\[x] |\n| ---- |\n");
+  assert.equal(doc.markdown, "| \\[x] |\n| - |\n");
   assert.deepEqual(doc.anchors, [{ id: "a1", page: 1 }]);
 });

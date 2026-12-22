@@ -190,6 +190,6 @@ export function locate(doc, offset) {
 - **Search and slice the same string.** Offsets refer to `doc.markdown` as returned. Lower-case or normalise a copy for matching only if its length cannot change.
 - **Offsets are UTF-16 code units**, as in JavaScript. In Python, Go or Rust, convert them before slicing, or emoji shift every later citation.
 - **Anchor ids are local to one document.** `a1` in a child is not `a1` in its parent. Look ids up in the document that holds the segment.
-- **A sheet has one anchor for its whole used range.** `chunk` narrows it to the rows in each chunk when the table's rows match the range one to one, and keeps the whole range when they do not. For CSV, blank lines are skipped, so in a file that has them the row numbers count only the rows with content.
+- **A sheet has one anchor for its whole used range.** `chunk` narrows it to the rows in each chunk when the table's rows match the range one to one, and keeps the whole range when they do not. A CSV with blank lines keeps the whole range, because its table leaves them out.
 - **`bbox` is `[x0, y0, x1, y1]` with a top-left origin**, in PDF points for local converters. Some hosted converters use other units; see `groveconvert-hosted`.
 - **Never invent a location.** If a passage has no anchor, say so instead of naming a page.

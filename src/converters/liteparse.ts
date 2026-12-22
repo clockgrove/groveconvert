@@ -2,11 +2,18 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { ConvertError } from "../errors.ts";
-import type { LiteParseConfig, LiteParseModule, PageComplexity } from "../liteparse-types.ts";
+import type {
+  LiteParseConfig,
+  LiteParseModule,
+  LiteParsePage,
+  LiteParseResult,
+  PageComplexity,
+} from "../liteparse-types.ts";
 import { loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
 import { svgExternalReference } from "../svg.ts";
 import { bundledTessdata } from "../tessdata.ts";
-import { mapLiteParse } from "./liteparse-map.ts";
+import { tiffDirectories, tiffStartingAt } from "../tiff.ts";
+import { MIN_OCR_CONFIDENCE, mapLiteParse, ocrQuality } from "./liteparse-map.ts";
 import { activeNames, hasEncrypt } from "./pdf.ts";
 
 const accepts = [
@@ -67,6 +74,8 @@ function configFor(
     ocrLanguage: language,
     tessdataPath,
     extractBlocks: true,
+    // Lines that differ only in their digits count as repeated, so an invoice number would go.
+    keepHeadersFooters: true,
     extractScreenshots: true,
     extractImages: true,
     imageMode: "off",
@@ -76,6 +85,71 @@ function configFor(
     continueOnPageError: true,
     ocrFailureFatal: false,
   };
+}
+
+/** Pages read again at other angles in one file; each costs three more OCR passes. */
+const MAX_TURNED_PAGES = 8;
+
+/**
+ * Parses the file, then reads each page whose OCR is mostly wrong or sideways again, turned by 90,
+ * 180 and 270 degrees, and keeps the angle that reads best. Scans fed in sideways and photos that rely
+ * on an EXIF orientation come out upright.
+ */
+async function parseUpright(
+  mod: LiteParseModule,
+  config: LiteParseConfig,
+  bytes: Uint8Array,
+): Promise<LiteParseResult> {
+  const result = await new mod.LiteParse(config).parse(bytes);
+  const poor = result.pages
+    .filter((p) => {
+      const quality = ocrQuality(p);
+      return quality && (quality.sideways || quality.confidence < MIN_OCR_CONFIDENCE);
+    })
+    .slice(0, MAX_TURNED_PAGES)
+    .map((p) => p.pageNum);
+  if (poor.length === 0) return result;
+  const best = new Map<number, { score: number; page: LiteParsePage }>();
+  for (const angle of [90, 180, 270] as const) {
+    const turned = await new mod.LiteParse({
+      ...config,
+      extractImages: false,
+      extractScreenshots: false,
+      targetPages: poor.join(","),
+      pageOrientationCorrections: poor.map((page) => ({ page, angle })),
+    }).parse(bytes);
+    for (const page of turned.pages) {
+      const quality = ocrQuality(page);
+      if (!quality || quality.sideways || quality.confidence < MIN_OCR_CONFIDENCE) continue;
+      const score = quality.confidence * quality.chars;
+      if (score > (best.get(page.pageNum)?.score ?? 0)) best.set(page.pageNum, { score, page });
+    }
+  }
+  return { ...result, pages: result.pages.map((p) => best.get(p.pageNum)?.page ?? p) };
+}
+
+/** Parses each page of a TIFF on its own; LiteParse reads only the first of a file. */
+async function parseTiff(
+  mod: LiteParseModule,
+  config: LiteParseConfig,
+  input: ConverterInput,
+): Promise<LiteParseResult> {
+  const all: LiteParseResult = {
+    totalPages: 0,
+    pages: [],
+    images: [],
+    screenshots: [],
+    pageErrors: [],
+  };
+  for (const offset of tiffDirectories(input.bytes, input.limits.maxPages) ?? []) {
+    const n = ++all.totalPages;
+    const one = await parseUpright(mod, config, tiffStartingAt(input.bytes, offset));
+    all.pages.push(...one.pages.map((p) => ({ ...p, pageNum: n })));
+    all.images.push(...one.images.map((i) => ({ ...i, page: n, id: `${n}-${i.id}` })));
+    all.screenshots.push(...one.screenshots.map((s) => ({ ...s, pageNum: n })));
+    all.pageErrors.push(...one.pageErrors.map((e) => ({ ...e, pageNum: n })));
+  }
+  return all;
 }
 
 /** A converter backed by LiteParse; `load` supplies the module, `problem` why it cannot be used, `tessdata` the folder with the bundled English data. */
@@ -134,6 +208,12 @@ export function liteparseConverterWith(
     config: LiteParseConfig,
     input: ConverterInput,
   ): Promise<PageComplexity[]> {
+    if (input.mediaType === "image/tiff") {
+      const pages = tiffDirectories(input.bytes, input.limits.maxPages);
+      if (pages && pages.length > 1) {
+        return pages.map((_, i) => ({ pageNumber: i + 1, needsOcr: true }));
+      }
+    }
     const probe = new mod.LiteParse({ ...config, maxPages: input.limits.maxPages + 1 });
     const stats = await probe.isComplex(input.bytes);
     if (stats.length === 0 && input.mediaType !== "application/pdf") {
@@ -144,7 +224,7 @@ export function liteparseConverterWith(
 
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts,
     leavesMachine: false,
     paid: false,
@@ -190,10 +270,14 @@ export function liteparseConverterWith(
       let result: ConverterResult;
       try {
         const stats = await complexity(mod, config, input);
-        const parser = new mod.LiteParse(config);
+        const parsed =
+          input.mediaType === "image/tiff" && stats.length > 1
+            ? await parseTiff(mod, config, input)
+            : await parseUpright(mod, config, input.bytes);
         const needsOcr = new Set(stats.filter((s) => s.needsOcr).map((s) => s.pageNumber));
-        result = mapLiteParse(await parser.parse(input.bytes), {
+        result = mapLiteParse(parsed, {
           needsOcr,
+          ocrRan: config.ocrEnabled === true,
           keepAssets: input.keepAssets === true,
         });
       } catch (cause) {

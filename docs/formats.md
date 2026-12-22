@@ -79,11 +79,12 @@ The page count is exact, so `maxPages` applies.
 `@llamaindex/liteparse`, a regular dependency pinned to `2.26.0` exactly, is the converter `liteparse`; it carries a prebuilt binary for the platform. For PDF the order is `liteparse`, `pdf`. Images convert only through it; if it cannot load here (no binary for the platform, say) they fail with `unavailable`, with its load error. A scanned PDF and a photo of printed text convert after a plain install, with no option and no network. The Markdown goes through the same serializer as every converter, so a PDF has the same Markdown shape from either engine.
 
 - **Anchors:** `{ page, bbox }` on every block, `bbox` being `[x0, y0, x1, y1]` in PDF points with a top-left origin, rounded to two decimals. An image is page 1. A page with no blocks gets `{ page }` for its warnings.
-- **Blocks:** headings, paragraphs, lists, code, tables and rules, as LiteParse lays them out.
+- **Blocks:** headings, paragraphs, lists, code, tables and rules, as LiteParse lays them out. Bold, italics and formulas are kept; superscripts and subscripts become `<sup>` and `<sub>`. Running headers, footers and page numbers stay in the text of their page.
+- **TIFF:** each page of the file is a page of the document. Thumbnails are skipped.
 - **Assets:** page screenshots `page-<n>.png` anchored to `{ page }`, and embedded images anchored to `{ page, bbox }`. Like all assets, they are listed by name, media type, byte length and sha256; the bytes are not in the document, and figures do not appear in the Markdown.
-- **OCR:** on by default, in English; Tesseract reads pages that need it, with the English data from the install. `ocr: { tessdataPath, language }` adds other languages. Nothing is downloaded. See [api.md](api.md#ocr).
+- **OCR:** on by default, in English; Tesseract reads pages that need it, with the English data from the install. `ocr: { tessdataPath, language }` adds other languages. Nothing is downloaded. See [api.md](api.md#ocr). A page that reads poorly or sideways is read again turned by 90, 180 and 270 degrees, for up to 8 pages of a file, and the best reading is kept, so a sideways scan or phone photo comes out upright; its `bbox` values are those of the upright page.
 - **Metadata:** `pageCount`; `properties.creator` and `producer` when present.
-- **Warnings:** `needs_ocr`, anchored to the page, for a page still without text. `page_failed` for a page LiteParse could not read; the others are still converted. `active_content_ignored` as for `pdf`.
+- **Warnings:** `needs_ocr`, anchored to the page, for a page still without text. `ocr_low_confidence`, anchored to the page, when OCR read the page with a mean confidence below 0.75: most of its text is likely wrong, as with a script `ocr.language` does not cover. `page_failed` for a page LiteParse could not read; the others are still converted. `active_content_ignored` as for `pdf`.
 - **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`. An SVG with a reference that leaves the file (an `href` or CSS `url()` naming a path or URL, `@import`, an entity declaration) fails with `input_refused`, `reason: "external_reference"`, before LiteParse sees it; fragment references (`#id`) and embedded PNG, JPEG, GIF or WebP data are kept. A language missing from `tessdataPath`, or any language other than `eng` without `tessdataPath`, fails with `unavailable`.
 
 `estimate()` counts pages exactly and adds `pagesNeedingOcr`, the pages with no usable text layer.
@@ -93,7 +94,7 @@ The page count is exact, so `maxPages` applies.
 - **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`.
 - **Metadata:** `title`, `authors`, `language`, `created`, `modified` from the package's document properties, and `pageCount` when the package declares one. RTF has no package, so it gets none.
 - **Assets:** embedded images, with `name`, `mediaType`, `byteLength` and `sha256`.
-- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources that were not fetched. `needs_ocr` when the parser finds no text to read and the content needs OCR.
+- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the parser finds no text to read and the content needs OCR.
 
 ## Presentations: PPTX, PPTM, ODP
 
@@ -108,15 +109,17 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 **XLSX, XLSM** (`xlsx` converter):
 
 - Each sheet becomes a heading with its name and a GFM table. `range` is the sheet's used range, such as `B2:E4`.
-- **Metadata:** `title`; `properties.sheets` lists the sheet names.
-- **Warnings:** `sheet_failed` for a sheet that cannot be read; the others still are. `macros_ignored`.
+- Cells read as their number format shows them: `$1,200.50`, `12.3%`, `02134`, `09:15:00`, `#DIV/0!`. Dates are always `2026-03-14`, with `15:30:00` after them when the format shows a time. A cell with a web or mail link becomes a link.
+- Hidden sheets, rows and columns are converted like any other.
+- **Metadata:** `title`; `properties.sheets` lists the sheet names, and `properties.hiddenSheets` those that are hidden, when there are any.
+- **Warnings:** `formula_not_cached`, anchored to the sheet, with the number of formulas the file holds no result for; their cells are blank. `cell_formats_ignored` when the workbook is damaged or too large (about two million XML nodes in one sheet) to read with its formats: cells then hold stored values, such as `0.123` for `12.3%`, and error values are blank. `sheet_failed` for a sheet that cannot be read; the others still are. `macros_ignored`.
 
 **XLSB, ODS** (`anydoc` converter): each sheet becomes a heading and a table. `range` is the sheet's used range, such as `B2:E4`, as for XLSX.
 
 **CSV, TSV** (`csv` converter):
 
 - One table, one anchor. `sheet` is the file name without its extension, or `Sheet1` when there is no `name` option.
-- The delimiter is detected for CSV and is a tab for TSV. Empty lines are skipped.
+- The delimiter is detected for CSV and is a tab for TSV. Empty lines are left out of the table, but they count in `range` as they do in a spreadsheet.
 - **Warnings:** `csv_parse_error` with the row number, such as an unclosed quote.
 
 ## HTML

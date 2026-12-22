@@ -23,7 +23,7 @@ import { scanZip, zipEntryNames } from "../zip.ts";
 import { a1Column } from "./csv.ts";
 
 type Anydoc = typeof import("@firecrawl/anydoc-wasm");
-type Doc = ReturnType<Anydoc["toDocument"]>;
+export type Doc = ReturnType<Anydoc["toDocument"]>;
 type Blk = Doc["blocks"][number];
 type Inl = NonNullable<Blk["content"]>[number];
 
@@ -55,7 +55,7 @@ const formats: Record<string, Format> = {
 let loading: Promise<Anydoc> | undefined;
 
 /** Loads the package and instantiates its wasm once. */
-function load(): Promise<Anydoc> {
+export function load(): Promise<Anydoc> {
   loading ??= (async () => {
     const mod = await import("@firecrawl/anydoc-wasm");
     const wasm = readFileSync(
@@ -296,7 +296,11 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
   if (isOoxml(mediaType)) {
     for (const [name, xml] of Object.entries(parts)) {
       if (name.endsWith(".rels"))
-        info.external += (xml.match(/TargetMode\s*=\s*["']External["']/g) ?? []).length;
+        info.external += (xml.match(/<(?:\w+:)?Relationship\b[^>]*>/g) ?? []).filter(
+          (r) =>
+            /TargetMode\s*=\s*["']External["']/.test(r) &&
+            !/Type\s*=\s*["'][^"']*\/hyperlink["']/.test(r),
+        ).length;
     }
     const core = parts["docProps/core.xml"] ?? "";
     const title = tagTexts(core, "dc:title")[0];
@@ -358,7 +362,7 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
 
 const fallbackPages = (bytes: number) => Math.max(1, Math.ceil(bytes / 3000));
 
-const plain = (inlines: readonly Inl[] | undefined): string =>
+export const plain = (inlines: readonly Inl[] | undefined): string =>
   (inlines ?? [])
     .map((i) => {
       if (i.kind === "text" || i.kind === "math") return i.text ?? "";
@@ -527,7 +531,7 @@ function block(b: Blk, ctx: Ctx): RootContent[] {
           row.flatMap((slot) => (slot.cell ? slot.cell.blocks.flatMap((x) => block(x, ctx)) : [])),
         );
       }
-      const columns = Math.max(...table.grid.map((r) => r.length));
+      const columns = table.grid.reduce((n, r) => Math.max(n, r.length), 0);
       const rows: TableRow[] = table.grid.map((row) => {
         const cells: TableCell[] = [];
         for (let c = 0; c < columns; c++) {
@@ -761,7 +765,7 @@ function failure(error: unknown, id: string): ConvertError {
 
 export const anydocConverter: Converter = {
   id: "anydoc",
-  revision: "1",
+  revision: "2",
   accepts: Object.keys(formats),
   leavesMachine: false,
   paid: false,

@@ -142,7 +142,7 @@ How each limit applies:
 
 Each `convert` and `estimate` call runs in its own worker thread.
 
-- The worker's heap is capped at `maxMemoryMb`. Running out of memory fails the call with `input_refused` and `details.limit: "maxMemoryMb"`.
+- The worker's JavaScript heap is capped at `maxMemoryMb`. Memory that LiteParse uses to render and read pages is outside it. Running out of memory fails the call with `input_refused` and `details.limit: "maxMemoryMb"`.
 - The worker is terminated at `timeoutMs`. The call fails with `input_refused` and `details.limit: "timeoutMs"`.
 - A crash in a parser ends the worker, not your process. The call fails with `convert_failed`.
 

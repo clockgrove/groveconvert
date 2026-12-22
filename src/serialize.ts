@@ -6,8 +6,8 @@ import type { ConverterResult } from "./converter.ts";
 import type { CanonicalDocument, Producer, Segment } from "./document.ts";
 
 /**
- * The fixed options every converter's markdown is written with. GFM tables keep
- * the default `tablePipeAlign: true` so columns line up.
+ * The fixed options every converter's markdown is written with. Table columns are not padded
+ * to line up: one long cell would widen every row, so a small file could grow a thousandfold.
  */
 export const toMarkdownOptions: Options = {
   bullet: "-",
@@ -21,7 +21,7 @@ export const toMarkdownOptions: Options = {
   closeAtx: false,
   resourceLink: false,
   incrementListMarker: true,
-  extensions: [gfmToMarkdown(), mathToMarkdown()],
+  extensions: [gfmToMarkdown({ tablePipeAlign: false }), mathToMarkdown()],
 };
 
 function collect(node: Nodes, into: string[]): void {

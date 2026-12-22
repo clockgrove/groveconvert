@@ -42,19 +42,33 @@ function sheetName(name: string | undefined): string {
   return stem === "" ? "Sheet1" : stem;
 }
 
-function parse(input: ConverterInput): { rows: string[][]; errors: Papa.ParseError[] } {
+interface Parsed {
+  /** The rows that hold something. */
+  rows: string[][];
+  /** The 1-based numbers of the first and last of them, counting blank lines as a spreadsheet does. */
+  first: number;
+  last: number;
+  errors: Papa.ParseError[];
+}
+
+function parse(input: ConverterInput): Parsed {
   const tsv = input.mediaType === TSV;
   const result = Papa.parse<string[]>(decodeText(input.bytes, input.hints.encoding), {
     delimiter: tsv ? "\t" : "",
-    skipEmptyLines: "greedy",
   });
   const errors = result.errors.filter((e) => e.code !== "UndetectableDelimiter");
-  return { rows: result.data, errors };
+  const filled = (row: string[]): boolean => row.some((cell) => cell.trim() !== "");
+  return {
+    rows: result.data.filter(filled),
+    first: result.data.findIndex(filled) + 1,
+    last: result.data.findLastIndex(filled) + 1,
+    errors,
+  };
 }
 
 export const csvConverter: Converter = {
   id: "csv",
-  revision: "1",
+  revision: "2",
   accepts: [CSV, TSV],
   leavesMachine: false,
   paid: false,
@@ -72,7 +86,7 @@ export const csvConverter: Converter = {
     };
   },
   async convert(input): Promise<ConverterResult> {
-    const { rows, errors } = parse(input);
+    const { rows, first, last, errors } = parse(input);
     const book = new AnchorBook();
     const tree: Root = { type: "root", children: [] };
     const warnings: Warning[] = errors.map((e) => ({
@@ -80,8 +94,8 @@ export const csvConverter: Converter = {
       message: e.row === undefined ? e.message : `${e.message} (row ${e.row + 1})`,
     }));
     if (rows.length > 0) {
-      const width = Math.max(...rows.map((r) => r.length));
-      const range = `A1:${a1Column(width - 1)}${rows.length}`;
+      const width = rows.reduce((n, r) => Math.max(n, r.length), 0);
+      const range = `A${first}:${a1Column(width - 1)}${last}`;
       const id = book.add({ sheet: sheetName(input.name), range });
       tree.children.push(anchorBlock(gfmTable(rows, width), id));
     }

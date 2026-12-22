@@ -141,7 +141,7 @@ export function googleDocumentAiConverter(options: GoogleDocumentAiOptions): Con
   const apiEndpoint = `${location}-documentai.googleapis.com`;
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts: ["application/pdf", "image/png", "image/jpeg"],
     leavesMachine: true,
     paid: true,

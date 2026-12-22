@@ -12,6 +12,7 @@ import type { LiteParseConfig, LiteParseModule } from "../../src/liteparse-types
 import { estimate } from "../../src/estimate.ts";
 import { native, peerState } from "../../src/peers.ts";
 import { prepareTessdata } from "../../src/tessdata.ts";
+import { decodePng, renderedReportPng } from "../support/scan.ts";
 
 const fixture = (name: string) => new URL(`../fixtures/${name}`, import.meta.url);
 const bytes = (name: string) => new Uint8Array(readFileSync(fixture(name)));
@@ -246,7 +247,7 @@ test("native peer: report.pdf gets bbox anchors and page screenshots", {
   skip: skipNative,
 }, async () => {
   const doc = await convert(bytes("pdf/report.pdf"));
-  assert.equal(doc.producer.converter, "liteparse@1");
+  assert.equal(doc.producer.converter, "liteparse@2");
   assert.ok(doc.segments.length > 0);
   for (const seg of doc.segments) {
     assert.ok(seg.anchors.length > 0);
@@ -306,4 +307,149 @@ test("native peer: OCR reads a rendered page from a tessdata folder the caller g
 test("the converters are named and unavailable when LiteParse does not load", async () => {
   assert.equal(liteparseConverter.id, "liteparse");
   assert.equal(await liteparseConverter.available(), nativeOk);
+});
+
+/** An uncompressed bilevel or RGB TIFF with one directory per RGB image. */
+function tiff(images: { width: number; height: number; rgb: Uint8Array; thumbnail?: boolean }[]) {
+  const chunks: Buffer[] = [];
+  let at = 8;
+  let link = 4;
+  const header = Buffer.from("II*\0\0\0\0\0", "latin1");
+  const patches: [number, number][] = [];
+  for (const { width, height, rgb, thumbnail } of images) {
+    const data = Buffer.from(rgb);
+    const bits = at + data.length + (data.length % 2);
+    const ifd = bits + 6;
+    const tags: [number, number, number, number][] = [
+      [254, 4, 1, thumbnail ? 1 : 0],
+      [256, 4, 1, width],
+      [257, 4, 1, height],
+      [258, 3, 3, bits],
+      [259, 3, 1, 1],
+      [262, 3, 1, 2],
+      [273, 4, 1, at],
+      [277, 3, 1, 3],
+      [278, 4, 1, height],
+      [279, 4, 1, data.length],
+    ];
+    const dir = Buffer.alloc(2 + tags.length * 12 + 4);
+    dir.writeUInt16LE(tags.length, 0);
+    tags.forEach(([tag, type, count, value], i) => {
+      dir.writeUInt16LE(tag, 2 + i * 12);
+      dir.writeUInt16LE(type, 4 + i * 12);
+      dir.writeUInt32LE(count, 6 + i * 12);
+      dir.writeUInt32LE(value, 10 + i * 12);
+    });
+    chunks.push(data, Buffer.alloc(data.length % 2), Buffer.from([8, 0, 8, 0, 8, 0]), dir);
+    patches.push([link, ifd]);
+    link = ifd + 2 + tags.length * 12;
+    at = ifd + dir.length;
+  }
+  const file = Buffer.concat([header, ...chunks]);
+  for (const [where, offset] of patches) file.writeUInt32LE(offset, where);
+  return new Uint8Array(file);
+}
+
+/** The image turned clockwise by 90 degrees. */
+function turned({ width, height, rgb }: { width: number; height: number; rgb: Uint8Array }) {
+  const out = new Uint8Array(rgb.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = (y * width + x) * 3;
+      out.set(rgb.subarray(from, from + 3), (x * height + (height - 1 - y)) * 3);
+    }
+  }
+  return { width: height, height: width, rgb: out };
+}
+
+test("native peer: every page of a TIFF is read, upright, and thumbnails are not pages", {
+  skip: skipNative,
+}, async () => {
+  const page = decodePng(await renderedReportPng());
+  const file = tiff([page, { ...page, thumbnail: true }, turned(page)]);
+  assert.equal((await estimate(file.slice())).pages, 2);
+  const doc = await convert(file);
+  assert.equal(doc.metadata.pageCount, 2);
+  assert.equal(doc.markdown.match(/Quarterly report/g)?.length, 2);
+  assert.deepEqual([...new Set(doc.anchors.map((a) => "page" in a && a.page))], [1, 2]);
+  assert.deepEqual(doc.warnings, []);
+  await assert.rejects(convert(tiff([page, page]), { limits: { maxPages: 1 } }), {
+    code: "input_refused",
+  });
+});
+
+/** A PDF with one page of Helvetica lines per entry. */
+function textPdf(pages: string[][]): Uint8Array {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  pages.forEach((lines, i) => {
+    const stream = `BT /F1 12 Tf 72 760 Td 20 TL ${lines.map((l) => `(${l}) Tj T*`).join(" ")} ET`;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + i * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    );
+  });
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Uint8Array(Buffer.from(out, "latin1"));
+}
+
+test("native peer: lines repeated at the top of each page but for their digits are kept", {
+  skip: skipNative,
+}, async () => {
+  const doc = await convert(
+    textPdf([1, 2, 3].map((n) => [`Invoice INV-200${n}`, `Amount due: ${n}00.00`])),
+  );
+  for (const n of [1, 2, 3]) {
+    assert.match(doc.markdown, new RegExp(`Invoice INV-200${n}`));
+    assert.match(doc.markdown, new RegExp(`Amount due: ${n}00\\.00`));
+  }
+});
+
+test("a page OCR reads poorly at every angle keeps its text and gets a warning", async () => {
+  const angles: (number | undefined)[] = [];
+  const mod: LiteParseModule = {
+    LiteParse: class {
+      readonly #angle: number | undefined;
+      constructor(config: LiteParseConfig) {
+        this.#angle = config.pageOrientationCorrections?.[0]?.angle;
+      }
+      async parse() {
+        angles.push(this.#angle);
+        const item = { text: "xqz", confidence: 0.4 };
+        const block = { kind: "paragraph", text: "xqz", bbox: { x: 1, y: 1, width: 5, height: 5 } };
+        const page = { pageNum: 1, width: 9, height: 9, text: "xqz", markdown: "" };
+        return {
+          totalPages: 1,
+          pages: [{ ...page, blocks: [block], textItems: [item] }],
+          images: [],
+          screenshots: [],
+          pageErrors: [],
+        };
+      }
+      async isComplex() {
+        return [{ pageNumber: 1, needsOcr: true }];
+      }
+    },
+  };
+  const converter = liteparseConverterWith("liteparse", async () => mod, {
+    tessdata: async () => "/x",
+  });
+  const result = await converter.convert(input());
+  assert.deepEqual(angles, [undefined, 90, 180, 270]);
+  assert.deepEqual(
+    result.warnings.map((w) => w.code),
+    ["ocr_low_confidence"],
+  );
 });

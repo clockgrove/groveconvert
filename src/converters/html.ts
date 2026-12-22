@@ -255,7 +255,7 @@ export function htmlToMdast(
 
 export const htmlConverter: Converter = {
   id: "html",
-  revision: "1",
+  revision: "2",
   accepts: [htmlMediaType],
   leavesMachine: false,
   paid: false,

@@ -19,7 +19,7 @@ export async function renderedReportPng(): Promise<Uint8Array> {
 }
 
 /** The raw RGB bytes of an 8-bit, non-interlaced RGB or RGBA PNG; alpha is dropped. */
-function decodePng(png: Uint8Array): { width: number; height: number; rgb: Buffer } {
+export function decodePng(png: Uint8Array): { width: number; height: number; rgb: Buffer } {
   const buf = Buffer.from(png);
   const width = buf.readUInt32BE(16);
   const height = buf.readUInt32BE(20);

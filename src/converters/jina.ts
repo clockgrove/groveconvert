@@ -30,7 +30,7 @@ export function jinaReaderConverter(options: JinaReaderOptions): Converter {
   const retention = providerTerms(id, options.retention);
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts: Object.keys(uploadExtensions),
     leavesMachine: true,
     paid: true,

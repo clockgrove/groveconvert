@@ -55,7 +55,7 @@ test("AnalyzeDocument signs the layout and table request and anchors each block 
     FeatureTypes: ["LAYOUT", "TABLES"],
   });
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(doc))), []);
-  assert.equal(doc.markdown, "# Crops\n\n| Crop | Area |\n| ---- | ---- |\n| Rice | 30   |\n");
+  assert.equal(doc.markdown, "# Crops\n\n| Crop | Area |\n| - | - |\n| Rice | 30 |\n");
   assert.deepEqual(doc.anchors, [
     { id: "a1", page: 1, bbox: [0.25, 0, 0.75, 0.125] },
     { id: "a2", page: 1, bbox: [0.25, 0.5, 0.75, 0.75] },
@@ -143,7 +143,7 @@ test("Textract matches only related tables and retains unmatched layout text", a
       { BlockType: "CELL", Id: "tea", Text: "Tea" },
     ],
   });
-  assert.equal(doc.markdown, "Unmatched\n\n| Tea |\n| --- |\n\n| Coffee |\n| ------ |\n");
+  assert.equal(doc.markdown, "Unmatched\n\n| Tea |\n| - |\n\n| Coffee |\n| - |\n");
   assert.deepEqual(doc.anchors, [
     { id: "a1", page: 1, bbox: [0, 0, 0.5, 0.125] },
     { id: "a2", page: 1, bbox: [0, 0.25, 0.5, 0.375] },

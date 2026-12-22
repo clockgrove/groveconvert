@@ -55,7 +55,7 @@ const blocks = fencedBlocks(readme);
 // Every fenced block in the README is claimed here. Add a sample to the README and this list must
 // change with it, so no sample goes untested.
 const claimed = [
-  "markdown", // the example: budget.xlsx as Markdown
+  "text", // the example: budget.xlsx as Markdown
   "json", // the example: the whole document
   "sh", // npm install: the default install itself is run by install-size.test.ts
   "markdown", // notes.md

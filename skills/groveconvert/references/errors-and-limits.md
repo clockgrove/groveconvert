@@ -32,6 +32,9 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `needs_ocr`                                                                  | No text could be read there, even with OCR                        |
 | `page_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
+| `ocr_low_confidence`                                                         | OCR text on that page is likely wrong; do not quote it            |
+| `formula_not_cached`                                                         | Formula cells are blank: the file was saved without results       |
+| `cell_formats_ignored`                                                       | Cells hold raw values, such as `0.123` for `12.3%`                |
 | `attachment_not_converted`, `attachment_unreadable`, `max_attachment_depth`  | An attachment has no entry in `children`                          |
 | `rtf_body_unreadable`, `csv_parse_error`, `caption_parse_error`              | Part of the text is missing or doubtful                           |
 | `asset_over_limit`, `image_missing`, `page_not_rendered`                     | An asset's bytes, or a page sent to a vision model, are missing   |

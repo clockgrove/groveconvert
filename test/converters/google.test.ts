@@ -51,10 +51,7 @@ test("Document AI requests layout boxes and anchors nested text and a table", as
     { id: "a1", page: 1, bbox: [0, 0, 0.8, 0.1] },
     { id: "a2", page: 2, bbox: [0.1, 0.2, 0.9, 0.7] },
   ]);
-  assert.equal(
-    doc.markdown,
-    "# Report\n\nBy quarter\n\n| Item | Q1 |\n| ---- | -- |\n| Tea  | 12 |\n",
-  );
+  assert.equal(doc.markdown, "# Report\n\nBy quarter\n\n| Item | Q1 |\n| - | - |\n| Tea | 12 |\n");
 });
 
 test("Document AI requires the named token before transport", async () => {
@@ -134,7 +131,7 @@ test("Document AI keeps amounts aligned across column and row spans", async () =
   ]);
   assert.equal(
     doc.markdown,
-    "| Item  | Qty | Cost |\n| ----- | --- | ---- |\n| Tea   | 1   | 2    |\n|       | 2   | 4    |\n| Total |     | 6    |\n",
+    "| Item | Qty | Cost |\n| - | - | - |\n| Tea | 1 | 2 |\n| | 2 | 4 |\n| Total | | 6 |\n",
   );
 });
 
@@ -146,7 +143,7 @@ test("Document AI anchors image OCR and table captions", async () => {
       boundingBox: { vertices: [{ y: 5 }, { x: 8, y: 9 }] },
     },
   ]);
-  assert.equal(doc.markdown, "Sales chart\n\nAnnual totals\n\n| Year |\n| ---- |\n");
+  assert.equal(doc.markdown, "Sales chart\n\nAnnual totals\n\n| Year |\n| - |\n");
   assert.deepEqual(doc.anchors, [
     { id: "a1", page: 1, bbox: [0, 0, 8, 4] },
     { id: "a2", page: 1, bbox: [0, 5, 8, 9] },

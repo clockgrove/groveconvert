@@ -124,6 +124,11 @@ function detectCfb(bytes: Uint8Array): string {
   const names = cfbEntryNames(bytes);
   if (!names) throw unsupported("application/x-cfb");
   const has = (name: string) => names.includes(name);
+  if (has("EncryptedPackage")) {
+    throw new ConvertError("input_refused", "the Office file is encrypted", {
+      reason: "encrypted",
+    });
+  }
   if (names.some((n) => n.startsWith("__substg1.0_")) || has("__properties_version1.0")) {
     return "application/vnd.ms-outlook";
   }

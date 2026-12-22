@@ -176,7 +176,7 @@ export function mistralOcrConverter(options: MistralOcrOptions): Converter {
   }
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts,
     leavesMachine: true,
     paid: true,

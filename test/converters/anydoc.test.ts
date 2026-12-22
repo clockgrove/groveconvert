@@ -72,9 +72,9 @@ Revenue grew, see [the summary](https://example.com/summary).
 - South
 
 | Region | Revenue |
-| ------ | ------- |
-| North  | 12      |
-| South  | 9       |
+| - | - |
+| North | 12 |
+| South | 9 |
 `;
 
 const people = {
@@ -118,10 +118,7 @@ for (const [file, mediaType, macros] of [
       },
     ]);
     const codes = doc.warnings.map((w) => w.code);
-    assert.deepEqual(
-      codes,
-      macros ? ["macros_ignored", "external_reference_ignored"] : ["external_reference_ignored"],
-    );
+    assert.deepEqual(codes, macros ? ["macros_ignored"] : []);
     assert.deepEqual(doc.assets, []);
   });
 }
@@ -187,7 +184,7 @@ test("sales.ods: tables anchored by sheet and range", async () => {
   const doc = await run("sales.ods", types.ods);
   assert.equal(
     doc.markdown,
-    "## Sales\n\n| Region | Revenue |\n| ------ | ------- |\n| North  | 12      |\n\n## Costs\n\n| Item | Cost |\n| ---- | ---- |\n| Rent | 5    |\n",
+    "## Sales\n\n| Region | Revenue |\n| - | - |\n| North | 12 |\n\n## Costs\n\n| Item | Cost |\n| - | - |\n| Rent | 5 |\n",
   );
   assert.deepEqual(doc.anchors, [
     { id: "a1", sheet: "Sales", range: "A1:B2" },
@@ -204,7 +201,7 @@ test("budget.xlsb: tables anchored by sheet and range", async () => {
   const doc = await run("budget.xlsb", types.xlsb);
   assert.equal(
     doc.markdown,
-    "## Budget\n\n| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n\n## Notes\n\n| Topic  | Owner |\n| ------ | ----- |\n| Review | Ada   |\n",
+    "## Budget\n\n| Item | Amount |\n| - | - |\n| Rent | 1200 |\n| Food | 450 |\n\n## Notes\n\n| Topic | Owner |\n| - | - |\n| Review | Ada |\n",
   );
   assert.deepEqual(doc.anchors, [
     { id: "a1", sheet: "Budget", range: "A1:B3" },
@@ -219,10 +216,7 @@ test("budget.xlsb: tables anchored by sheet and range", async () => {
 
 test("single.xlsb: a lone sheet still anchors by its name", async () => {
   const doc = await run("single.xlsb", types.xlsb);
-  assert.equal(
-    doc.markdown,
-    "| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n",
-  );
+  assert.equal(doc.markdown, "| Item | Amount |\n| - | - |\n| Rent | 1200 |\n| Food | 450 |\n");
   assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "Budget", range: "A1:B3" }]);
   assert.deepEqual(
     slices(doc).map((s) => s.anchors),

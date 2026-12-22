@@ -140,7 +140,7 @@ const parse = (markdown: string): RootContent[] =>
 
 export const pdfConverter: Converter = {
   id: "pdf",
-  revision: "1",
+  revision: "2",
   accepts: ["application/pdf"],
   leavesMachine: false,
   paid: false,

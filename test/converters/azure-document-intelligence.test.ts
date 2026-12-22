@@ -84,7 +84,7 @@ test("layout SDK submits Markdown, polls and maps UTF-16 spans, tables and figur
   assert.equal(first.url.searchParams.get("stringIndexType"), "utf16CodeUnit");
   assert.equal(first.url.searchParams.get("output"), "figures");
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
-  assert.equal(document.producer.converter, "azure-document-intelligence@1");
+  assert.equal(document.producer.converter, "azure-document-intelligence@2");
   assert.equal(document.producer.retention, "provider-terms");
   assert.equal(document.metadata.pageCount, 2);
   assert.equal(document.markdown, JSON.parse(fixture).analyzeResult.content + "\n");

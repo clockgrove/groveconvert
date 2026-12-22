@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import fs, { readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
-import { Zip, ZipDeflate, ZipPassThrough, strToU8, unzipSync, zipSync } from "fflate";
+import { Zip, ZipDeflate, ZipPassThrough, strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { ConvertError, convert, estimate } from "../src/index.ts";
+import { buildCfb } from "./support/cfb.ts";
 
 const fixture = (file: string) => readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
 
@@ -76,7 +80,18 @@ test("a zip entry that climbs out of the archive is refused", async () => {
 });
 
 test("external references are ignored with a warning, not followed", async () => {
-  const docx = await convert(fixture("office/report.docx"));
+  // A hyperlink is not a reference that converting would fetch; a linked image is.
+  const linked = await convert(fixture("office/report.docx"));
+  assert.deepEqual(linked.warnings, []);
+  const parts = unzipSync(fixture("office/report.docx"));
+  const rels = "word/_rels/document.xml.rels";
+  parts[rels] = strToU8(
+    strFromU8(parts[rels] as Uint8Array).replace(
+      "</Relationships>",
+      '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="https://example.com/x.png" TargetMode="External"/></Relationships>',
+    ),
+  );
+  const docx = await convert(zipSync(parts));
   assert.ok(docx.warnings.some((w) => w.code === "external_reference_ignored"));
   const html = await convert(fixture("html/report.html"), { name: "report.html" });
   assert.match(html.markdown, /!\[Chart\]\(https:\/\/example\.com\/x\.png\)/);
@@ -182,4 +197,35 @@ test("a built-in converter runs in the killable worker even when the caller adds
   assert.equal(e.code, "input_refused");
   assert.equal(e.details.limit, "timeoutMs");
   assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+});
+
+test("the heap limit holds when the host process sets --max-old-space-size", () => {
+  const script = `import { convert } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const bytes = new TextEncoder().encode("a,b,c\\n" + "1,2,3\\n".repeat(300000));
+    const e = await convert(bytes, { name: "m.csv", limits: { maxMemoryMb: 64 } }).catch((e) => e);
+    console.log(e.code, e.details?.limit);`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heap-"));
+  try {
+    const file = path.join(dir, "run.mjs");
+    fs.writeFileSync(file, script);
+    const run = spawnSync(process.execPath, ["--max-old-space-size=4096", file], {
+      encoding: "utf8",
+    });
+    assert.equal(run.stdout.trim(), "input_refused maxMemoryMb", run.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an encrypted Office file is refused as encrypted", async () => {
+  const e = await refusal(
+    convert(
+      buildCfb([
+        { name: "EncryptionInfo", data: new Uint8Array(200) },
+        { name: "EncryptedPackage", data: new Uint8Array(5000) },
+      ]),
+    ),
+  );
+  assert.equal(e.code, "input_refused");
+  assert.equal(e.details.reason, "encrypted");
 });
