@@ -7,6 +7,8 @@ import {
   type HostedOptions,
   hostedFailure,
   readKey,
+  deadlineOf,
+  hostedFetch,
 } from "./hosted.ts";
 
 export interface AzureOptions extends HostedOptions {
@@ -111,7 +113,8 @@ export async function runAzure<T>(
   const endpoint = resourceOrigin(converter, endpointEnv);
   const key = readKey(converter, keyEnv);
   const { timeoutMs } = input.limits;
-  const signal = AbortSignal.timeout(timeoutMs);
+  const signal = deadlineOf(input);
+  const send = hostedFetch(input, settings.fetch, signal);
   const failed = () =>
     new ConvertError("convert_failed", `${converter} analysis failed`, { converter });
   try {
@@ -119,8 +122,7 @@ export async function runAzure<T>(
       endpoint,
       key,
       signal,
-      fetch: (url, init) =>
-        (settings.fetch ?? globalThis.fetch)(url, { ...init, redirect: "error", signal }),
+      fetch: (url, init) => send(url, { ...init, redirect: "error" }),
     });
     let id = operationId;
     let wait = 0;

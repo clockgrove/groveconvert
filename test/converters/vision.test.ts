@@ -624,3 +624,44 @@ test("the pages share one deadline, so none is sent once the time is up", async 
   await new Promise((r) => setTimeout(r, 200));
   assert.ok(calls <= 2, `${calls} requests`);
 });
+
+test("pages that fail are warned about, the rest are kept, and the result is not cached", async () => {
+  const shots = Array.from({ length: 5 }, (_, i) => ({
+    pageNum: i + 1,
+    width: 1,
+    height: 1,
+    imageBuffer: new Uint8Array([i]),
+  }));
+  const good = () => {
+    const body = fixture("openrouter");
+    body.choices[0].message.content = "Read.";
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+  const bad = () => new Response("{}", { status: 400 });
+  const run = async (failing: number[]) => {
+    const { calls, fetch } = replay("openrouter", (i) => (failing.includes(i) ? bad() : good()));
+    const converter = visionConverter({
+      route: "openrouter",
+      model: "openai/gpt-5-mini",
+      keyEnv: envName(),
+      fetch,
+      liteparse: fakeLiteParse(shots, 5).load,
+    });
+    const cache = memoryCache();
+    const options = { converters: [converter], converter: "vision", cache };
+    return { calls, go: () => convert(pdfBytes, options) };
+  };
+  const failed = (doc: Awaited<ReturnType<typeof convert>>) =>
+    doc.warnings
+      .filter((w) => w.code === "page_failed")
+      .map((w) => doc.anchors.find((a) => a.id === w.anchor)?.page);
+
+  const one = await run([1]);
+  assert.deepEqual(failed(await one.go()), [2]);
+  assert.equal(one.calls.length, 5);
+  assert.deepEqual(failed(await one.go()), [], "asked again, not served from the cache");
+  const many = await run([1, 2, 3, 4]);
+  assert.deepEqual(failed(await many.go()), [2, 3, 4, 5]);
+  assert.equal(many.calls.length, 3, "nothing is sent after two failures in a row");
+  await assert.rejects((await run([0, 1, 2, 3, 4])).go(), { code: "convert_failed" });
+});

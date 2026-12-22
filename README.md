@@ -131,15 +131,16 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | ------------------------------------ | ------------------------------------------------------- |
 | PDF, text layer or scanned           | `{ page }`; `{ page, bbox }` per block                  |
 | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR                      |
-| DOCX, DOCM, ODT, RTF, EPUB           | `{ section }`                                           |
-| PPTX, PPTM, ODP                      | `{ slide }`                                             |
-| XLSX, XLSM, XLSB, ODS, CSV, TSV      | `{ sheet, range }`                                      |
+| DOC, DOCX, DOCM, ODT, RTF, EPUB      | `{ section }`                                           |
+| PPT, PPTX, PPTM, ODP                 | `{ slide }`; `{ section }` for PPT                      |
+| XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV | `{ sheet, range }`                                      |
 | HTML                                 | `{ section }`, `{ fragment }`                           |
 | Markdown                             | `{ section }`                                           |
 | EML, MSG                             | `{ section }`; each attachment becomes a child document |
 | WebVTT, SRT                          | `{ startS, endS }`                                      |
+| Plain text, code, JSON, XML, YAML    | None                                                    |
 
-Legacy binary Office files (`.doc`, `.xls`, `.ppt`), plain text and other types fail with `unsupported_media`. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
+Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
 
 **Scans and photos.** PDFs and images go to LiteParse, which runs Tesseract OCR in English with no option, no extra package and no download. For another language, pass a folder of Tesseract data: `ocr: { tessdataPath: "/path", language: "eng+deu" }`. A page that still has no text gets a `needs_ocr` warning. Page screenshots and embedded images come back as assets. [docs/api.md](docs/api.md#ocr) has the details.
 
@@ -188,6 +189,10 @@ valid
 ```
 
 The schema checks shape. [docs/format.md](docs/format.md) lists every field, a full example, and how to check what the schema cannot, such as a segment that ends past the Markdown.
+
+## Chunk for search, and cite
+
+`chunk(doc)` splits a document and its attachments into pieces for a search index. Each keeps its headings and its anchors, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes the place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has an example.
 
 ## Hosted OCR and vision models
 
@@ -263,7 +268,7 @@ After a plain install it prints no missing package:
 
 ```console
 $ node peers.mjs
-markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email
+markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email, text
 {
   mediaType: 'application/pdf',
   converter: 'liteparse',

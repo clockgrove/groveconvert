@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { test } from "node:test";
@@ -126,11 +127,10 @@ test("a web stream is cancelled when it passes maxBytes", async () => {
   assert.equal(cancelled, true);
 });
 
-test("legacy DOC bytes are unsupported_media", async () => {
+test("a legacy DOC with no document inside is convert_failed", async () => {
   const cfb = buildCfb([{ name: "WordDocument", data: new Uint8Array(16) }]);
   const err = await refused(convert(cfb));
-  assert.equal(err.code, "unsupported_media");
-  assert.equal(err.details.mediaType, "application/msword");
+  assert.equal(err.code, "convert_failed");
 });
 
 test("a converter that never resolves is cut off at timeoutMs in the calling thread", async () => {
@@ -240,4 +240,39 @@ test("hints.language fills metadata.language when the file names none", async ()
   const html = new TextEncoder().encode('<html lang="fr"><body><p>x</p></body></html>');
   const named = await convert(html, { name: "x.html", hints: { language: "de" } });
   assert.equal(named.metadata.language, "fr");
+});
+
+test("signal cancels a call in the worker, in the calling thread, and before it starts", async () => {
+  const reason = new Error("no longer needed");
+  const scan = await readFile(fixture("pdf/scanned.pdf"));
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(reason), 50);
+  await assert.rejects(convert(scan, { signal: stop.signal }), reason);
+  await assert.rejects(convert(scan, { signal: stop.signal }), reason);
+  const own = new AbortController();
+  setTimeout(() => own.abort(reason), 50);
+  const csv = new TextEncoder().encode("a,b\n1,2\n");
+  const options = { name: "x.csv", converters: [hang()], converter: "hang", signal: own.signal };
+  await assert.rejects(convert(csv, options), reason);
+});
+
+test("a worker started ahead serves later calls and does not keep the process alive", () => {
+  const index = new URL("../src/index.ts", import.meta.url).href;
+  const script = `
+    const { convert } = await import(${JSON.stringify(index)});
+    const run = (i) => convert(new TextEncoder().encode("a,b\\n" + i + ",2\\n"), { name: "x.csv" });
+    for (let i = 0; i < 4; i++) {
+      const doc = await run(i);
+      if (!doc.markdown.includes("| " + i + " |")) throw new Error(doc.markdown);
+    }
+    await Promise.all([run(5), run(6), run(7)]);
+    console.log("done");`;
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    encoding: "utf8",
+    // Under the 10 seconds an unused worker is kept.
+    timeout: 9000,
+  });
+  assert.equal(child.stderr, "");
+  assert.equal(child.stdout, "done\n");
+  assert.equal(child.status, 0);
 });

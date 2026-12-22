@@ -108,9 +108,24 @@ test("text formats come from extension, hint or content", async () => {
   );
 });
 
-test("plain text with no text format is unsupported text/plain", async () => {
-  const e = await unsupported(enc("just words"), "x.txt");
-  assert.equal(e.details.mediaType, "text/plain");
+test("text of no other type is text/plain, and structured text goes by extension or hint", async () => {
+  assert.equal(await detectMediaType(enc("just words"), "x.txt"), "text/plain");
+  assert.equal(await detectMediaType(enc("just words")), "text/plain");
+  assert.equal(await detectMediaType(enc("x = 1"), "x.py"), "text/plain");
+  assert.equal(await detectMediaType(enc('{"a":1}'), "x.JSON"), "application/json");
+  assert.equal(await detectMediaType(enc("a: 1"), "x.yml"), "application/yaml");
+  assert.equal(await detectMediaType(enc("<a/>"), "x.xml"), "application/xml");
+  assert.equal(await detectMediaType(enc('<?xml version="1.0"?><a/>')), "application/xml");
+  const hint = { mediaType: "application/json; charset=utf-8" };
+  assert.equal(await detectMediaType(enc("{}"), "x", hint), "application/json");
+  for (const [bytes, name] of [
+    [enc("oops"), "x.pdf"],
+    [enc("a\x01\x02b"), "x.txt"],
+    [enc(" \n"), undefined],
+  ] as const) {
+    const e = await unsupported(bytes, name);
+    assert.equal(e.details.mediaType, "application/octet-stream");
+  }
 });
 
 test("bytes beat the extension for binary, and an extension never makes a binary type", async () => {
@@ -122,12 +137,17 @@ test("bytes beat the extension for binary, and an extension never makes a binary
   assert.match(e.message, /application\/octet-stream/);
 });
 
-test("legacy Office files are unsupported and named", async () => {
-  const cases: Array<[string, string]> = [
+test("legacy Office files are detected, and other compound files are unsupported and named", async () => {
+  const legacy: Array<[string, string]> = [
     ["WordDocument", "application/msword"],
     ["Workbook", "application/vnd.ms-excel"],
-    ["Book", "application/vnd.ms-excel"],
     ["PowerPoint Document", "application/vnd.ms-powerpoint"],
+  ];
+  for (const [stream, type] of legacy) {
+    assert.equal(await detectMediaType(cfb(stream), "x.docx"), type);
+  }
+  const cases: Array<[string, string]> = [
+    ["Book", "application/vnd.ms-excel"],
     ["Other", "application/x-cfb"],
   ];
   for (const [stream, type] of cases) {
@@ -139,8 +159,10 @@ test("legacy Office files are unsupported and named", async () => {
 
 test("a legacy type is named from the compound file's directory, not from text in a stream", async () => {
   const slideText = Buffer.from("Book Workbook WordDocument __substg1.0_0037001F", "utf16le");
-  const e = await unsupported(cfb("PowerPoint Document", slideText));
-  assert.equal(e.details.mediaType, "application/vnd.ms-powerpoint");
+  assert.equal(
+    await detectMediaType(cfb("PowerPoint Document", slideText)),
+    "application/vnd.ms-powerpoint",
+  );
   const other = await unsupported(cfb("Other", slideText));
   assert.equal(other.details.mediaType, "application/x-cfb");
 });
@@ -204,7 +226,7 @@ test("SVG is detected from content, XML prolog and extension", async () => {
   );
   assert.equal(await detectMediaType(enc("<g/>"), "x.SVG"), svg);
   assert.equal(await detectMediaType(enc("<g/>"), "x", { mediaType: svg }), svg);
-  assert.equal((await unsupported(enc("<g/>"), "x.xml")).details.mediaType, "text/plain");
+  assert.equal(await detectMediaType(enc("<g/>"), "x.xml"), "application/xml");
   const subset = '<!DOCTYPE svg [ <!ATTLIST svg a CDATA "x"> ] >\n<svg/>';
   assert.equal(await detectMediaType(enc(subset)), svg);
 });

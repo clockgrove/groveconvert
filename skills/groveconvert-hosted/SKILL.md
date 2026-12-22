@@ -91,9 +91,10 @@ Only `visionConverter` can ask for zero data retention, and does so by default. 
 | `hosted_not_named`                                       | Set `converter` to an id in `details.converters`, once the user has agreed          |
 | `credential_missing`                                     | Ask the user to set the variable in `details.keyEnv`. Nothing was sent              |
 | `convert_failed`, `reason: "credential_rejected"`        | The service refused the key. Ask the user to check it; do not retry                 |
-| `convert_failed` with `details.status`                   | The service failed. Retry 429 and 5xx a few times with backoff; fix other 4xx       |
+| `convert_failed` with `details.status`                   | The service failed. 429 was already retried within `timeoutMs`; wait longer, or raise `timeoutMs`. After a 5xx ask before sending again: the first request may have been charged |
 | `unavailable` with `details.reasons`                     | Run the install command it gives                                                    |
-| `invalid_input`                                          | Fix `details.option`; often a missing `retention: "provider-terms"`                 |
+| Warning `page_failed` (`vision`)                         | Those pages are missing. Convert them alone with `pages: "4,7"`; the result was not cached |
+| `invalid_input`                                          | Fix `details.option`; often a missing `retention: "provider-terms"`, or `pages`, which only `vision` takes                 |
 
 ## Test without uploading
 

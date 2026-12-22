@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { ConverterInput } from "../src/converter.ts";
 import { ConvertError } from "../src/errors.ts";
 import {
   checkKeyEnv,
   countPages,
   dataUrl,
   hostedFailure,
+  hostedFetch,
   providerTerms,
   quote,
   quoteFrom,
@@ -207,4 +209,28 @@ test("an Office upload estimates one request without claiming an exact page coun
     calls: 1,
     price: "unknown",
   });
+});
+
+test("a busy service is asked again: 429 always, 503 only for a request that reads", async () => {
+  const input = {
+    bytes: new Uint8Array(),
+    mediaType: "application/pdf",
+    limits: { ...defaultLimits, timeoutMs: 5000 },
+  } as unknown as ConverterInput;
+  const sent = async (statuses: number[], method: string, wait = "0") => {
+    let calls = 0;
+    const send = (async () => {
+      const status = statuses[calls++] ?? 200;
+      return new Response("", { status, headers: { "retry-after": wait } });
+    }) as typeof fetch;
+    const reply = await hostedFetch(input, send)("https://service.example/", { method });
+    return [calls, reply.status];
+  };
+  assert.deepEqual(await sent([429, 429], "POST"), [3, 200]);
+  assert.deepEqual(await sent([503], "POST"), [1, 503]);
+  assert.deepEqual(await sent([503], "GET"), [2, 200]);
+  assert.deepEqual(await sent([500], "GET"), [1, 500]);
+  assert.deepEqual(await sent([429, 429, 429, 429, 429], "POST"), [4, 429]);
+  // Waiting as asked would pass the deadline.
+  assert.deepEqual(await sent([429], "POST", "60"), [1, 429]);
 });

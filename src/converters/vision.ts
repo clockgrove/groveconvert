@@ -8,12 +8,15 @@ import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Retention, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
+import { inPages, targetPages } from "../pages.ts";
 import {
   checkKeyEnv,
   checkRetention,
   countPages,
   type HostedOptions,
+  deadlineOf,
   hostedFailure,
+  hostedFetch,
   quote,
   readKey,
 } from "../hosted.ts";
@@ -122,6 +125,7 @@ export function visionConverter(options: VisionOptions): Converter {
     prompt: string,
     part: { type: "file"; data: Uint8Array; mediaType: string },
     abortSignal: AbortSignal,
+    send: typeof fetch,
   ): Promise<{ markdown: string; cost: number | undefined }> {
     try {
       abortSignal.throwIfAborted();
@@ -134,7 +138,7 @@ export function visionConverter(options: VisionOptions): Converter {
         baseURL: baseUrls[route],
         apiKey: key,
         transformRequestBody: (args) => ({ ...args, ...extra }),
-        ...(options.fetch ? { fetch: options.fetch } : {}),
+        fetch: send,
       });
       const { text, response } = await ai.generateText({
         model: openai.chatModel(model),
@@ -179,6 +183,7 @@ export function visionConverter(options: VisionOptions): Converter {
         outputFormat: "json",
         quiet: true,
         maxPages: input.limits.maxPages,
+        ...(input.pages ? { targetPages: targetPages(input.pages, input.limits) } : {}),
         continueOnPageError: true,
         dpi,
       });
@@ -210,6 +215,7 @@ export function visionConverter(options: VisionOptions): Converter {
     retention,
     paid: true,
     deterministic: false,
+    selectsPages: true,
     options: { route, model, retention },
     async available() {
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
@@ -234,7 +240,8 @@ export function visionConverter(options: VisionOptions): Converter {
     async convert(input): Promise<ConverterResult> {
       const key = readKey(id, keyEnv);
       // One deadline for every page: the call has failed by then, so a later request is paid for nothing.
-      const deadline = AbortSignal.timeout(input.limits.timeoutMs);
+      const deadline = deadlineOf(input);
+      const send = hostedFetch(input, options.fetch, deadline);
       const warnings: Warning[] = [];
       const book = new AnchorBook();
       const pages = new Map<number, string>();
@@ -242,7 +249,13 @@ export function visionConverter(options: VisionOptions): Converter {
       let pageCount = 1;
       const costs: (number | undefined)[] = [];
       const ask = async (prompt: string, data: Uint8Array, mediaType: string) => {
-        const reply = await generate(key, prompt, { type: "file", data, mediaType }, deadline);
+        const reply = await generate(
+          key,
+          prompt,
+          { type: "file", data, mediaType },
+          deadline,
+          send,
+        );
         costs.push(reply.cost);
         return reply.markdown;
       };
@@ -259,16 +272,38 @@ export function visionConverter(options: VisionOptions): Converter {
         const last = Math.min(Math.max(total, ...rendered), input.limits.maxPages);
         pageCount = Math.max(last, ...rendered);
         for (let n = 1; n <= last; n++) {
-          if (rendered.has(n)) continue;
+          if (rendered.has(n) || (input.pages && !inPages(input.pages, n))) continue;
           warnings.push({
             code: "page_not_rendered",
             message: `page ${n} could not be rendered to an image and was not sent`,
             anchor: book.add({ page: n }),
           });
         }
+        let first: ConvertError | undefined;
+        let inARow = 0;
         for (const { page, bytes } of shots) {
-          pages.set(page, await ask(visionPrompt, bytes, "image/png"));
+          // Two pages failing in a row is the service, not the page: the rest would be refused too.
+          if (inARow < 2) {
+            try {
+              pages.set(page, await ask(visionPrompt, bytes, "image/png"));
+              inARow = 0;
+              continue;
+            } catch (e) {
+              const error = e as ConvertError;
+              // No status: not the service's answer to this page. A refused key fails every page.
+              if (deadline.aborted || error.details?.status === undefined) throw e;
+              if (error.details.reason !== undefined) throw e;
+              first ??= error;
+              inARow++;
+            }
+          }
+          warnings.push({
+            code: "page_failed",
+            message: `page ${page} was not read: ${first?.message ?? "the service failed"}`,
+            anchor: book.add({ page }),
+          });
         }
+        if (first && pages.size === 0) throw first;
       }
       const tree: Root = { type: "root", children: [] };
       const numbers = [...pages.keys()].sort((a, b) => a - b);

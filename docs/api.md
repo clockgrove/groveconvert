@@ -12,6 +12,7 @@ Every export comes from `@clockgrove/groveconvert`. The package is ESM and needs
 - [Converters and the registry](#converters-and-the-registry)
 - [available and describe](#available-and-describe)
 - [Hosted converters](#hosted-converters)
+- [Chunks, outlines and citations](#chunks-outlines-and-citations)
 - [Other exports](#other-exports)
 - [Public declarations](#public-declarations)
 
@@ -76,17 +77,19 @@ interface Estimate {
 
 `convert` and `estimate` take the same options. All are optional. `estimate` ignores `assets`.
 
-| Option       | Type              | Meaning                                                                                                                              |
-| ------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`       | `string`          | The file name. Its extension tells text formats apart. CSV and TSV use its stem as the sheet name.                                   |
-| `hints`      | `Hints`           | See below.                                                                                                                           |
-| `limits`     | `Partial<Limits>` | Overrides of the [limits](#limits). Keys you leave out keep their defaults.                                                          |
-| `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                                                |
-| `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry).                                 |
-| `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                                                       |
-| `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).                                          |
-| `cache`      | `ConversionCache` | Where results of non-deterministic converters are kept. Default: one in-memory cache per process. See [Hosted converters](#caching). |
-| `force`      | `boolean`         | Runs a non-deterministic converter again even when the cache holds a result, and replaces it.                                        |
+| Option       | Type              | Meaning                                                                                                                                                          |
+| ------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | `string`          | The file name. Its extension tells text formats apart. CSV and TSV use its stem as the sheet name.                                                               |
+| `hints`      | `Hints`           | See below.                                                                                                                                                       |
+| `limits`     | `Partial<Limits>` | Overrides of the [limits](#limits). Keys you leave out keep their defaults.                                                                                      |
+| `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                                                                            |
+| `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry).                                                             |
+| `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                                                                                   |
+| `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).                                                                      |
+| `cache`      | `ConversionCache` | Where results of non-deterministic converters are kept. Default: one in-memory cache per process. See [Hosted converters](#caching).                             |
+| `force`      | `boolean`         | Runs a non-deterministic converter again even when the cache holds a result, and replaces it.                                                                    |
+| `pages`      | `string`          | The pages, slides or sheets to convert, such as `"1-3,7,12-"`, counted from 1. See [Part of a file](#part-of-a-file).                                            |
+| `signal`     | `AbortSignal`     | Cancels the call, which rejects at once with the signal's reason. The worker is ended as at [`timeoutMs`](#isolation); a request to a hosted service is stopped. |
 
 `Hints`:
 
@@ -97,6 +100,12 @@ interface Estimate {
 | `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.                   |
 
 Without an `encoding` hint, text is read as UTF-8 if it decodes cleanly, and otherwise in the legacy encoding that `chardet` (ICU's detector) ranks first, or windows-1252 when it names none the Encoding Standard decodes. HTML first follows a `<meta>` charset in its first 1024 bytes, unless it declares UTF-8 and the bytes are not UTF-8.
+
+### Part of a file
+
+`pages: "1-3,7,12-"` converts those pages of a PDF or a multi-page TIFF, those slides of a PPTX, PPTM or ODP, or those sheets of a workbook in workbook order. An open end, as in `"12-"`, runs to the last page. Anchors keep the numbers of the whole file, `metadata.pageCount` stays its full count, and a `pages_selected` warning records what was converted. `maxPages` counts only the selected pages.
+
+A selection that is malformed or selects nothing, a format with no pages, slides or sheets, such as DOCX, and a hosted converter that can only send the whole file all fail with `invalid_input` and `details.option: "pages"`. Of the hosted converters, `vision` takes `pages`.
 
 ### OCR
 
@@ -140,10 +149,10 @@ How each limit applies:
 
 ## Isolation
 
-Each `convert` and `estimate` call runs in its own worker thread.
+Each `convert` and `estimate` call runs in its own worker thread, used once. From the second call in a process on, the next worker is started ahead, so that a run of files does not wait for one each time; an unused one stops after 10 seconds and never keeps the process alive.
 
 - The worker's JavaScript heap is capped at `maxMemoryMb`. LiteParse draws and reads pages in native memory, which a cap cannot stop, so its size is worked out first: an image that would take more than half of `maxMemoryMb` once decoded (at the default, about 59 megapixels) is refused, and pages too large to draw in the other half are drawn at a lower resolution. Running out of memory fails the call with `input_refused` and `details.limit: "maxMemoryMb"`.
-- The worker is terminated at `timeoutMs`. The call fails with `input_refused` and `details.limit: "timeoutMs"`.
+- At `timeoutMs` the call fails with `input_refused` and `details.limit: "timeoutMs"`, and the worker is ended. A worker in the middle of a LiteParse call ends when that call returns, since stopping native code from outside can crash the process; until then it may still use a core and memory. It never keeps the process alive.
 - A crash in a parser ends the worker, not your process. The call fails with `convert_failed`.
 
 One case runs in the calling thread: when the selected converter is one you passed in `converters`. A function cannot cross a thread boundary. The timeout still applies, but the work is abandoned, not killed, and the memory cap does not apply.
@@ -155,11 +164,11 @@ No built-in converter opens a network connection, runs a macro or script, or fet
 The media type comes from the bytes. The file name and `hints.mediaType` matter only for text formats.
 
 1. PDF, RTF, WAV, MP3, MP4, PNG, JPEG, TIFF, WebP, BMP, GIF and AVIF (the `avif` and `avis` brands) by their signatures.
-2. Compound binary files (the legacy Office container): Outlook `.msg` is accepted. Legacy Word, Excel and PowerPoint fail with `unsupported_media` and `details.mediaType` set to `application/msword`, `application/vnd.ms-excel` or `application/vnd.ms-powerpoint`.
+2. Compound binary files (the legacy Office container): DOC, PPT, XLS and Outlook MSG. Any other, including Excel 95 and older, fails with `unsupported_media`.
 3. Zip files by their entries: DOCX, DOCM, PPTX, PPTM, XLSX, XLSM, XLSB, ODT, ODS, ODP, EPUB. A macro-enabled file is told apart by its macro part. Any other zip fails with `unsupported_media`.
-4. Text, by file extension first, then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, email headers).
+4. Text, by file extension first (Markdown, CSV, TSV, HTML, EML, WebVTT, SRT, SVG, JSON, XML, YAML and close relatives such as `.jsonl` and `.rss`), then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, email headers, an XML declaration). Any other text, such as a log or source code, is `text/plain`.
 
-Anything else, including plain text and other image types, fails with `unsupported_media`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts AVIF it fails with `converter_missing`.
+Anything else fails with `unsupported_media`: other image types, an empty file, text with control characters that no text holds, and text under the name of a binary format, such as `report.pdf`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts AVIF it fails with `converter_missing`.
 
 `detectMediaType(bytes, name?, hints?)` exports this step on its own.
 
@@ -176,7 +185,7 @@ class ConvertError extends Error {
 
 | Code                 | When                                                                                                                                                                                                                                                                                           | `details`                                                                                                                                                                                                                                                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unsupported_media`  | The type is not supported, including legacy `.doc`, `.xls` and `.ppt`                                                                                                                                                                                                                          | `mediaType`                                                                                                                                                                                                                                                                                                                         |
+| `unsupported_media`  | No converter handles the type                                                                                                                                                                                                                                                                  | `mediaType`                                                                                                                                                                                                                                                                                                                         |
 | `input_refused`      | The input is encrypted, holds a zip entry with a `..` path, is an SVG with an external reference, passes a limit, or a `limits` value is invalid                                                                                                                                               | `reason` (`"encrypted"`, `"path_traversal"`, `"external_reference"`) or `limit`; an invalid `limits` value has both `limit` and `reason: "invalid_limit"`                                                                                                                                                                           |
 | `convert_failed`     | The parser failed on malformed input, every slide of a presentation failed, or a hosted service failed or refused the key (HTTP 401 or 403)                                                                                                                                                    | `converter`, `mediaType`; from a hosted service, `status`, and for a refused key `reason: "credential_rejected"` and `keyEnv`                                                                                                                                                                                                       |
 | `converter_missing`  | No converter has the id in `converter`, or that converter does not accept the type                                                                                                                                                                                                             | `converter`, `mediaType`                                                                                                                                                                                                                                                                                                            |
@@ -195,22 +204,25 @@ A failure inside one part of a file is a warning, not an error: a sheet that can
 
 A `Converter` turns bytes of the media types it accepts into a Markdown tree with anchors:
 
-| Member                | Meaning                                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                  | Stable name. Recorded in `producer.converter` as `id@revision`.                                                                                                                |
-| `revision`            | Changes whenever the output for the same input may change.                                                                                                                     |
-| `accepts`             | Media types it handles.                                                                                                                                                        |
-| `leavesMachine`       | True when content is sent off this machine.                                                                                                                                    |
-| `retention`           | Optional. For a converter that leaves the machine, its retention terms (`"zero"` or `"provider-terms"`); recorded in `producer.retention`, as `"provider-terms"` when omitted. |
-| `paid`                | True when using it costs money.                                                                                                                                                |
-| `options`             | Optional. The settings that change the output (a model, say); they are part of the cache key of a non-deterministic converter.                                                 |
-| `deterministic`       | True when the same input and revision always give the same output.                                                                                                             |
-| `available()`         | Whether it can run here.                                                                                                                                                       |
-| `unavailableReason()` | Optional. Why `available()` is false, such as a missing peer with its install command or a load error; it goes into the `unavailable` error.                                   |
-| `estimate(input)`     | Returns an `Estimate` without converting.                                                                                                                                      |
-| `convert(input)`      | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children.                                                                      |
+| Member                | Meaning                                                                                                                                                                                                                                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | Stable name. Recorded in `producer.converter` as `id@revision`.                                                                                                                                                                                                                                          |
+| `revision`            | Changes whenever the output for the same input may change.                                                                                                                                                                                                                                               |
+| `accepts`             | Media types it handles.                                                                                                                                                                                                                                                                                  |
+| `leavesMachine`       | True when content is sent off this machine.                                                                                                                                                                                                                                                              |
+| `retention`           | Optional. For a converter that leaves the machine, its retention terms (`"zero"` or `"provider-terms"`); recorded in `producer.retention`, as `"provider-terms"` when omitted.                                                                                                                           |
+| `paid`                | True when using it costs money.                                                                                                                                                                                                                                                                          |
+| `options`             | Optional. The settings that change the output (a model, say); they are part of the cache key of a non-deterministic converter.                                                                                                                                                                           |
+| `selectsPages`        | Optional. True for a converter that leaves the machine and honours `input.pages`. Without it a call with `pages` fails with `invalid_input`, so that a whole file is never sent and paid for by mistake. A local converter may ignore `input.pages`: the pipeline drops the other pages from its result. |
+| `deterministic`       | True when the same input and revision always give the same output.                                                                                                                                                                                                                                       |
+| `available()`         | Whether it can run here.                                                                                                                                                                                                                                                                                 |
+| `unavailableReason()` | Optional. Why `available()` is false, such as a missing peer with its install command or a load error; it goes into the `unavailable` error.                                                                                                                                                             |
+| `estimate(input)`     | Returns an `Estimate` without converting.                                                                                                                                                                                                                                                                |
+| `convert(input)`      | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children.                                                                                                                                                                                                |
 
 When `ConverterInput.keepAssets` is true, return the bytes of each listed asset in `ConverterResult.assetBytes`, a `Map<string, Uint8Array>` keyed by `sha256`. A converter that ignores `keepAssets` is allowed: its assets have no entry. The built-in `anydoc` (office and EPUB images) and `email` (attachments) converters return their bytes.
+
+`ConverterInput.signal`, when the caller passed one, ends the call; hand it to any request or child process.
 
 A converter returns a tree, not a string. Each top-level block carries its anchor ids in `data.anchors`. The package writes the Markdown with one serializer and fixed options (`-` bullets, `*` emphasis, fenced code, ATX headings) and computes the segments, so every converter's output has the same style and exact offsets. Adjacent blocks with the same anchors share one segment.
 
@@ -222,17 +234,18 @@ Selection, for the detected type:
 
 The built-in converters are all local, free and deterministic:
 
-| Id          | Accepts                                                |
-| ----------- | ------------------------------------------------------ |
-| `markdown`  | Markdown                                               |
-| `html`      | HTML                                                   |
-| `csv`       | CSV, TSV                                               |
-| `xlsx`      | XLSX, XLSM                                             |
-| `captions`  | WebVTT, SRT                                            |
-| `liteparse` | PDF, PNG, JPEG, TIFF, WebP, BMP, GIF, SVG,             |
-| `pdf`       | PDF                                                    |
-| `anydoc`    | DOCX, DOCM, PPTX, PPTM, XLSB, ODT, ODS, ODP, RTF, EPUB |
-| `email`     | EML, MSG                                               |
+| Id          | Accepts                                                               |
+| ----------- | --------------------------------------------------------------------- |
+| `markdown`  | Markdown                                                              |
+| `html`      | HTML                                                                  |
+| `csv`       | CSV, TSV                                                              |
+| `xlsx`      | XLSX, XLSM                                                            |
+| `captions`  | WebVTT, SRT                                                           |
+| `liteparse` | PDF, PNG, JPEG, TIFF, WebP, BMP, GIF, SVG,                            |
+| `pdf`       | PDF                                                                   |
+| `anydoc`    | DOC, DOCX, DOCM, PPT, PPTX, PPTM, XLS, XLSB, ODT, ODS, ODP, RTF, EPUB |
+| `email`     | EML, MSG                                                              |
+| `text`      | Plain text, logs, source code, JSON, XML, YAML                        |
 
 The LiteParse converter is a regular dependency, pinned to exactly `2.26.0`; it is unavailable only when it cannot load here, such as with no prebuilt binary for the platform. See [formats.md](formats.md#pdf-and-images-with-liteparse). For PDF the order is `liteparse`, `pdf`; name `pdf` to keep the text-layer engine.
 
@@ -282,6 +295,10 @@ The SDK install examples use the tested minimum versions. Each optional SDK acce
 | `retention` | `"zero"` or `"provider-terms"`. Defaults and support depend on the converter. An invalid value fails at construction with `invalid_input`. |
 
 If any required credential variable is unset or empty, `convert` rejects with `credential_missing` (`details.converter`, `details.keyEnv`) before any request. A `keyEnv` that is not a valid variable name fails at construction. Errors name `keyEnv` only when it is a conventional name (`^[A-Z][A-Z0-9_]*$`), in case a key was passed as `keyEnv` by mistake; for any other value the message says that the given `keyEnv` is not a set environment variable and `details` has no `keyEnv`. The key's value never appears in an error, in `describe()` output or in a log; an SDK error becomes `convert_failed` with the key redacted and no `cause`. A key the service refuses (HTTP 401 or 403) gives `convert_failed` with `details.reason: "credential_rejected"`.
+
+A service that is busy is asked again up to three times: after HTTP 429 for any request, and after 503 only for one that reads, since a submission may already have been accepted and charged. The wait is the reply's `Retry-After`, or half a second that doubles, and never passes `timeoutMs`.
+
+When `vision` cannot read some of the pages, the rest are returned with a `page_failed` warning for each. After two failures in a row it stops sending. The call fails only when no page could be read or the key is refused. A result with `page_failed` is not cached.
 
 `estimate()` runs no request. For a hosted converter it adds `calls`, the requests a conversion would make, and `price`, either `{ usd, source, read }` (the cost for the page count, the vendor page it came from and the date it was read) or `"unknown"`. Prices come from `priceTable`, a checked-in array of `PriceEntry` (`converter`, `model`, `usdPerPage`, `source`, `read`, `note`). A rate is entered only from a vendor page that was read:
 
@@ -449,7 +466,7 @@ const doc = await convert(bytes, { converters: [mistral], converter: "mistral-oc
 
 ### Caching
 
-A converter that is not deterministic is cached, so the same input does not cost twice. The key is `cacheKey({ source, converter, revision, options })`: the sha256 of the input, the converter id, its `revision`, and a hash of the converter's own options (`model`, `retention`, and for vision `route`), the `hints`, the `ocr` options, the `limits` other than `timeoutMs` and `maxMemoryMb`, and whether assets were asked for. A hit is returned without a request, so it needs no key. `force: true` converts again and replaces the entry. `estimate` is never cached.
+A converter that is not deterministic is cached, so the same input does not cost twice. The key is `cacheKey({ source, converter, revision, options })`: the sha256 of the input, the converter id, its `revision`, and a hash of the converter's own options (`model`, `retention`, and for vision `route`), the `hints`, the `ocr` options, the `limits` other than `timeoutMs` and `maxMemoryMb`, `pages`, and whether assets were asked for. A hit is returned without a request, so it needs no key. `force: true` converts again and replaces the entry. `estimate` is never cached.
 
 The default is one in-memory cache per process, holding 64 entries. Pass `cache` to use another:
 
@@ -466,18 +483,38 @@ const small = memoryCache(8);
 
 `directoryCache(dir)` keeps one `<key>.json` file per result in `dir`, created if missing; an unreadable file is a miss. A `ConversionCache` is `{ get(key), set(key, { document, assets? }) }`, both async.
 
+## Chunks, outlines and citations
+
+These work on any canonical document, just converted or read back from a store.
+
+`chunk(document, { maxChars })` splits a document and its `children` into pieces for a search index. `maxChars` defaults to 2000 characters and is never passed. A chunk stays on one page, slide or sheet, starts at a heading when the one before it is at least half full, and is cut at a line or a space only when a block is longer than `maxChars`. No text is lost.
+
+| Field          | Holds                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `path`         | Which document it is in, as indexes into `children`: `[]` for the file itself, `[0]` for its first attachment.     |
+| `start`, `end` | Offsets into that document's `markdown`. `text` is the slice between them.                                         |
+| `headings`     | The titles above it, outermost first. Put them in front of the text you embed.                                     |
+| `kinds`        | The kinds of block in it: `heading`, `paragraph`, `list`, `table`, `code`, `quote` or `other`.                     |
+| `anchors`      | Where it came from. The range of a sheet is narrowed to the chunk's own rows when they match the range one to one. |
+| `header`       | The header row, when the chunk continues a table that an earlier chunk began.                                      |
+
+`outline(document)` lists the headings: `level`, `title`, `path` (the titles above it and its own), `anchors`, and the `start` and `end` of its section. Use it to show what is in a long file, then read one section with `markdown.slice(start, end)`.
+
+`cite(anchors)` writes anchors for a person: `page 4`, `slide 2`, `Budget!A1:B3`, `00:01:05–00:02:10` or a section's name; it is empty for no anchors.
+
 ## Other exports
 
-| Export                                                                                                                                                                                                                                                   | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `canonicalDocumentSchema`                                                                                                                                                                                                                                | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `serialize(tree)`                                                                                                                                                                                                                                        | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `toMarkdownOptions`                                                                                                                                                                                                                                      | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `azureDocumentIntelligenceConverter`, `azureContentUnderstandingConverter`, `googleDocumentAiConverter`, `textractConverter`, `contextDevConverter`, `jinaReaderConverter`, `mistralOcrConverter`, `reductoConverter`, `visionConverter`, `visionPrompt` | The [hosted converters](#hosted-converters) and the fixed prompts of the vision one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `memoryCache`, `directoryCache`, `cacheKey`, `priceTable`                                                                                                                                                                                                | The [cache](#caching) constructors and key, and the price table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `AnchorBook`                                                                                                                                                                                                                                             | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`                                                                                    | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Types                                                                                                                                                                                                                                                    | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`, `HostedOptions`, `AzureOptions`, `AzureDocumentIntelligenceOptions`, `AzureContentUnderstandingOptions`, `GoogleDocumentAiOptions`, `TextractOptions`, `ContextDevOptions`, `JinaReaderOptions`, `MistralOcrOptions`, `ReductoOptions`, `VisionOptions`, `VisionRoute`, `ConversionCache`, `CachedConversion`, `CacheKeyParts`, `PriceEntry`, `PriceQuote`, `Retention`. |
+| Export                                                                                                                                                                                                                                                   | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canonicalDocumentSchema`                                                                                                                                                                                                                                | The JSON Schema (draft 2020-12) of the output. See [format.md](format.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `chunk`, `outline`, `cite`                                                                                                                                                                                                                               | See [Chunks, outlines and citations](#chunks-outlines-and-citations).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `serialize(tree)`                                                                                                                                                                                                                                        | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `toMarkdownOptions`                                                                                                                                                                                                                                      | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `azureDocumentIntelligenceConverter`, `azureContentUnderstandingConverter`, `googleDocumentAiConverter`, `textractConverter`, `contextDevConverter`, `jinaReaderConverter`, `mistralOcrConverter`, `reductoConverter`, `visionConverter`, `visionPrompt` | The [hosted converters](#hosted-converters) and the fixed prompts of the vision one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `memoryCache`, `directoryCache`, `cacheKey`, `priceTable`                                                                                                                                                                                                | The [cache](#caching) constructors and key, and the price table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `AnchorBook`                                                                                                                                                                                                                                             | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `textConverter`                                                                   | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Types                                                                                                                                                                                                                                                    | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `PageRanges`, `Chunk`, `ChunkOptions`, `OutlineEntry`, `BlockKind`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`, `HostedOptions`, `AzureOptions`, `AzureDocumentIntelligenceOptions`, `AzureContentUnderstandingOptions`, `GoogleDocumentAiOptions`, `TextractOptions`, `ContextDevOptions`, `JinaReaderOptions`, `MistralOcrOptions`, `ReductoOptions`, `VisionOptions`, `VisionRoute`, `ConversionCache`, `CachedConversion`, `CacheKeyParts`, `PriceEntry`, `PriceQuote`, `Retention`. |
 
 ## Public declarations
 
@@ -497,6 +534,8 @@ export interface ConvertOptions {
   name?: string;
   hints?: Hints;
   ocr?: OcrOptions;
+  pages?: string;
+  signal?: AbortSignal;
   limits?: Partial<Limits>;
   converter?: string;
   converters?: Converter[];
@@ -550,6 +589,7 @@ export interface Converter {
   readonly retention?: Retention;
   readonly paid: boolean;
   readonly deterministic: boolean;
+  readonly selectsPages?: boolean;
   readonly options?: Readonly<Record<string, unknown>>;
   available(): Promise<boolean>;
   unavailableReason?(): Promise<string | undefined>;
@@ -565,6 +605,8 @@ export interface ConverterInput {
   limits: Limits;
   depth: number;
   ocr?: OcrOptions;
+  pages?: PageRanges;
+  signal?: AbortSignal;
   keepAssets?: boolean;
   convertChild?: (child: {
     bytes: Uint8Array;
@@ -572,6 +614,8 @@ export interface ConverterInput {
     hints?: Hints;
   }) => Promise<CanonicalDocument>;
 }
+
+export type PageRanges = readonly (readonly [from: number, to: number])[];
 
 export interface ConverterResult {
   tree: Root;
@@ -665,6 +709,8 @@ export declare const liteparseConverter: Converter;
 export declare const markdownConverter: Converter;
 
 export declare const pdfConverter: Converter;
+
+export declare const textConverter: Converter;
 
 export declare const xlsxConverter: Converter;
 ```
@@ -898,6 +944,42 @@ export declare function serialize(tree: Root): {
 };
 
 export declare const toMarkdownOptions: Options;
+```
+
+### Chunk, outline and citation types
+
+```ts
+export declare function chunk(document: CanonicalDocument, options?: ChunkOptions): Chunk[];
+
+export declare function cite(anchors: readonly Anchor[]): string;
+
+export declare function outline(document: CanonicalDocument): OutlineEntry[];
+
+export interface Chunk {
+  path: number[];
+  start: number;
+  end: number;
+  text: string;
+  headings: string[];
+  kinds: BlockKind[];
+  anchors: Anchor[];
+  header?: string;
+}
+
+export interface ChunkOptions {
+  maxChars?: number;
+}
+
+export interface OutlineEntry {
+  level: number;
+  title: string;
+  path: string[];
+  start: number;
+  end: number;
+  anchors: Anchor[];
+}
+
+export type BlockKind = "heading" | "paragraph" | "list" | "table" | "code" | "quote" | "other";
 ```
 
 ### Conversion errors

@@ -14,6 +14,8 @@ import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
 import { detectMediaType } from "./detect.ts";
+import { end, newState } from "./native.ts";
+import { countSelected, formatPages, type PageRanges, parsePages, selectPages } from "./pages.ts";
 import type { Registry } from "./registry.ts";
 import { toCanonical } from "./serialize.ts";
 import { scanZip } from "./zip.ts";
@@ -27,6 +29,10 @@ export interface ConvertOptions {
   hints?: Hints;
   /** OCR data the caller allows converters to load; without it no OCR data is loaded or downloaded. */
   ocr?: OcrOptions;
+  /** Pages, slides or sheets to convert, counted from 1, such as `"1-3,7,12-"`; default: all. */
+  pages?: string;
+  /** Cancels the call, which then rejects with the signal's reason. */
+  signal?: AbortSignal;
   /** Overrides of `defaultLimits`. */
   limits?: Partial<Limits>;
   /** Id of the converter to use; required for one that leaves the machine. */
@@ -79,7 +85,12 @@ function tooBig(limits: Limits): ConvertError {
 }
 
 /** Reads the whole input, refusing as soon as it passes `maxBytes`. Always returns a fresh buffer. */
-export async function readInput(input: ConvertInput, limits: Limits): Promise<Uint8Array> {
+export async function readInput(
+  input: ConvertInput,
+  limits: Limits,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  signal?.throwIfAborted();
   if (input instanceof Uint8Array || input instanceof ArrayBuffer) {
     const view = input instanceof Uint8Array ? input : new Uint8Array(input);
     if (view.byteLength > limits.maxBytes) throw tooBig(limits);
@@ -88,6 +99,7 @@ export async function readInput(input: ConvertInput, limits: Limits): Promise<Ui
   const chunks: Uint8Array[] = [];
   let total = 0;
   const take = (chunk: Uint8Array): void => {
+    signal?.throwIfAborted();
     total += chunk.byteLength;
     if (total > limits.maxBytes) throw tooBig(limits);
     chunks.push(chunk);
@@ -143,6 +155,8 @@ export interface PipelineOptions {
   ocr?: OcrOptions;
   limits: Limits;
   converter?: string;
+  pages?: PageRanges;
+  signal?: AbortSignal;
   registry: Registry;
   depth: number;
   assets?: AssetStore;
@@ -161,6 +175,17 @@ async function prepare(
   const input: ConverterInput = { bytes, mediaType, hints, limits, depth: options.depth };
   if (name !== undefined) input.name = name;
   if (options.ocr !== undefined) input.ocr = options.ocr;
+  if (options.signal !== undefined) input.signal = options.signal;
+  if (options.pages !== undefined) {
+    if (converter.leavesMachine && !converter.selectsPages) {
+      throw new ConvertError(
+        "invalid_input",
+        `${converter.id} sends the whole file, so it cannot take pages`,
+        { option: "pages", converter: converter.id },
+      );
+    }
+    input.pages = options.pages;
+  }
   return { converter, input };
 }
 
@@ -239,13 +264,15 @@ export async function runPipeline(
   };
   try {
     const forecast = await converter.estimate(input);
-    if (forecast.pagesExact && forecast.pages > limits.maxPages) {
+    const pages = input.pages ? countSelected(input.pages, forecast.pages) : forecast.pages;
+    if (forecast.pagesExact && pages > limits.maxPages) {
       throw refuse(
         "maxPages",
-        `The input has ${forecast.pages} pages, more than the limit of ${limits.maxPages}`,
+        `The input has ${pages} pages to convert, more than the limit of ${limits.maxPages}`,
       );
     }
     const result = await converter.convert(input);
+    if (input.pages) selectPages(result, input.pages, forecast);
     if (store) keepAssetBytes(result, store, limits);
     delete result.assetBytes;
     const language = input.hints.language;
@@ -269,26 +296,101 @@ function timeoutError(limits: Limits): ConvertError {
   return refuse("timeoutMs", `Conversion took longer than ${limits.timeoutMs} ms`);
 }
 
-/** Races `work` against the time limit; the work is abandoned on expiry. */
-export async function withTimeout<T>(work: Promise<T>, limits: Limits): Promise<T> {
+/** Races `work` against the time limit and the caller's signal; the work is abandoned when either ends it. */
+export async function withTimeout<T>(
+  work: Promise<T>,
+  limits: Limits,
+  signal?: AbortSignal,
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
+  let cancel: (() => void) | undefined;
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(timeoutError(limits)), limits.timeoutMs);
+    cancel = () => reject(signal?.reason);
+    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) cancel();
   });
   try {
     return await Promise.race([work, expired]);
   } finally {
     clearTimeout(timer);
+    if (cancel) signal?.removeEventListener("abort", cancel);
   }
 }
 
 type Task = "convert" | "convertAssets" | "estimate";
 type WorkerReply = { ok: true; result: unknown } | { ok: false; error: ErrorRecord };
 
-export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints"> {
+export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints" | "signal"> {
   task: Task;
+  /** See `native.ts`. */
+  state: SharedArrayBuffer;
   hints?: Hints;
   bytes: Uint8Array;
+}
+
+/** How long a worker started ahead waits for a call before it is stopped. */
+const SPARE_IDLE_MS = 10_000;
+
+let spare: { worker: Worker; maxMemoryMb: number; stop: () => void } | undefined;
+let calls = 0;
+
+/**
+ * A worker takes over Node's own flags, but its file refuses `--input-type`, which code given to `node -e`
+ * needs. Only then the flags are named one by one: those that load code first or resolve it.
+ */
+function workerArgv(argv: readonly string[]): { execArgv?: string[] } {
+  if (!argv.some((a) => a.startsWith("--input-type"))) return {};
+  const kept = /^(?:--(?:import|require|conditions|experimental-loader|loader)|-r|-C)(=|$)/;
+  return {
+    execArgv: argv.flatMap((a, i) => {
+      const flag = kept.exec(a);
+      return flag ? (flag[1] === "=" ? [a] : [a, argv[i + 1] ?? ""]) : [];
+    }),
+  };
+}
+
+function startWorker(maxMemoryMb: number): Worker {
+  const url = new URL(
+    import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js",
+    import.meta.url,
+  );
+  return new Worker(url, {
+    ...workerArgv(process.execArgv),
+    resourceLimits: {
+      maxOldGenerationSizeMb: maxMemoryMb,
+      maxYoungGenerationSizeMb: Math.max(16, Math.min(128, Math.floor(maxMemoryMb / 8))),
+      stackSizeMb: 4,
+    },
+  });
+}
+
+/**
+ * A worker for one call. Each file gets its own, so none can affect the next; from a process's second
+ * call on, the next worker is started ahead, since starting one takes longer than most conversions.
+ */
+function takeWorker(maxMemoryMb: number): Worker {
+  const ready = spare?.maxMemoryMb === maxMemoryMb ? spare : undefined;
+  ready?.stop();
+  const worker = ready?.worker ?? startWorker(maxMemoryMb);
+  worker.ref();
+  if (++calls > 1 && spare === undefined) {
+    const next = startWorker(maxMemoryMb);
+    next.unref();
+    const drop = () => {
+      stop();
+      void next.terminate();
+    };
+    const timer = setTimeout(drop, SPARE_IDLE_MS).unref();
+    const stop = () => {
+      clearTimeout(timer);
+      next.off("error", drop).off("exit", drop);
+      if (spare?.worker === next) spare = undefined;
+    };
+    next.on("error", drop).on("exit", drop);
+    spare = { worker: next, maxMemoryMb, stop };
+  }
+  return worker;
 }
 
 function runInWorker<T>(
@@ -297,39 +399,33 @@ function runInWorker<T>(
   options: ConvertOptions,
   limits: Limits,
 ): Promise<T> {
-  const workerUrl = new URL(
-    import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js",
-    import.meta.url,
-  );
+  const state = newState();
   const workerData: WorkerData = {
     task,
+    state,
     bytes,
     name: options.name,
     hints: options.hints,
     ocr: options.ocr,
     limits,
     converter: options.converter,
+    pages: options.pages === undefined ? undefined : parsePages(options.pages),
     depth: 0,
   };
+  const { signal } = options;
   return new Promise<T>((resolve, reject) => {
-    const worker = new Worker(workerUrl, {
-      workerData,
-      resourceLimits: {
-        maxOldGenerationSizeMb: limits.maxMemoryMb,
-        maxYoungGenerationSizeMb: Math.max(16, Math.min(128, Math.floor(limits.maxMemoryMb / 8))),
-        stackSizeMb: 4,
-      },
-      transferList: [bytes.buffer as ArrayBuffer],
-    });
+    const worker = takeWorker(limits.maxMemoryMb);
     let settled = false;
     const finish = (fn: () => void): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       clearInterval(watch);
-      void worker.terminate();
+      signal?.removeEventListener("abort", cancel);
+      end(worker, state);
       fn();
     };
+    const cancel = () => finish(() => reject(signal?.reason));
     const timer = setTimeout(() => finish(() => reject(timeoutError(limits))), limits.timeoutMs);
     const tooMuchMemory = () =>
       refuse("maxMemoryMb", `Conversion used more than ${limits.maxMemoryMb} MiB`);
@@ -361,6 +457,9 @@ function runInWorker<T>(
         reject(new ConvertError("convert_failed", `Worker exited with code ${code}`, {})),
       ),
     );
+    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) return cancel();
+    worker.postMessage(workerData, [bytes.buffer as ArrayBuffer]);
   });
 }
 
@@ -376,7 +475,9 @@ export async function dispatch<T>(
   options: ConvertOptions,
 ): Promise<T> {
   const limits = resolveLimits(options.limits);
-  const bytes = await readInput(input, limits);
+  const pages = options.pages === undefined ? undefined : parsePages(options.pages);
+  const { signal } = options;
+  const bytes = await readInput(input, limits, signal);
   const own = options.converters ?? [];
   if (own.length === 0) return runInWorker<T>(task, bytes, options, limits);
   const { defaultRegistry } = await import("./converters/index.ts");
@@ -393,6 +494,8 @@ export async function dispatch<T>(
     ocr: options.ocr,
     limits,
     converter: options.converter,
+    pages,
+    signal,
     registry,
     depth: 0,
   };
@@ -403,10 +506,10 @@ export async function dispatch<T>(
         document,
         assets: assets.bytes,
       }));
-      return withTimeout(work as Promise<T>, limits);
+      return withTimeout(work as Promise<T>, limits, signal);
     }
     const work = task === "estimate" ? runEstimate(bytes, pipeline) : runPipeline(bytes, pipeline);
-    return withTimeout(work as Promise<T>, limits);
+    return withTimeout(work as Promise<T>, limits, signal);
   };
   if (chosen.deterministic || task === "estimate") return run();
   const cache = options.cache ?? defaultCache;
@@ -421,6 +524,7 @@ export async function dispatch<T>(
       // How long a call may take and how much heap it may use do not change its result.
       limits: { ...limits, timeoutMs: undefined, maxMemoryMb: undefined },
       assets: task === "convertAssets",
+      ...(pages ? { pages: formatPages(pages) } : {}),
     }),
   });
   if (options.force !== true) {
@@ -434,6 +538,11 @@ export async function dispatch<T>(
     }
   }
   const result = await run();
+  const made = (
+    task === "convertAssets" ? (result as DocumentWithAssets).document : result
+  ) as CanonicalDocument;
+  // A page the service failed on may be read next time.
+  if (made.warnings.some((w) => w.code === "page_failed")) return result;
   if (task === "convertAssets") {
     const { document, assets } = result as DocumentWithAssets;
     await cache.set(key, { document, assets });

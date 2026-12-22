@@ -18,10 +18,13 @@ import type { InlineMath, Math as MathBlock } from "mdast-util-math";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Asset, DocumentMetadata, Warning } from "../document.ts";
+import { readCfb } from "../cfb.ts";
 import { ConvertError, refuse } from "../errors.ts";
 import { unescapeXml } from "../xml.ts";
+import { inPages } from "../pages.ts";
 import { scanZip, zipEntryNames } from "../zip.ts";
 import { a1Column } from "./csv.ts";
+import { xlsSheets } from "./xls.ts";
 
 type Anydoc = typeof import("@firecrawl/anydoc-wasm");
 export type Doc = ReturnType<Anydoc["toDocument"]>;
@@ -37,6 +40,9 @@ const ODT = "application/vnd.oasis.opendocument.text";
 const ODS = "application/vnd.oasis.opendocument.spreadsheet";
 const ODP = "application/vnd.oasis.opendocument.presentation";
 const RTF = "application/rtf";
+const DOC = "application/msword";
+const PPT = "application/vnd.ms-powerpoint";
+const XLS = "application/vnd.ms-excel";
 const EPUB = "application/epub+zip";
 
 /** Macro-enabled variants are read by the parser of their macro-free sibling. */
@@ -50,6 +56,10 @@ const formats: Record<string, Format> = {
   [ODS]: "ods",
   [ODP]: "odp",
   [RTF]: "rtf",
+  [DOC]: "doc",
+  [PPT]: "ppt",
+  // anydoc tells the binary workbook from its signature.
+  [XLS]: "xlsx",
   [EPUB]: "epub",
 };
 
@@ -86,7 +96,8 @@ function rfc3339(value: string | undefined): string | undefined {
   return Number.isNaN(Date.parse(out)) ? undefined : out;
 }
 
-const isZip = (mediaType: string) => mediaType !== RTF;
+const isLegacy = (mediaType: string) => [DOC, PPT, XLS].includes(mediaType);
+const isZip = (mediaType: string) => mediaType !== RTF && !isLegacy(mediaType);
 const isOoxml = (mediaType: string) => [DOCX, DOCM, PPTX, PPTM, XLSB].includes(mediaType);
 const isOdf = (mediaType: string) => [ODT, ODS, ODP].includes(mediaType);
 
@@ -270,6 +281,8 @@ interface PackageInfo {
   /** Source's own page or slide count. */
   pages?: number;
   macros: boolean;
+  /** Hidden sheets of a legacy workbook, which anydoc leaves out. */
+  hiddenSheets?: string[];
   /** Whether a Word file holds text marked hidden. */
   hiddenText?: boolean;
   /** Count of external references that nothing fetches. */
@@ -278,12 +291,26 @@ interface PackageInfo {
 
 function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
   const info: PackageInfo = { metadata: {}, macros: false, external: 0 };
+  if (isLegacy(mediaType)) {
+    info.macros = readCfb(bytes)?.entries.some((e) => /^_?VBA/i.test(e.name)) ?? false;
+    const sheets = mediaType === XLS ? xlsSheets(bytes) : undefined;
+    if (sheets) {
+      const hidden = sheets.filter((s) => s.hidden).map((s) => s.name);
+      info.metadata.properties = {
+        sheets: sheets.map((s) => s.name),
+        ...(hidden.length > 0 ? { hiddenSheets: hidden } : {}),
+      };
+      info.hiddenSheets = hidden;
+    }
+    return info;
+  }
   if (!isZip(mediaType)) return info;
   const parts = readParts(bytes, (n) => {
     const lower = n.toLowerCase();
     return (
       lower.endsWith(".rels") ||
       lower === "word/document.xml" ||
+      lower === "ppt/presentation.xml" ||
       lower === "docprops/core.xml" ||
       lower === "docprops/app.xml" ||
       lower === "meta.xml" ||
@@ -324,7 +351,10 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
     const count = Number(
       tagTexts(app, mediaType === DOCX || mediaType === DOCM ? "Pages" : "Slides")[0],
     );
-    if (Number.isInteger(count) && count >= 1) info.pages = count;
+    // A deck's own list of slides; the count its properties declare is optional and can be stale.
+    const slides = parts["ppt/presentation.xml"]?.match(/<(?:\w+:)?sldId\b[^>]*\/>/g)?.length;
+    if (slides) info.pages = slides;
+    else if (Number.isInteger(count) && count >= 1) info.pages = count;
   } else if (isOdf(mediaType)) {
     const meta = parts["meta.xml"] ?? "";
     const title = tagTexts(meta, "dc:title")[0];
@@ -338,8 +368,10 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
     const modified = rfc3339(tagTexts(meta, "dc:date")[0]);
     if (modified) md.modified = modified;
     const count = Number(/meta:page-count="(\d+)"/.exec(meta)?.[1]);
-    if (Number.isInteger(count) && count >= 1) info.pages = count;
     const content = parts["content.xml"] ?? "";
+    const slides = mediaType === ODP ? content.match(/<draw:page\b/g)?.length : undefined;
+    if (slides) info.pages = slides;
+    else if (Number.isInteger(count) && count >= 1) info.pages = count;
     info.external = (
       content.match(
         /<draw:(?:object|object-ole|image|plugin|floating-frame)\b[^>]*xlink:href="(?:https?|ftp|file):/gi,
@@ -759,10 +791,27 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
       ),
     ].map(([tag]) => [/\sId="([^"]*)"/.exec(tag)?.[1], /\sTarget="([^"]*)"/.exec(tag)?.[1] ?? ""]),
   );
-  const hidden = new Set<number>();
-  items.forEach((item, i) => {
+  const parts = items.map((item) => {
     const target = targets.get(/\sr:id="([^"]*)"/.exec(item)?.[1]) ?? "";
-    const part = files[target.startsWith("/") ? target.slice(1) : `ppt/${target}`];
+    return target.startsWith("/") ? target.slice(1) : `ppt/${target}`;
+  });
+  // Pictures and other media are most of a deck, so a slide's package holds only those it may show:
+  // the ones that its own relationships name, or those of anything but another slide.
+  const relsOf = (part: string) => part.replace(/([^/]+)$/, "_rels/$1.rels");
+  const slideRels = new Set(parts.map(relsOf));
+  const media = Object.keys(files).filter((name) => name.startsWith("ppt/media/"));
+  const rest = { ...files };
+  for (const name of media) delete rest[name];
+  const mediaIn = (rels: string): string[] => {
+    const xml = strFromU8(files[rels] ?? new Uint8Array());
+    return media.filter((name) => xml.includes(name.slice("ppt/media/".length)));
+  };
+  const shared = Object.keys(files)
+    .filter((name) => name.endsWith(".rels") && !slideRels.has(name))
+    .flatMap(mediaIn);
+  const hidden = new Set<number>();
+  parts.forEach((name, i) => {
+    const part = files[name];
     if (part && /<(?:\w+:)?sld\b[^>]*\sshow="(?:0|false)"/.test(strFromU8(part))) hidden.add(i);
   });
   return {
@@ -772,8 +821,13 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
       const keep = items[index];
       const only = inner.replace(/<(?:\w+:)?sldId\b[^>]*\/>/g, (m) => (m === keep ? m : ""));
       const kept = xml.replace(inner, only);
+      const shown = [...shared, ...mediaIn(relsOf(parts[index] ?? ""))];
       return zipSync(
-        { ...files, "ppt/presentation.xml": new TextEncoder().encode(kept) },
+        {
+          ...rest,
+          ...Object.fromEntries(shown.map((name) => [name, files[name] as Uint8Array])),
+          "ppt/presentation.xml": new TextEncoder().encode(kept),
+        },
         { level: 0 },
       );
     },
@@ -811,7 +865,7 @@ function failure(error: unknown, id: string): ConvertError {
 
 export const anydocConverter: Converter = {
   id: "anydoc",
-  revision: "3",
+  revision: "4",
   accepts: Object.keys(formats),
   leavesMachine: false,
   paid: false,
@@ -872,8 +926,11 @@ export const anydocConverter: Converter = {
 
       if (variants) {
         let failed = 0;
+        let tried = 0;
         for (let i = 0; i < variants.count; i++) {
           const slide = i + 1;
+          if (input.pages && !inPages(input.pages, slide)) continue;
+          tried++;
           try {
             mapper.add(parse(variants.build(i)), { kind: "slide", slide }, `s${slide}-`);
             if (variants.hidden?.has(i)) {
@@ -894,20 +951,27 @@ export const anydocConverter: Converter = {
             });
           }
         }
-        if (failed === variants.count)
+        if (failed > 0 && failed === tried)
           throw new ConvertError("convert_failed", "No slide could be converted", {
             converter: "anydoc",
           });
       } else {
         const bytes = input.mediaType === XLSB ? standardXlsbBundles(input.bytes) : input.bytes;
+        const xls = input.mediaType === XLS ? xlsSheets(bytes) : undefined;
         const place: Placement =
-          input.mediaType === ODS || input.mediaType === XLSB
+          input.mediaType === XLS
             ? {
                 kind: "sheet",
-                first: firstSheetName(bytes, input.mediaType),
-                ranges: input.mediaType === XLSB ? xlsbUsedRanges(bytes) : undefined,
+                first: xls?.find((s) => !s.hidden && s.range)?.name,
+                ranges: new Map(xls?.flatMap((s) => (s.range ? [[s.name, s.range]] : []))),
               }
-            : { kind: "section" };
+            : input.mediaType === ODS || input.mediaType === XLSB
+              ? {
+                  kind: "sheet",
+                  first: firstSheetName(bytes, input.mediaType),
+                  ranges: input.mediaType === XLSB ? xlsbUsedRanges(bytes) : undefined,
+                }
+              : { kind: "section" };
         mapper.add(parse(bytes), place);
       }
     } catch (error) {
@@ -922,6 +986,12 @@ export const anydocConverter: Converter = {
       }
     }
 
+    if (info.hiddenSheets?.length) {
+      warnings.push({
+        code: "hidden_text_removed",
+        message: `Hidden sheets were left out: ${info.hiddenSheets.join(", ")}.`,
+      });
+    }
     if (info.hiddenText) {
       warnings.push({
         code: "hidden_text_kept",

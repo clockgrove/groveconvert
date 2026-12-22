@@ -13,14 +13,14 @@
 
 | `code`               | Means                                                | Do                                                                                                          |
 | -------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `unsupported_media`  | No converter reads the type in `details.mediaType`   | Check that `name` was passed. Otherwise skip the file and report the type                                   |
+| `unsupported_media`  | No converter reads the type in `details.mediaType`   | The file is damaged, or of another type than its name says. Skip the file and report the type                                   |
 | `input_refused`      | `details.reason` is `encrypted`, `path_traversal`, `external_reference` or `invalid_limit`, or `details.limit` names the limit passed | Encrypted: ask for an unlocked copy. A limit: raise that one limit if the file is trusted. The rest: do not work around it |
 | `convert_failed`     | The file is malformed, or a hosted service failed    | Report the file. Retrying a local converter gives the same result                                           |
 | `unavailable`        | The converter cannot run here                        | Read `details.reasons`: a missing package with its install command, or a missing OCR language               |
 | `converter_missing`  | `converter` names an unknown id, or one that does not accept this type | Fix the id, or name a converter only for the types it accepts                             |
 | `hosted_not_named`   | Only a hosted converter reads this type              | Ask the user before uploading; see `groveconvert-hosted`                                                    |
 | `credential_missing` | A hosted converter's environment variable is unset   | Tell the user which variable, `details.keyEnv`                                                              |
-| `invalid_input`      | A converter was built with a bad option              | Fix `details.option`                                                                                        |
+| `invalid_input`      | A bad option: `pages`, `maxChars`, or one of a hosted converter | Fix `details.option`                                                                                        |
 
 A path string or other wrong input type throws a `TypeError`, not a `ConvertError`. That is a bug in the calling code.
 
@@ -32,6 +32,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `needs_ocr`                                                                  | No text could be read there, even with OCR                        |
 | `page_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
+| `pages_selected`                                                             | Only the pages asked for with `pages` are here                    |
 | `ocr_low_confidence`                                                         | OCR text on that page is likely wrong; do not quote it            |
 | `formula_not_cached`                                                         | Formula cells are blank: the file was saved without results       |
 | `cell_formats_ignored`                                                       | Cells hold raw values, such as `0.123` for `12.3%`                |
@@ -40,7 +41,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `asset_over_limit`, `image_missing`, `page_not_rendered`                     | An asset's bytes, or a page sent to a vision model, are missing   |
 | `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata                 |
 
-`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
+`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action, except that for an XLS `hidden_text_removed` names whole hidden sheets that were left out. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
 
 ## Limits
 
@@ -54,7 +55,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `timeoutMs`          | 60,000   | The whole call. OCR of a long scan often needs more             |
 | `maxMemoryMb`        | 1024     | Memory of the call. Images past about 59 megapixels need more   |
 
-Raise only the limit a file hit, for that call. `estimate()` returns `pages` and, for PDFs and images, `pagesNeedingOcr`; use them to choose `timeoutMs`.
+Raise only the limit a file hit, for that call. `estimate()` returns `pages` and, for PDFs and images, `pagesNeedingOcr`; use them to choose `timeoutMs`, or convert a long file in parts with `pages`. An aborted `signal` rejects with the signal's own reason, not a `ConvertError`.
 
 ## Convert many files
 

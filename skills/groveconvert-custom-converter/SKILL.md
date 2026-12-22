@@ -62,7 +62,7 @@ In TypeScript, type it as `Converter` from the package and install `@types/mdast
 
 ## Start from a built-in when you can
 
-The built-in converters are exported (`csvConverter`, `xlsxConverter`, `htmlConverter`, `markdownConverter`, `captionsConverter`, `emailConverter`, `anydocConverter`, `pdfConverter`, `liteparseConverter`). To change how a format is written, not how it is read, call one inside your own `convert` and edit its tree. You keep its encoding detection, warnings and metadata:
+The built-in converters are exported (`csvConverter`, `xlsxConverter`, `htmlConverter`, `markdownConverter`, `captionsConverter`, `emailConverter`, `anydocConverter`, `pdfConverter`, `liteparseConverter`, `textConverter`). To change how a format is written, not how it is read, call one inside your own `convert` and edit its tree. You keep its encoding detection, warnings and metadata:
 
 ```js
 // csv-no-table.mjs
@@ -114,13 +114,14 @@ Know what the built-in leaves out before you derive locations from it. The CSV c
 - **Be honest in the flags.** `leavesMachine: true` if content goes to any service, even an internal one: that forces callers to name it and is recorded in the result. `deterministic: false` if the same input can give different output: that turns caching on. For such a converter, put every setting that changes the output in `options`, or the cache returns results from old settings. Never put a secret there.
 - **Raise `revision` whenever the output changes.** It is the cache key and tells callers to convert again.
 - **Warn, do not hide.** Push `{ code, message, anchor }` to `warnings` for a part you skipped. Throw `ConvertError("convert_failed", message, { converter, mediaType })` only when nothing useful came out; other errors are wrapped the same way.
+- **Say whether you read `input.pages`.** The caller's `pages` option arrives as `[from, to]` pairs. A local converter may ignore it, since the other pages are dropped from its result by their anchors. One with `leavesMachine: true` must send only those pages and set `selectsPages: true`, or the call is refused.
 - **Return asset bytes only when `input.keepAssets` is true**, in `assetBytes`, a `Map` keyed by the lowercase hex sha256 also listed on the asset.
 
 ## Safety
 
 A custom converter runs in the calling thread, not in a worker. `timeoutMs` stops waiting for it but does not stop the work, and there is no memory cap. So:
 
-- Bound the work with `input.limits`, and kill child processes at `input.limits.timeoutMs`.
+- Bound the work with `input.limits`, and kill child processes at `input.limits.timeoutMs` or when `input.signal` aborts.
 - Run external tools with `execFile` or `spawn` and a fixed argument list, never a shell string, and never let the file's own name choose a path. Write the bytes to a new temporary directory and remove it in `finally`.
 - Do not follow links or load files that the document refers to.
 

@@ -1,3 +1,4 @@
+import { runNative } from "./native.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -129,10 +130,10 @@ function wrap(raw: RawModule, convert: (data: Uint8Array) => Buffer | Uint8Array
       this.#inner = new raw.LiteParse(config);
     }
     parse(data: Uint8Array): Promise<LiteParseResult> {
-      return this.#inner.parse(convert(data));
+      return runNative(() => this.#inner.parse(convert(data)));
     }
     isComplex(data: Uint8Array): Promise<PageComplexity[]> {
-      return this.#inner.isComplex(convert(data));
+      return runNative(() => this.#inner.isComplex(convert(data)));
     }
   }
   return { LiteParse: Wrapped };

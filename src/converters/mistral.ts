@@ -20,6 +20,7 @@ import {
   hostedFailure,
   quote,
   readKey,
+  hostedFetch,
 } from "../hosted.ts";
 import { loadPeer, mistralPeer, peerProblem } from "../peers.ts";
 
@@ -217,7 +218,7 @@ export function mistralOcrConverter(options: MistralOcrOptions): Converter {
         const client = new sdk.Mistral({
           apiKey: key,
           ...(options.serverURL ? { serverURL: options.serverURL } : {}),
-          httpClient: new sdk.HTTPClient({ fetcher: options.fetch ?? globalThis.fetch }),
+          httpClient: new sdk.HTTPClient({ fetcher: hostedFetch(input, options.fetch) }),
           retryConfig: { strategy: "none" },
           timeoutMs: input.limits.timeoutMs,
         });
