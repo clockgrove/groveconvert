@@ -186,3 +186,11 @@ test("a file over 25 MB is refused before it is sent", async () => {
   });
   assert.equal(requests.length, 0);
 });
+
+test("a language with no two-letter code is sent as its own code, and a region is kept", async () => {
+  const { transcriber, requests } = router({ ...replies.diarized, language: "zh-TW" });
+  const out = await transcribe({ bytes: wav }, { transcriber, language: "yue" });
+  const fields = Object.fromEntries(await (requests[0] as Request).formData());
+  assert.equal(fields.language, "yue");
+  assert.equal(out.language, "zh-TW");
+});

@@ -73,7 +73,7 @@ test("a recording is uploaded, submitted, read back and made into sentences with
     ["assemblyai", "1-assemblyai-stt-3-7-speakers", true, true, "provider-terms"],
   );
   const out = await transcribe({ bytes: wav }, { transcriber });
-  assert.equal(out.language, "en");
+  assert.equal(out.language, "en-US");
   assert.equal(out.audioS, replies.documented.audio_duration);
   assert.equal(out.segments[0]?.startS, 0.25);
   assert.equal(out.segments[0]?.speaker, undefined);
@@ -131,6 +131,20 @@ test("a language asked for is sent as it is, and voices are numbered as they are
   const one = assembly([completed([word("Hi.", 0, 400, "A")])]);
   const alone = await transcribe({ bytes: wav }, { transcriber: one.transcriber });
   assert.deepEqual(alone.segments, [{ startS: 0, endS: 0.4, text: "Hi." }]);
+});
+
+test("a language with no two-letter code, or with a region, keeps its meaning", async () => {
+  for (const [asked, sent, heard] of [
+    ["yue", "yue", "yue"],
+    ["haw", "haw", "haw"],
+    ["en-GB", "en_uk", "en_uk"],
+    ["pt-BR", "pt", "pt"],
+  ]) {
+    const { transcriber, bodies } = assembly([completed([], { language_code: heard })]);
+    const out = await transcribe({ bytes: wav }, { transcriber, language: asked });
+    assert.equal(JSON.parse(bodies[1] ?? "").language_code, sent, asked);
+    assert.equal(out.language, heard === "en_uk" ? "en-GB" : heard, asked);
+  }
 });
 
 test("a transcript still processing is asked for again after 3 seconds", async () => {

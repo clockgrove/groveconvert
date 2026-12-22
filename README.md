@@ -162,7 +162,7 @@ It is certainly very like the old portrait.
 
 [docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own model.
 
-**In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. `deepgramTranscriber`, `assemblyAiTranscriber`, `openRouterTranscriber` and `vercelTranscriber` work the same way, built from each service's documentation and not yet tried against the live service. In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
+**In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. `assemblyAiTranscriber` needs only a key too, and `openRouterTranscriber` needs a key and a model you choose. Both were built from each service's documentation and not yet tried against the live service. In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
 
 ## Example, start to finish
 
@@ -310,7 +310,7 @@ for (const doc of [local, hosted]) {
 | Source anchors | Page and position, slide, cells      | None                          |
 | Better at      | Digital files, and citing the source | Scans with columns or tables  |
 
-A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; ElevenLabs, Deepgram, AssemblyAI, OpenRouter, Vercel or Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
+A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; ElevenLabs, AssemblyAI, OpenRouter or Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
 
 ## Untrusted input
 

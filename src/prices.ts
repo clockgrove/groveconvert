@@ -104,24 +104,11 @@ export const priceTable: readonly PriceEntry[] = [
     note: "AssemblyAI-STT-3.7 at $0.21 an hour, and speaker labels at $0.02 an hour.",
   },
   {
-    converter: "deepgram",
-    model: "*",
-    usdPerPage: "unknown",
-    source: "https://deepgram.com/pricing",
-  },
-  {
     converter: "openrouter",
     model: "*",
     usdPerPage: "unknown",
     source: "https://openrouter.ai/models?output_modalities=transcription",
     note: "OpenRouter gives prices per token; an hourly rate is not stated.",
-  },
-  {
-    converter: "vercel-ai-gateway",
-    model: "*",
-    usdPerPage: "unknown",
-    source: "https://vercel.com/ai-gateway/models",
-    note: "Each model has its own hourly rate on that page.",
   },
   {
     converter: "vision:vercel-ai-gateway",

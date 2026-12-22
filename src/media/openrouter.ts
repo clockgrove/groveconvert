@@ -2,7 +2,7 @@ import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
-import { languageCode } from "./language.ts";
+import { languageCode, languageTag } from "./language.ts";
 import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber, TranscriptSegment, TranscriptWarning } from "./transcript.ts";
 
@@ -168,7 +168,7 @@ export function openRouterTranscriber(options: OpenRouterTranscriberOptions): Tr
       // With one voice, a name tells nothing apart.
       if (names.size < 2) for (const segment of segments) delete segment.speaker;
       const audioS = known ?? endS;
-      const heard = languageCode(reply.language);
+      const heard = languageTag(reply.language);
       onProgress?.({ audioS });
       return { segments, ...(heard ? { language: heard } : {}), audioS, warnings };
     },

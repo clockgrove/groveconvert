@@ -108,23 +108,6 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - Raise `limits.timeoutMs` for a long recording: the default 60 seconds covers upload and transcription.
 - For words and times without a document: `transcribe({ path }, { transcriber })`.
 
-## Deepgram
-
-No package to install. For audio and video. Built from the documentation and not tried against the live service.
-
-```js
-// deepgram.mjs
-import { deepgramTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
-
-const transcriber = deepgramTranscriber({ keyEnv: "DEEPGRAM_API_KEY" });
-export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
-```
-
-- Its id is `transcription`: pass `converter: "transcription"` with it.
-- `model` is `"nova-3"` by default. `speakers` is true by default.
-- Takes a file of up to 2 GB. The price is `"unknown"`: `estimate` gives `durationS` only.
-- `retention` defaults to `"provider-terms"`: Deepgram may keep the request to improve its models. `"zero"` opts out (`mip_opt_out`).
-
 ## AssemblyAI
 
 No package to install. For audio and video. Built from the documentation and not tried against the live service.
@@ -159,24 +142,6 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - `model` is required: ask the user which one. `speakers` is false by default, and a model that cannot tell voices apart refuses the request when it is true.
 - Takes a file of up to 25 MB. The price is `"unknown"`, since OpenRouter prices per token.
 - `retention` defaults to `"provider-terms"`. `"zero"` routes only to endpoints that keep nothing (`provider.zdr`).
-- A reply with no times becomes one segment with the warning `no_timestamps`. A 403 is `request_refused`, not a bad key.
-
-## Vercel AI Gateway transcription
-
-No package to install. For audio and video. Built from the documentation and not tried against the live service.
-
-```js
-// vercel-media.mjs
-import { transcriptionConverter, vercelTranscriber } from "@clockgrove/groveconvert/media";
-
-const transcriber = vercelTranscriber({ keyEnv: "AI_GATEWAY_API_KEY", model: "openai/whisper-1" });
-export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
-```
-
-- Its id is `transcription`: pass `converter: "transcription"` with it.
-- `model` is required: ask the user which one. There is no `speakers` option; the reply names no speakers.
-- Takes a file of about 400 MB at most, sent as base64. The price is `"unknown"`, because it depends on the model.
-- `retention` defaults to `"provider-terms"`. `"zero"` asks the gateway to use only providers that keep nothing.
 - A reply with no times becomes one segment with the warning `no_timestamps`. A 403 is `request_refused`, not a bad key.
 
 ## Azure Content Understanding

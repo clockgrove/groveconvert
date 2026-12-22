@@ -3,7 +3,7 @@ import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
-import { languageCode } from "./language.ts";
+import { languageTag } from "./language.ts";
 import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber } from "./transcript.ts";
 
@@ -53,6 +53,19 @@ function explain({ status, body }: ServiceReply): ServiceFault {
       : {}),
     ...(message ? { message } : {}),
   };
+}
+
+/**
+ * AssemblyAI's code for a language: `en_us`, `en_au` and `en_uk` for those Englishes, else the
+ * language subtag (`pt`, `yue`), the only form its `language_code` takes for any other language.
+ */
+function assemblyLanguage(said: string | undefined): string | undefined {
+  const tag = languageTag(said);
+  if (!tag) return undefined;
+  const [code, ...rest] = tag.split("-");
+  const region = rest.find((part) => /^[A-Z]{2}$/.test(part));
+  const english = { US: "en_us", AU: "en_au", GB: "en_uk" } as Record<string, string>;
+  return (code === "en" && region && english[region]) || code;
 }
 
 /** Transcribes with AssemblyAI: uploads the file, asks for the transcript and waits for it. */
@@ -106,7 +119,7 @@ export function assemblyAiTranscriber(options: AssemblyAiTranscriberOptions): Tr
         body: file,
         headers: { "content-type": "application/octet-stream" },
       })) as { upload_url?: string };
-      const spoken = languageCode(language);
+      const spoken = assemblyLanguage(language);
       const created = (await ask(`${API}/transcript`, {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -162,7 +175,7 @@ export function assemblyAiTranscriber(options: AssemblyAiTranscriberOptions): Tr
       const segments = speechSegments(words);
       // With one voice, a name tells nothing apart.
       if (names.size < 2) for (const segment of segments) delete segment.speaker;
-      const heard = languageCode(reply.language_code);
+      const heard = languageTag(reply.language_code);
       const audioS = reply.audio_duration ?? endS;
       onProgress?.({ audioS });
       return { segments, ...(heard ? { language: heard } : {}), audioS, warnings: [] };

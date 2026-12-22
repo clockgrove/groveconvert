@@ -232,20 +232,7 @@ It costs $0.20 for each hour of a recording ([ElevenLabs pricing](https://eleven
 
 A transcriber called with samples, such as the pieces from `audioChunks`, sends them as one WAV. A gap between two pieces is sent, and charged, as silence.
 
-These four were built from each service's documentation and have not been tried against the live services. Their tests use replies copied from that documentation. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one with its own `keyEnv` instead of `elevenLabsTranscriber`, and `estimate` sends nothing.
-
-**Deepgram.** [`deepgramTranscriber`](https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded) sends the file as it is to `POST /v1/listen`. Use a key in `DEEPGRAM_API_KEY`.
-
-| Option      | Meaning                                                                                                                                                                                                                                  |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                                                                                                    |
-| `model`     | `"nova-3"` by default                                                                                                                                                                                                                    |
-| `speakers`  | `true` by default: each segment says whose it is, as `Speaker 1`, `Speaker 2`, when there is more than one voice                                                                                                                         |
-| `retention` | `"provider-terms"` by default: Deepgram may keep the request to improve its models. `"zero"` sends `mip_opt_out=true`, which [opts out of that](https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program) |
-| `id`        | `"deepgram"` by default                                                                                                                                                                                                                  |
-| `fetch`     | The `fetch` to send with; default the global one                                                                                                                                                                                         |
-
-It takes a file of up to 2 GB; a larger one is refused before it is sent, and nothing is charged. The price is `"unknown"`: its [pricing page](https://deepgram.com/pricing) could not be read, so `estimate` gives the length only. The service's own error code is in `details.serviceCode`.
+`assemblyAiTranscriber` and `openRouterTranscriber` were built from each service's documentation and have not been tried against the live services. Their tests use replies copied from that documentation. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one instead of `elevenLabsTranscriber`, with its own `keyEnv`, and for OpenRouter a `model`. `estimate` sends nothing.
 
 **AssemblyAI.** [`assemblyAiTranscriber`](https://www.assemblyai.com/docs/speech-to-text/pre-recorded-audio) uploads the file, asks for the transcript and checks every 3 seconds until it is ready or `timeoutMs` (10 minutes by default) passes, which gives `service_failed` with `timeout`. Use a key in `ASSEMBLYAI_API_KEY`.
 
@@ -273,24 +260,12 @@ It takes a file of up to 2.2 GB. It costs $0.21 for each hour of a recording, an
 
 It takes a file of up to 25 MB. The price is `"unknown"`: OpenRouter states prices for a token, not for an hour. When a model gives text with no times, the transcript is one segment for the whole recording, with the warning `no_timestamps`. A 403 is a guardrail or a moderation flag, not a bad key, and gives `request_refused`.
 
-**Vercel AI Gateway.** [`vercelTranscriber`](https://vercel.com/docs/ai-gateway/modalities/speech-to-text) sends the file as base64 in a JSON body to the gateway, which passes it to the model you choose. Use a key in `AI_GATEWAY_API_KEY`.
-
-| Option      | Meaning                                                                                                                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                                                                             |
-| `model`     | Required, with no default. A transcription model the gateway lists, such as `"openai/whisper-1"`                                                                                                                  |
-| `retention` | `"provider-terms"` by default. `"zero"` sends `providerOptions.gateway.zeroDataRetention`, so the gateway uses only [providers that keep nothing](https://vercel.com/docs/ai-gateway/security-and-compliance/zdr) |
-| `id`        | `"vercel-ai-gateway"` by default                                                                                                                                                                                  |
-| `fetch`     | The `fetch` to send with; default the global one                                                                                                                                                                  |
-
-It has no `speakers` option, because the reply names no speakers. Vercel states no size limit; the most is about 400 MB, the largest file whose base64 fits in one JavaScript string, and a 413 from the gateway reads as `too_large`. The price is `"unknown"`, because it depends on the model you choose. As with OpenRouter, a reply with no times is one segment with `no_timestamps`, and a 403 gives `request_refused`.
-
-For any of them, the script above needs only two lines changed. For Deepgram:
+For either of them, the script above needs only two lines changed. For AssemblyAI:
 
 ```js
-import { deepgramTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
+import { assemblyAiTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
 
-const transcriber = deepgramTranscriber({ keyEnv: "DEEPGRAM_API_KEY" });
+const transcriber = assemblyAiTranscriber({ keyEnv: "ASSEMBLYAI_API_KEY" });
 ```
 
 ## Use your own transcriber
@@ -383,7 +358,7 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 | `input_refused`  | None, with `limit: "timeoutMs"`              | Raise `timeoutMs`                                                          |
 | `input_refused`  | `too_large`, with `service`                  | The hosted service does not take a file this large. Nothing was charged    |
 
-A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. Deepgram, AssemblyAI, OpenRouter and Vercel give `over_quota` for a spent account or a rate limit, with `retryAfterS` when the service says how long to wait, and `too_large` for a file over the service's limit. ElevenLabs gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
+A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. AssemblyAI and OpenRouter give `over_quota` for a spent account or a rate limit, with `retryAfterS` when the service says how long to wait, and `too_large` for a file over the service's limit. ElevenLabs gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
 
 `transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 
@@ -656,17 +631,6 @@ export interface ElevenLabsTranscriberOptions {
 
 export declare function elevenLabsTranscriber(options: ElevenLabsTranscriberOptions): Transcriber;
 
-export interface DeepgramTranscriberOptions {
-  keyEnv: string;
-  id?: string;
-  model?: string;
-  speakers?: boolean;
-  retention?: Retention;
-  fetch?: typeof fetch;
-}
-
-export declare function deepgramTranscriber(options: DeepgramTranscriberOptions): Transcriber;
-
 export interface AssemblyAiTranscriberOptions {
   keyEnv: string;
   id?: string;
@@ -688,16 +652,6 @@ export interface OpenRouterTranscriberOptions {
 }
 
 export declare function openRouterTranscriber(options: OpenRouterTranscriberOptions): Transcriber;
-
-export interface VercelTranscriberOptions {
-  keyEnv: string;
-  model: string;
-  id?: string;
-  retention?: Retention;
-  fetch?: typeof fetch;
-}
-
-export declare function vercelTranscriber(options: VercelTranscriberOptions): Transcriber;
 
 export interface TranscriptionConverterOptions {
   transcriber: Transcriber;
