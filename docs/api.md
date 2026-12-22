@@ -154,7 +154,7 @@ How each limit applies:
 
 ## Isolation
 
-Each `convert` and `estimate` call runs in its own worker thread, used once. From the second call in a process on, the next worker is started ahead, so that a run of files does not wait for one each time; an unused one stops after 10 seconds and never keeps the process alive.
+Each `convert` and `estimate` call runs in a worker thread that no other call uses at the time. A worker takes another call only after a text file of up to 1 MiB (Markdown, HTML, CSV, plain text, captions or a calendar) that converted normally: those are read in plain JavaScript that keeps nothing of the file. After any other format, an error, a time limit or a cancelled call it is ended, so a harmful file cannot reach the next one. From the second call in a process on, a worker is started ahead, so that a run of files does not wait for one each time; an unused one stops after 10 seconds and never keeps the process alive.
 
 - The worker's JavaScript heap is capped at `maxMemoryMb`. LiteParse draws and reads pages in native memory, which a cap cannot stop, so its size is worked out first: an image that would take more than half of `maxMemoryMb` once decoded (at the default, about 59 megapixels) is refused, and pages too large to draw in the other half are drawn at a lower resolution. Running out of memory fails the call with `input_refused` and `details.limit: "maxMemoryMb"`.
 - At `timeoutMs` the call fails with `input_refused` and `details.limit: "timeoutMs"`, and the worker is ended. A worker in the middle of a LiteParse call ends when that call returns, since stopping native code from outside can crash the process; until then it may still use a core and memory. It never keeps the process alive.

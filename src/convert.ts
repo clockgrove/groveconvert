@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 import type {
   Converter,
@@ -13,6 +14,12 @@ import { type ConversionCache, cacheKey, memoryCache, optionsHash } from "./cach
 import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
+import { calendarConverter } from "./converters/calendar.ts";
+import { captionsConverter } from "./converters/captions.ts";
+import { csvConverter } from "./converters/csv.ts";
+import { htmlConverter } from "./converters/html.ts";
+import { markdownConverter } from "./converters/markdown.ts";
+import { textConverter } from "./converters/text.ts";
 import { detectMediaType } from "./detect.ts";
 import { end, newState } from "./native.ts";
 import { countSelected, formatPages, type PageRanges, parsePages, selectPages } from "./pages.ts";
@@ -366,10 +373,38 @@ export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints" |
   bytes: Uint8Array;
 }
 
-/** How long a worker started ahead waits for a call before it is stopped. */
-const SPARE_IDLE_MS = 10_000;
+/** How long a worker waits for a call before it is stopped. */
+const IDLE_MS = 10_000;
+/** Workers kept waiting, enough for the calls an app makes at the same time. */
+const MOST_IDLE = Math.min(8, availableParallelism());
+/** Calls after which a worker is replaced. */
+const MOST_CALLS = 1000;
+/** Largest file after which a worker is used again. */
+const SMALL = 1024 * 1024;
 
-let spare: { worker: Worker; maxMemoryMb: number; stop: () => void } | undefined;
+/**
+ * Types read by parsers in plain JavaScript that keep nothing of a file: no native code, no WebAssembly memory
+ * and no files inside. Only after one of these does a worker take another call.
+ */
+const plainTypes = new Set(
+  [
+    markdownConverter,
+    htmlConverter,
+    csvConverter,
+    textConverter,
+    captionsConverter,
+    calendarConverter,
+  ].flatMap((c) => c.accepts),
+);
+
+interface PooledWorker {
+  worker: Worker;
+  maxMemoryMb: number;
+  calls: number;
+}
+
+/** Workers that wait for a call; `stop` ends the waiting, not the worker. */
+const idle: (PooledWorker & { stop: () => void })[] = [];
 let calls = 0;
 
 /**
@@ -402,32 +437,47 @@ function startWorker(maxMemoryMb: number): Worker {
   });
 }
 
+/** Keeps a worker for a later call. It does not keep the process alive, and is stopped when no call comes. */
+function keep(pooled: PooledWorker): void {
+  const { worker } = pooled;
+  worker.unref();
+  const drop = () => {
+    stop();
+    void worker.terminate();
+  };
+  const timer = setTimeout(drop, IDLE_MS).unref();
+  const stop = () => {
+    clearTimeout(timer);
+    worker.off("error", drop).off("exit", drop);
+    const at = idle.findIndex((w) => w.worker === worker);
+    if (at >= 0) idle.splice(at, 1);
+  };
+  worker.on("error", drop).on("exit", drop);
+  idle.push({ ...pooled, stop });
+}
+
 /**
- * A worker for one call. Each file gets its own, so none can affect the next; from a process's second
- * call on, the next worker is started ahead, since starting one takes longer than most conversions.
+ * A worker for one call: one that waits, else a new one. From a process's second call on, one is started
+ * ahead when none waits, since starting one takes longer than most conversions.
  */
-function takeWorker(maxMemoryMb: number): Worker {
-  const ready = spare?.maxMemoryMb === maxMemoryMb ? spare : undefined;
+function takeWorker(maxMemoryMb: number): PooledWorker {
+  const ready = idle.findLast((w) => w.maxMemoryMb === maxMemoryMb);
   ready?.stop();
   const worker = ready?.worker ?? startWorker(maxMemoryMb);
   worker.ref();
-  if (++calls > 1 && spare === undefined) {
-    const next = startWorker(maxMemoryMb);
-    next.unref();
-    const drop = () => {
-      stop();
-      void next.terminate();
-    };
-    const timer = setTimeout(drop, SPARE_IDLE_MS).unref();
-    const stop = () => {
-      clearTimeout(timer);
-      next.off("error", drop).off("exit", drop);
-      if (spare?.worker === next) spare = undefined;
-    };
-    next.on("error", drop).on("exit", drop);
-    spare = { worker: next, maxMemoryMb, stop };
+  if (++calls > 1 && idle.length === 0) {
+    keep({ worker: startWorker(maxMemoryMb), maxMemoryMb, calls: 0 });
   }
-  return worker;
+  return { worker, maxMemoryMb, calls: (ready?.calls ?? 0) + 1 };
+}
+
+/** Whether a worker may take another call after this reply: only a small, plain text that converted normally. */
+function reusable(reply: WorkerReply, { calls }: PooledWorker, size: number): boolean {
+  if (!reply.ok || size > SMALL || calls >= MOST_CALLS || idle.length >= MOST_IDLE) return false;
+  const result = reply.result as Partial<CanonicalDocument & Estimate & DocumentWithAssets>;
+  const mediaType =
+    result.mediaType ?? result.metadata?.mediaType ?? result.document?.metadata.mediaType;
+  return mediaType !== undefined && plainTypes.has(mediaType);
 }
 
 function runInWorker<T>(
@@ -450,16 +500,24 @@ function runInWorker<T>(
     depth: 0,
   };
   const { signal } = options;
+  const size = bytes.byteLength;
   return new Promise<T>((resolve, reject) => {
-    const worker = takeWorker(limits.maxMemoryMb);
+    const pooled = takeWorker(limits.maxMemoryMb);
+    const { worker } = pooled;
     let settled = false;
-    const finish = (fn: () => void): void => {
+    const finish = (fn: () => void, again = false): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       clearInterval(watch);
       signal?.removeEventListener("abort", cancel);
-      end(worker, state);
+      worker.off("message", onReply).off("error", onError).off("exit", onExit);
+      if (again) keep(pooled);
+      else {
+        // Ending a worker can still raise an error, which is no longer anyone's.
+        worker.on("error", () => {});
+        end(worker, state);
+      }
       fn();
     };
     const cancel = () => finish(() => reject(signal?.reason));
@@ -477,23 +535,24 @@ function runInWorker<T>(
         () => {},
       );
     }, 100);
-    worker.once("message", (reply: WorkerReply) =>
-      finish(() => (reply.ok ? resolve(reply.result as T) : reject(fromErrorRecord(reply.error)))),
-    );
-    worker.once("error", (e: Error & { code?: string }) =>
+    const onReply = (reply: WorkerReply) =>
+      finish(
+        () => (reply.ok ? resolve(reply.result as T) : reject(fromErrorRecord(reply.error))),
+        reusable(reply, pooled, size),
+      );
+    const onError = (e: Error & { code?: string }) =>
       finish(() =>
         reject(
           e.code === "ERR_WORKER_OUT_OF_MEMORY"
             ? tooMuchMemory()
             : new ConvertError("convert_failed", e.message, {}, { cause: e }),
         ),
-      ),
-    );
-    worker.once("exit", (code) =>
+      );
+    const onExit = (code: number) =>
       finish(() =>
         reject(new ConvertError("convert_failed", `Worker exited with code ${code}`, {})),
-      ),
-    );
+      );
+    worker.on("message", onReply).on("error", onError).on("exit", onExit);
     signal?.addEventListener("abort", cancel, { once: true });
     if (signal?.aborted) return cancel();
     worker.postMessage(workerData, [bytes.buffer as ArrayBuffer]);

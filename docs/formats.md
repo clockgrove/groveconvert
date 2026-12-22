@@ -139,7 +139,7 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 **CSV, TSV** (`csv` converter):
 
 - One table, one anchor. `sheet` is the file name without its extension, or `Sheet1` when there is no `name` option.
-- The delimiter is detected for CSV and is a tab for TSV. Empty lines are left out of the table, but they count in `range` as they do in a spreadsheet.
+- The delimiter is a tab for TSV. For CSV it is the comma, semicolon, tab or bar that splits the first 200 rows most evenly, so `1,5;2` under `a;b` is two cells. Empty lines are left out of the table, but they count in `range` as they do in a spreadsheet.
 - **Warnings:** `csv_parse_error` with the row number, such as an unclosed quote.
 
 ## HTML

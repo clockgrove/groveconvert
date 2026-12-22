@@ -142,3 +142,27 @@ test("a table with more rows than a call takes arguments converts", async () => 
   });
   assert.deepEqual(result.anchors, [{ id: "a1", sheet: "Sheet1", range: `A1:A${rows + 1}` }]);
 });
+
+test("a CSV is split where its author split it", async () => {
+  const cases: [string, string][] = [
+    ["a;b\n1,5;2", "A1:B2"],
+    ["a;b\n1,5;2,5\n3,5;4,5\n5,5;6,5", "A1:B4"],
+    ["1,5;2,5\n3,5;4,5", "A1:B2"],
+    ["name;price;note\nTea;2,50;hot, sweet\nMilk;1,20;", "A1:C3"],
+    ["a\tb\n1,5\t2\n3,4\t5,6", "A1:B3"],
+    ["a|b|c\n1,5|2;3|4\n5|6|7", "A1:C3"],
+    ['a,b\n"x;y;z",1\n"x;y;z",2', "A1:B3"],
+    ["a,b\nx;y,1\nz,2", "A1:B3"],
+    ["1,2,3\n4,5,6", "A1:C2"],
+    ["Report of May\n\na;b;c\n1,5;2;3\n4,5;5;6", "A1:C5"],
+    ["name\nAna\nBo", "A1:A3"],
+    ["name\nAna; the first\nBo\nCai", "A1:A4"],
+  ];
+  for (const [text, range] of cases) {
+    const doc = await convert(new TextEncoder().encode(text), { name: "a.csv" });
+    assert.equal(doc.anchors[0]?.range, range, text);
+    assert.deepEqual(doc.warnings, [], text);
+  }
+  const doc = await convert(new TextEncoder().encode("a;b\n1,5;2"), { name: "a.csv" });
+  assert.match(doc.markdown, /\| 1,5 \| 2 \|/);
+});
