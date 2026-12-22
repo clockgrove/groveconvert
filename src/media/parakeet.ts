@@ -174,16 +174,28 @@ interface Sherpa {
 
 const require = createRequire(import.meta.url);
 
+/**
+ * What an accelerator needs beside sherpa-onnx's own library. A build without it takes the provider's name and
+ * runs on the CPU, so the report of what ran would be wrong; the builds on npm have neither.
+ */
+const accelerators: Partial<Record<Provider, { folder: string; file: string; name: string }>> = {
+  cuda: {
+    folder: "sherpa-onnx-linux-x64",
+    file: "libonnxruntime_providers_cuda.so",
+    name: "cuda",
+  },
+  dml: { folder: "sherpa-onnx-win-x64", file: "DirectML.dll", name: "directml" },
+};
+
 /** The name sherpa-onnx has for a provider; throws for one that this build of it lacks. */
 function sherpaProvider(provider: Provider): string {
-  if (provider === "cuda") {
-    // A build for the CPU takes "cuda" and says nothing. One with CUDA has its library beside it.
-    const native = createRequire(require.resolve(sherpaPeer.name)).resolve("sherpa-onnx-linux-x64");
-    if (!existsSync(join(dirname(native), "libonnxruntime_providers_cuda.so"))) {
-      throw new Error("This build of sherpa-onnx has no CUDA");
-    }
+  const needs = accelerators[provider];
+  if (!needs) return provider;
+  const native = createRequire(require.resolve(sherpaPeer.name)).resolve(needs.folder);
+  if (!existsSync(join(dirname(native), needs.file))) {
+    throw new Error(`This build of sherpa-onnx has no ${needs.file}`);
   }
-  return provider === "dml" ? "directml" : provider;
+  return needs.name;
 }
 
 async function loadSherpa(): Promise<Sherpa> {

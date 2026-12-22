@@ -9,6 +9,7 @@
 - [Read captions](#read-captions)
 - [Decode audio](#decode-audio)
 - [Take frames from a video](#take-frames-from-a-video)
+- [Read a file's header](#read-a-files-header)
 - [Tell audio from video](#tell-audio-from-video)
 - [Use your own transcriber](#use-your-own-transcriber)
 - [How FFmpeg runs](#how-ffmpeg-runs)
@@ -37,16 +38,18 @@ An uncompressed WAV is read without FFmpeg.
 
 ## Choose a function
 
-| You want                                                          | Use                                                                           |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| A recording as a [document](format.md), to chunk, cite and search | `transcriptionConverter`, passed to `convert`                                 |
-| Only the words and their times, such as for subtitles             | `transcribe`                                                                  |
-| To transcribe audio you already hold as samples                   | The transcriber's own `transcribe`                                            |
-| Captions as plain text                                            | `parseCaptions`; for a document, pass the caption file to `convert`           |
-| All the samples at once, for a short file                         | `decodeAudio`, at 4 bytes of memory for each sample                           |
-| The samples piece by piece, for a long file                       | `audioChunks`                                                                 |
-| Pictures of what a video shows                                    | `videoFrames`; as assets of the document, `transcriptionConverter`'s `frames` |
-| The length, codecs and picture size                               | `probeMedia`, which decodes nothing                                           |
+| You want                                                               | Use                                                                           |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| A recording as a [document](format.md), to chunk, cite and search      | `transcriptionConverter`, passed to `convert`                                 |
+| Only the words and their times, such as for subtitles                  | `transcribe`                                                                  |
+| To transcribe audio you already hold as samples                        | The transcriber's own `transcribe`                                            |
+| Captions as plain text                                                 | `parseCaptions`; for a document, pass the caption file to `convert`           |
+| All the samples at once, for a short file                              | `decodeAudio`, at 4 bytes of memory for each sample                           |
+| The samples piece by piece, for a long file                            | `audioChunks`                                                                 |
+| Pictures of what a video shows                                         | `videoFrames`; as assets of the document, `transcriptionConverter`'s `frames` |
+| The length, codecs and picture size                                    | `probeMedia`, which decodes nothing                                           |
+| A file's type, an image's size or a recording's length, without FFmpeg | `readHeader`                                                                  |
+| Only whether a file is audio or video, by name when you have no bytes  | `mediaKind`                                                                   |
 
 `convert` takes bytes. The functions here also take `{ path }`, which never reads the whole file into memory.
 
@@ -151,6 +154,20 @@ at-5.0s.png shown until 8.0 s
 ```
 
 `sceneThreshold` (0.4), `maxWidth` (512 pixels), `mediaType` (`image/png`) and `maxBytes` (512 MiB for all frames) are the other settings. To keep frames with a transcript, pass them to the converter, `transcriptionConverter({ transcriber, ffmpeg, frames: { everyS: 5 } })`, and call `convert` with `assets: true`.
+
+## Read a file's header
+
+`readHeader(bytes)` says what a file is from its first bytes. It is synchronous, needs no FFmpeg and decodes nothing:
+
+```js
+readHeader(await readFile("phoebe.wav")); // { mediaType: "audio/wav", durationS: 7.435 }
+```
+
+- **Images:** `width` and `height` for PNG, JPEG, GIF, WebP, BMP and TIFF.
+- **Audio and video:** the type of WAV, MP3, AAC, FLAC, Ogg, AIFF, CAF, AMR, MP4, M4A, MOV, 3GP, WebM, Matroska, AVI, Windows Media, FLV and MPEG. `durationS` for WAV, MP4, M4A, MOV and 3GP, when the header has it.
+- **Anything else:** `undefined`.
+
+The names are those of [`detectMediaType`](api.md#detection), which covers documents too. The first bytes of a large file are enough for its type; an MP4 can keep its length at its end, so pass the whole file for that. For the length of any type, and the codecs, use `probeMedia`.
 
 ## Tell audio from video
 
@@ -296,6 +313,15 @@ export declare function decodeAudio(
 ): Promise<AudioSamples>;
 
 export declare const mediaRevision = "1";
+
+export interface MediaHeader {
+  mediaType: string;
+  width?: number;
+  height?: number;
+  durationS?: number;
+}
+
+export declare function readHeader(bytes: Uint8Array): MediaHeader | undefined;
 
 export declare function probeMedia(source: MediaSource, options?: MediaOptions): Promise<MediaInfo>;
 

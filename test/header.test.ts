@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { detectMediaType } from "../src/index.ts";
+import { readHeader } from "../src/media.ts";
+import { mediaFolder, skip, speech } from "./support/media.ts";
+
+const { make } = mediaFolder();
+const bytes = (...parts: (number[] | string)[]) =>
+  Uint8Array.from(
+    parts.flatMap((p) => (typeof p === "string" ? [...Buffer.from(p, "latin1")] : p)),
+  );
+const u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const le32 = (n: number) => u32(n).reverse();
+const box = (type: string, ...body: (number[] | string)[]) => {
+  const inner = bytes(...body);
+  return [...bytes(u32(8 + inner.length), type), ...inner];
+};
+const zeros = (n: number): number[] => new Array(n).fill(0);
+const mvhd = (version: 0 | 1, timescale: number, duration: number) =>
+  version === 0
+    ? box("mvhd", zeros(12), u32(timescale), u32(duration), zeros(80))
+    : box("mvhd", [1], zeros(19), u32(timescale), u32(0), u32(duration), zeros(80));
+const ftyp = box("ftyp", "isom", u32(0));
+const wav = (size: number) =>
+  bytes(
+    ...["RIFF", le32(36), "WAVE", "fmt ", le32(16), [1, 0, 1, 0], le32(48000), le32(96000)],
+    ...[[2, 0, 16, 0], "data", le32(size), zeros(10)],
+  );
+
+test("every type FFmpeg writes is named as detectMediaType names it", { skip }, async () => {
+  const sound = ["-f", "lavfi", "-i", "sine=duration=2"];
+  const picture = ["-f", "lavfi", "-i", "color=size=64x48:duration=2:rate=10"];
+  const files: [string, string, ...string[]][] = [
+    ...["a.wav", "a.aiff", "a.flac", "a.caf", "a.ogg", "a.wma", "a.mka", "a.m4a"].map(
+      (name): [string, string, ...string[]] => [name, "", ...sound],
+    ),
+    ["a.mp3", "audio/mpeg", ...sound],
+    ["plain.mp3", "audio/mpeg", ...sound, "-id3v2_version", "0", "-write_xing", "0"],
+    ["a.aac", "audio/aac", ...sound],
+    ["tagged.aac", "audio/aac", ...sound, "-write_id3v2", "1", "-metadata", "title=T"],
+    ["v.mp4", "video/mp4", ...picture, "-c:v", "mpeg4"],
+    ["v.mov", "video/quicktime", ...picture, "-c:v", "mpeg4"],
+    ["v.3gp", "video/3gpp", ...picture, "-c:v", "mpeg4"],
+    ["v.mkv", "video/x-matroska", ...picture, "-c:v", "mpeg4"],
+    ["v.webm", "video/webm", ...picture, "-c:v", "libvpx"],
+    ["v.avi", "video/x-msvideo", ...picture, "-c:v", "mpeg4"],
+    ["v.flv", "video/x-flv", ...picture, "-c:v", "flv"],
+    ["v.wmv", "video/x-ms-wmv", ...picture, "-c:v", "wmv2"],
+    ["v.mpg", "video/mpeg", ...picture, "-c:v", "mpeg2video", "-r", "25"],
+    ["v.ts", "video/mp2t", ...picture, "-c:v", "mpeg2video", "-r", "25"],
+    ["v.ogv", "video/ogg", ...picture, "-c:v", "libtheora"],
+    ...["i.png", "i.jpg", "i.gif", "i.bmp", "i.tiff", "i.webp"].map(
+      (name): [string, string, ...string[]] => [name, "", ...picture, "-frames:v", "1"],
+    ),
+  ];
+  const timed = /\.(?:wav|m4a|mp4|mov|3gp)$/;
+  for (const [name, expected, ...args] of files) {
+    const file = new Uint8Array(readFileSync(make(name, ...args)));
+    const header = readHeader(file);
+    assert.equal(header?.mediaType, expected || (await detectMediaType(file)), name);
+    assert.equal(header?.mediaType, await detectMediaType(file), name);
+    if (name.startsWith("i.")) {
+      assert.deepEqual([header?.width, header?.height], [64, 48], name);
+    } else if (timed.test(name)) {
+      assert.ok(Math.abs((header?.durationS ?? 0) - 2) < 0.15, `${name}: ${header?.durationS}`);
+    } else {
+      assert.equal(header?.durationS, undefined, name);
+    }
+  }
+});
+
+test("a WAV's length comes from its header, when that says", () => {
+  assert.ok(Math.abs((readHeader(readFileSync(speech))?.durationS ?? 0) - 7.44) < 0.1);
+  assert.equal(readHeader(wav(96000))?.durationS, 1);
+  for (const size of [0, 0xffffffff]) {
+    assert.deepEqual(readHeader(wav(size)), { mediaType: "audio/wav" });
+  }
+  assert.deepEqual(readHeader(wav(96000).subarray(0, 30)), { mediaType: "audio/wav" });
+});
+
+test("an MP4's length is found wherever its movie header is, and only when it holds one", () => {
+  const seconds = (...parts: number[][]) => readHeader(bytes(ftyp, ...parts))?.durationS;
+  assert.equal(seconds(box("moov", mvhd(0, 1000, 12500))), 12.5);
+  assert.equal(seconds(box("moov", mvhd(1, 600, 6000))), 10);
+  assert.equal(seconds(box("mdat", "abcdefgh"), box("moov", mvhd(0, 1000, 12500))), 12.5);
+  // The first bytes of a file are enough when they hold the movie header.
+  assert.equal(seconds(box("moov", mvhd(0, 1000, 12500), zeros(500)).slice(0, 200)), 12.5);
+  assert.equal(seconds(box("moov", mvhd(0, 1000, 0))), undefined); // fragmented
+  assert.equal(seconds(box("moov", mvhd(0, 0, 5))), undefined);
+  assert.equal(seconds(box("moov")), undefined);
+  assert.equal(seconds(box("moov", mvhd(0, 1000, 12500)).slice(0, 30)), undefined);
+  assert.equal(seconds([0, 0, 0, 3, ...bytes("moov")]), undefined);
+});
+
+test("other files, and bytes cut anywhere, give undefined or less, never an error", () => {
+  for (const other of [
+    "",
+    "%PDF-1.7",
+    "PK\x03\x04",
+    "plain text",
+    "RIFF\0\0\0\0ACON",
+    "II",
+    "BM",
+  ]) {
+    assert.equal(readHeader(bytes(other)), undefined, other);
+  }
+  assert.equal(readHeader(bytes(box("ftyp", "heic", u32(0)))), undefined);
+  const whole = bytes(ftyp, box("moov", mvhd(1, 600, 6000)));
+  for (const file of [whole, wav(96000), readFileSync(speech).subarray(0, 100)]) {
+    for (let n = 0; n < file.length; n++) readHeader(file.subarray(0, n));
+  }
+});
