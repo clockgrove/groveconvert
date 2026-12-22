@@ -174,6 +174,7 @@ const hard: Record<string, (n: number) => string> = {
   "short lines": (n) => "a b\n".repeat(n / 4),
   backticks: (n) => "`".repeat(n),
   dollars: (n) => "$".repeat(n),
+  fences: (n) => `${"`".repeat(1000)}\na\n`.repeat(n / 1000),
   stars: (n) => "**a*".repeat(n / 4),
   tildes: (n) => "~a".repeat(n / 2),
   brackets: (n) => "[a]".repeat(n / 3),
@@ -245,6 +246,22 @@ test("lines of marks in code stay, and each heading's marks are counted alone", 
     const listed = `- a\n\n  \`\`\`\n  ${line}\n  \`\`\`\n`;
     assert.equal(markdownToText(listed), `a\n${line}`);
   }
+  // A fence of any length, around more marks than one paragraph may have.
+  for (const length of [3, 99, 100, 50_000]) {
+    for (const mark of ["`", "~"]) {
+      const inside = `${mark.repeat(length - 1)}\n${"<b> *x* &amp; `y`\n".repeat(3000)}end`;
+      const block = `${mark.repeat(length)}js\n${inside}\n${mark.repeat(length)}`;
+      const note = `${length} of ${mark}`;
+      assert.equal(markdownToText(`${block}\n\n*z*`), `${inside}\n\nz`, note);
+      const quoted = `${block.replace(/^/gm, "> ")}\n\n\`\`\`\n<i>\n\`\`\``;
+      assert.equal(markdownToText(quoted), `${inside}\n\n<i>`, note);
+      const listed = `- ${block.replace(/\n/g, "\n  ")}\n\n*z*`;
+      assert.equal(markdownToText(listed), `${inside}\n\nz`, note);
+      // A block that is not closed ends with its quote.
+      const cut = `> ${mark.repeat(length)}\n> <b>\n\n\`\`\`\n<i>\n\`\`\``;
+      assert.equal(markdownToText(cut), "<b>\n\n<i>", note);
+    }
+  }
   assert.equal(markdownToText(`a\n\n${"-".repeat(120)}\n\nb`), "a\n\nb");
   assert.match(markdownToText("# *a*\n".repeat(3000)), /^(?:a\n+)+a$/);
 });
@@ -282,7 +299,7 @@ function randomPieces(seed: number) {
   const code = (): [string, string] => {
     const inside = several(pick([6, 60]), raw, "\n");
     const longest = Math.max(2, ...(inside.match(/`+/g) ?? []).map((run) => run.length));
-    const fence = "`".repeat(longest + 1);
+    const fence = "`".repeat(longest + pick([1, 1, 300]));
     return [`${fence}\n${inside}\n${fence}`, inside];
   };
   const kinds: (() => [string, string])[] = [

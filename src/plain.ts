@@ -28,6 +28,8 @@ const MOST_NESTED = 100;
 const standIn = (mark: string): string => String.fromCharCode(0xfdd0 + marks.indexOf(mark));
 const standsIn = /[\uFDD0-\uFDDA]/g;
 const opensBlock = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+/** What opens or closes a block of code or mathematics, after the quotes and lists it is in. */
+const fence = /^(?:[\s>]|(?:[-*+]|\d{1,9}[.)])\s)*(?:`{3,}[^`]*|~{3,}.*|\${2,}[^$]*)$/;
 const heading = /^ {0,3}#{1,6}(?:\s|$)/;
 /** A line of one mark repeated: a rule, or the underline of a heading. It nests nothing. */
 const rule = /^\s*([-*])(?:\s*\1)*\s*$/;
@@ -46,11 +48,7 @@ function calm(markdown: string): string {
   const flush = () => {
     if (count > MOST_MARKS) {
       for (const line of run) {
-        out.push(
-          /^\s*(?:`{3,99}[^`]*|~{3,99}[^~]*|\${2,99}[^$]*)$/.test(line)
-            ? line
-            : line.replace(/[*_~`$[\]!]/g, standIn),
-        );
+        out.push(fence.test(line) ? line : line.replace(/[*_~`$[\]!]/g, standIn));
       }
     } else for (const line of run) out.push(line);
     run = [];
@@ -114,10 +112,9 @@ class Writer {
 
   /** Where the text of a code block starts: under the line of its fence, when it has one. */
   afterFence(start: number, end: number): number {
-    const fence = /[`~$]{2,}[^\n]*\n/y;
-    fence.lastIndex = start;
-    const line = fence.exec(this.markdown)?.[0].length ?? 0;
-    return Math.min(start + line, end);
+    if (!/^[`~$]{2}/.test(this.markdown.slice(start, start + 2))) return start;
+    const lineEnd = this.markdown.indexOf("\n", start);
+    return lineEnd < 0 ? start : Math.min(lineEnd + 1, end);
   }
 
   #put(text: string, at: number): void {
