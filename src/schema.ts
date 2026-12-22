@@ -17,6 +17,7 @@ export const canonicalDocumentSchema = {
     assets: { type: "array", items: { $ref: "#/$defs/asset" } },
     warnings: { type: "array", items: { $ref: "#/$defs/warning" } },
     producer: { $ref: "#/$defs/producer" },
+    asset: id,
     children: { type: "array", items: { $ref: "#" } },
   },
   $defs: {
@@ -132,7 +133,7 @@ export const canonicalDocumentSchema = {
       type: "object",
       additionalProperties: false,
       required: ["code", "message"],
-      properties: { code: text, message: { type: "string" }, anchor: id },
+      properties: { code: text, message: { type: "string" }, anchor: id, asset: id },
     },
     producer: {
       type: "object",
