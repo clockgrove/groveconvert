@@ -58,7 +58,7 @@ into this document, saved as `guide.json`:
   "producer": {
     "name": "@clockgrove/groveconvert",
     "version": "1.3.1",
-    "converter": "html@3",
+    "converter": "html@4",
     "leavesMachine": false
   }
 }
@@ -172,7 +172,7 @@ Binary resources found in the source, such as embedded images or email attachmen
 
 The format lists assets. It does not carry their bytes. To get them, pass `assets: true` to `convert`; the bytes come beside the document. See [convert](api.md#convert).
 
-The LiteParse converter anchors page screenshots to `{ page }` and embedded images to `{ page, bbox }`:
+The LiteParse converter anchors embedded images to `{ page, bbox }` and, with `assets: true`, lists a screenshot of each page, anchored to `{ page }`:
 
 ```json
 {

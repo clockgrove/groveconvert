@@ -82,7 +82,8 @@ function configFor(
     // Links in block text come only as underlines; their addresses are annotations, matched by words.
     extractAnnotations: true,
     emitWordBoxes: true,
-    extractScreenshots: true,
+    // Drawing every page takes longer than reading its text.
+    extractScreenshots: input.keepAssets === true,
     extractImages: true,
     imageMode: "off",
     outputFormat: "json",
@@ -218,6 +219,9 @@ export function liteparseConverterWith(
     );
   }
 
+  /** What `estimate` found, for the `convert` of the same call: on a long file it takes as long as reading it. */
+  const scanned = new WeakMap<ConverterInput, PageComplexity[]>();
+
   /** Counts one page past the limit, so the caller can refuse a file with more pages than allowed. */
   async function complexity(
     mod: LiteParseModule,
@@ -244,7 +248,7 @@ export function liteparseConverterWith(
 
   return {
     id,
-    revision: "3",
+    revision: "4",
     accepts,
     leavesMachine: false,
     paid: false,
@@ -265,6 +269,7 @@ export function liteparseConverterWith(
           },
           input,
         );
+        scanned.set(input, stats);
         return {
           mediaType: input.mediaType,
           bytes: input.bytes.byteLength,
@@ -289,7 +294,7 @@ export function liteparseConverterWith(
       if (config.tessdataPath === undefined) config.ocrEnabled = false;
       let result: ConverterResult;
       try {
-        const stats = (await complexity(mod, config, input)).filter(
+        const stats = (scanned.get(input) ?? (await complexity(mod, config, input))).filter(
           (s) => !input.pages || inPages(input.pages, s.pageNumber),
         );
         const wanted = config.ocrEnabled && stats.some((s) => s.needsOcr) ? OCR_DPI : DEFAULT_DPI;

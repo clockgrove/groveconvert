@@ -1,4 +1,4 @@
-import type { Nodes, Root } from "mdast";
+import type { Nodes, Root, Text } from "mdast";
 import { gfmToMarkdown } from "mdast-util-gfm";
 import { mathToMarkdown } from "mdast-util-math";
 import { defaultHandlers, type Options, toMarkdown } from "mdast-util-to-markdown";
@@ -90,6 +90,65 @@ export function serialize(tree: Root): { markdown: string; segments: Segment[] }
   return { markdown, segments };
 }
 
+const blank = (c: string | undefined): boolean => c === " " || c === "\t" || c === "\n";
+
+/** `value` without the blanks at its start, its end or both. */
+function trimmed(value: string, start: boolean, end: boolean): string {
+  let from = 0;
+  let to = value.length;
+  while (start && from < to && blank(value[from])) from++;
+  while (end && to > from && blank(value[to - 1])) to--;
+  return value.slice(from, to);
+}
+
+/** Texts in reading order, with `undefined` for content such as an image or code. */
+function textsOf(node: Nodes, into: Array<Text | undefined> = []): Array<Text | undefined> {
+  if (node.type === "text") into.push(node);
+  else if ("children" in node) for (const child of node.children) textsOf(child, into);
+  else into.push(undefined);
+  return into;
+}
+
+/** Drops texts left empty, and the emphasis that held nothing else, which would be written as `****`. */
+function dropEmpty(node: Nodes): void {
+  if (!("children" in node)) return;
+  const kept = (node.children as Nodes[]).filter((child) => {
+    dropEmpty(child);
+    if (child.type === "text") return child.value !== "";
+    return !(/^(?:strong|emphasis|delete)$/.test(child.type) && textsOf(child).length === 0);
+  });
+  (node as { children: Nodes[] }).children = kept;
+}
+
+/**
+ * Drops the blanks that begin or end a line of text. They show nothing, and Markdown could keep them only
+ * as the code `&#x20;`.
+ */
+function trimLines(node: Nodes): void {
+  if (!("children" in node)) return;
+  if (node.type !== "paragraph" && node.type !== "heading" && node.type !== "tableCell") {
+    for (const child of node.children) trimLines(child);
+    return;
+  }
+  const texts = textsOf(node);
+  for (const text of texts) {
+    if (!text?.value.includes("\n")) continue;
+    const lines = text.value.split("\n");
+    text.value = lines.map((l, i) => trimmed(l, i > 0, i < lines.length - 1)).join("\n");
+  }
+  for (const [list, start] of [
+    [texts, true],
+    [[...texts].reverse(), false],
+  ] as const) {
+    for (const text of list) {
+      if (!text) break;
+      text.value = trimmed(text.value, start, !start);
+      if (text.value !== "") break;
+    }
+  }
+  if (texts.some((t) => t?.value === "")) dropEmpty(node);
+}
+
 /** Whether an RFC 3339 date-time names a day that exists: `Date.parse` reads February 30 as March 1. */
 function realDate(value: string): boolean {
   const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)T/.exec(value) ?? [];
@@ -112,6 +171,7 @@ export function toCanonical(
   producer: Producer,
 ): CanonicalDocument {
   const unsafe = dropUnsafeUrls(result.tree);
+  trimLines(result.tree);
   const { markdown, segments } = serialize(result.tree);
   const doc: CanonicalDocument = {
     markdown,

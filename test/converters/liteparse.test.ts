@@ -274,11 +274,11 @@ test("a PDF with active content is converted with a warning", async () => {
 
 const nativeOk = peerState(native).installed;
 const skipNative = nativeOk ? false : `${native.name} ${native.version} is not installed`;
-test("native peer: report.pdf gets bbox anchors and page screenshots", {
+test("native peer: report.pdf gets bbox anchors, and page screenshots only with its assets", {
   skip: skipNative,
 }, async () => {
   const doc = await convert(bytes("pdf/report.pdf"));
-  assert.equal(doc.producer.converter, "liteparse@3");
+  assert.equal(doc.producer.converter, "liteparse@4");
   assert.ok(doc.segments.length > 0);
   for (const seg of doc.segments) {
     assert.ok(seg.anchors.length > 0);
@@ -287,10 +287,12 @@ test("native peer: report.pdf gets bbox anchors and page screenshots", {
       assert.ok(anchor && "page" in anchor && "bbox" in anchor, `anchor ${id} has page and bbox`);
     }
   }
-  const shots = doc.assets.filter(
-    (a) => a.anchor !== undefined && "page" in (doc.anchors.find((x) => x.id === a.anchor) ?? {}),
-  );
-  assert.equal(shots.length >= 2, true);
+  assert.ok(!doc.assets.some((a) => a.id.startsWith("page")));
+  const { document, assets } = await convert(bytes("pdf/report.pdf"), { assets: true });
+  assert.equal(document.markdown, doc.markdown);
+  const shots = document.assets.filter((a) => a.id.startsWith("page"));
+  assert.equal(shots.length, document.metadata.pageCount);
+  for (const shot of shots) assert.ok(assets.get(shot.sha256 ?? ""));
 });
 
 test("native peer: estimate flags the scanned page and convert reads it with no option", {
@@ -483,4 +485,28 @@ test("a page OCR reads poorly at every angle keeps its text and gets a warning",
     result.warnings.map((w) => w.code),
     ["ocr_low_confidence"],
   );
+});
+
+test("convert uses the page scan that estimate made for the same input", async () => {
+  let scans = 0;
+  const mod: LiteParseModule = {
+    LiteParse: class {
+      async parse() {
+        return { totalPages: 0, pages: [], images: [], screenshots: [], pageErrors: [] };
+      }
+      async isComplex() {
+        scans++;
+        return [{ pageNumber: 1, needsOcr: false }];
+      }
+    },
+  };
+  const converter = liteparseConverterWith("liteparse", async () => mod, {
+    tessdata: async () => "/x",
+  });
+  const same = input();
+  await converter.estimate(same);
+  await converter.convert(same);
+  assert.equal(scans, 1);
+  await converter.convert(input());
+  assert.equal(scans, 2);
 });

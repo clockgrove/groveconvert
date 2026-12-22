@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Paragraph, Root, RootContent } from "mdast";
+import type { Paragraph, PhrasingContent, Root, RootContent } from "mdast";
 import { AnchorBook, anchorBlock } from "../src/anchors.ts";
 import type { ConverterResult } from "../src/converter.ts";
 import { canonicalDocumentSchema } from "../src/index.ts";
@@ -130,6 +130,22 @@ test("a long document with adjacent lists is written once, not once per block", 
     segments.slice(-2).map((s) => markdown.slice(s.start, s.end)),
     ["- x3999", "* y3999"],
   );
+});
+
+test("blanks at the ends of a line are dropped, and those beside content stay", () => {
+  const strong = (value: string): PhrasingContent => ({ type: "strong", children: [text(value)] });
+  const image: PhrasingContent = { type: "image", url: "a.png", alt: "a" };
+  const markdown = (...children: PhrasingContent[]) => {
+    const tree: Root = { type: "root", children: [{ type: "paragraph", children }] };
+    const result = { tree, anchors: [], warnings: [], assets: [] };
+    const producer = { name: "x", version: "1", converter: "x@1", leavesMachine: false };
+    return toCanonical(result, "text/html", producer).markdown;
+  };
+  assert.equal(markdown(text("  one "), strong("two"), text("  ")), "one **two**\n");
+  assert.equal(markdown(strong(" one"), strong("two \t")), "**one**__two__\n");
+  assert.equal(markdown(text("one \n  two "), strong(" ")), "one\ntwo\n");
+  assert.equal(markdown(image, text(" x "), image), "![a](a.png) x ![a](a.png)\n");
+  assert.equal(markdown(text("no\u00a0")), "no\u00a0\n");
 });
 
 test("AnchorBook numbers anchors and reuses identical ones", () => {
