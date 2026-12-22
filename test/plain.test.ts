@@ -181,6 +181,7 @@ const hard: Record<string, (n: number) => string> = {
   heading: (n) => `${"######"}${" #".repeat(n / 2)}!`,
   "no spaces": (n) => "x".repeat(n),
   "short lines": (n) => "a b\n".repeat(n / 4),
+  "heading lines": (n) => "## Head 1 word1\n".repeat(n / 16),
   backticks: (n) => "`".repeat(n),
   dollars: (n) => "$".repeat(n),
   fences: (n) => `${"`".repeat(1000)}\na\n`.repeat(n / 1000),

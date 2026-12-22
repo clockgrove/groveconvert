@@ -460,7 +460,8 @@ class Chunker {
     const far = this.#reach(start, limit);
     if (far === limit) return limit;
 
-    const { body } = section;
+    // Headings alone fill the reach: the cut falls among them, so no text is left to keep apart.
+    const body = section.body > far ? start : section.body;
     const unit = this.#units[firstAfter(this.#units, far) - 1];
     let end = unit && unit.end > body ? unit.end : this.#cut(start, body, far);
     // A shorter piece is hardly ever larger, but `size` is the caller's.
