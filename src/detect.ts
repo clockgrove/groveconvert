@@ -45,7 +45,25 @@ const textTypes = new Set([
 const rasterImagesAndMedia = new Set([
   "audio/wav",
   "audio/mpeg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/aiff",
+  "audio/amr",
+  "audio/flac",
+  "audio/ogg",
+  "audio/x-caf",
+  "audio/x-ms-wma",
   "video/mp4",
+  "video/quicktime",
+  "video/webm",
+  "video/x-matroska",
+  "video/x-msvideo",
+  "video/x-ms-wmv",
+  "video/x-flv",
+  "video/mpeg",
+  "video/mp2t",
+  "video/ogg",
+  "video/3gpp",
   "image/png",
   "image/jpeg",
   "image/tiff",
@@ -54,6 +72,21 @@ const rasterImagesAndMedia = new Set([
   "image/gif",
   "image/avif",
 ]);
+
+/** Other names for a type in the set above. */
+const sameType: Record<string, string> = {
+  "audio/x-m4a": "audio/mp4",
+  "audio/ogg; codecs=opus": "audio/ogg",
+  "audio/x-ms-asf": "audio/x-ms-wma",
+  "video/x-m4v": "video/mp4",
+  "video/matroska": "video/x-matroska",
+  "video/vnd.avi": "video/x-msvideo",
+  "video/x-ms-asf": "video/x-ms-wmv",
+  "application/vnd.ms-asf": "video/x-ms-wmv",
+  "video/MP1S": "video/mpeg",
+  "video/MP2P": "video/mpeg",
+  "video/3gpp2": "video/3gpp",
+};
 
 const extensions: Record<string, string> = {
   md: "text/markdown",
@@ -91,7 +124,7 @@ const extensions: Record<string, string> = {
 const control = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/g;
 
 const binaryExtensions = new Set(
-  "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip tar gz tgz mp3 mp4 wav".split(
+  "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip tar gz tgz mp3 mp4 wav m4a m4b m4v mov aac aif aiff amr flac ogg oga opus ogv caf wma wmv webm mkv mka avi flv mpg mpeg m2ts 3gp".split(
     " ",
   ),
 );
@@ -183,14 +216,14 @@ function sniff(text: string): string | undefined {
   return undefined;
 }
 
-/** Media type from the bytes (PDF, RTF, Office, legacy Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, WAV, MP3, MP4); the extension and hint only decide among text formats, which include SVG; a text with neither is `text/plain`. Throws `unsupported_media` naming the type. */
+/** Media type from the bytes (PDF, RTF, Office, legacy Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, and audio and video such as WAV, MP3, M4A, MP4, MOV and WebM); the extension and hint only decide among text formats, which include SVG; a text with neither is `text/plain`. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
   name?: string,
   hints?: Hints,
 ): Promise<string> {
   const found = await fileTypeFromBuffer(bytes);
-  const mime = found?.mime;
+  const mime = found && (sameType[found.mime] ?? found.mime);
   if (mime === "application/pdf" || startsWith(bytes, "%PDF-")) return "application/pdf";
   if (startsWith(bytes, "{\\rtf") || mime === "application/rtf") return "application/rtf";
   const cfb = startsWith(bytes, "\xD0\xCF\x11\xE0");

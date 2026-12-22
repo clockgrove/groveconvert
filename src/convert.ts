@@ -325,17 +325,25 @@ function timeoutError(limits: Limits): ConvertError {
   return refuse("timeoutMs", `Conversion took longer than ${limits.timeoutMs} ms`);
 }
 
-/** Races `work` against the time limit and the caller's signal; the work is abandoned when either ends it. */
+/**
+ * Races `work` against the time limit and the caller's signal. When either ends it, the work is abandoned,
+ * and `stop` is aborted with the reason so that the work can end too.
+ */
 export async function withTimeout<T>(
   work: Promise<T>,
   limits: Limits,
   signal?: AbortSignal,
+  stop?: AbortController,
 ): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   let cancel: (() => void) | undefined;
   const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(timeoutError(limits)), limits.timeoutMs);
-    cancel = () => reject(signal?.reason);
+    const end = (reason: unknown) => {
+      reject(reason);
+      stop?.abort(reason);
+    };
+    timer = setTimeout(() => end(timeoutError(limits)), limits.timeoutMs);
+    cancel = () => end(signal?.reason);
     signal?.addEventListener("abort", cancel, { once: true });
     if (signal?.aborted) cancel();
   });
@@ -518,6 +526,7 @@ export async function dispatch<T>(
   if (!own.includes(chosen)) {
     return runInWorker<T>(task, bytes, { ...options, converter: chosen.id }, limits);
   }
+  const stop = new AbortController();
   const pipeline = {
     name: options.name,
     hints: options.hints,
@@ -525,7 +534,7 @@ export async function dispatch<T>(
     limits,
     converter: options.converter,
     pages,
-    signal,
+    signal: stop.signal,
     registry,
     depth: 0,
   };
@@ -536,10 +545,10 @@ export async function dispatch<T>(
         document,
         assets: assets.bytes,
       }));
-      return withTimeout(work as Promise<T>, limits, signal);
+      return withTimeout(work as Promise<T>, limits, signal, stop);
     }
     const work = task === "estimate" ? runEstimate(bytes, pipeline) : runPipeline(bytes, pipeline);
-    return withTimeout(work as Promise<T>, limits, signal);
+    return withTimeout(work as Promise<T>, limits, signal, stop);
   };
   if (chosen.deterministic || task === "estimate") return run();
   const cache = options.cache ?? defaultCache;

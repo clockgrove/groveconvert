@@ -6,6 +6,9 @@ packages: []
 overrides:
   katex: 0.19.1
 
-# Document AI needs protobufjs, without its postinstall version check.
+# Document AI needs protobufjs, without its postinstall version check. The speech models run on the CPU
+# binaries that come inside onnxruntime-node; its script fetches the GPU ones.
 allowBuilds:
+  onnxruntime-node: false
+  sharp: false
   protobufjs: false

@@ -31,7 +31,7 @@ export interface ConverterInput {
   ocr?: OcrOptions;
   /** Pages, slides or sheets the caller asked for, as inclusive 1-based ranges. A converter may skip the others; the pipeline drops what it returns of them. */
   pages?: PageRanges;
-  /** Aborts when the caller cancels the call; only set for a converter that runs in the calling thread. */
+  /** Aborts when the caller cancels the call or its time limit passes; only set for a converter that runs in the calling thread. */
   signal?: AbortSignal;
   /** When true, return the bytes of each listed asset in `ConverterResult.assetBytes`. */
   keepAssets?: boolean;
@@ -67,6 +67,10 @@ export interface Estimate {
   pagesExact: boolean;
   /** Pages with no usable text layer, when the converter can tell. */
   pagesNeedingOcr?: number;
+  /** Length of a recording in seconds, when the converter can tell. */
+  durationS?: number;
+  /** Whether `durationS` is known rather than guessed; present with it. */
+  durationExact?: boolean;
   /** Requests a hosted service would receive; absent for local converters. */
   calls?: number;
   /** What the conversion would cost; absent for local converters. */
@@ -100,7 +104,7 @@ export interface Converter {
   readonly leavesMachine: boolean;
   /** For a converter that leaves the machine, the retention terms its requests run under; recorded in producer.retention, as `"provider-terms"` when omitted. */
   readonly retention?: Retention;
-  /** True when using it costs money. */
+  /** True when using it costs money; like one that leaves the machine, it runs only when the caller names it. */
   readonly paid: boolean;
   /** True when the same input and revision always give the same output. */
   readonly deterministic: boolean;

@@ -1,0 +1,233 @@
+import { join } from "node:path";
+import { ConvertError } from "../errors.ts";
+import { loadPeer, peerProblem, transformersPeer } from "../peers.ts";
+import { type Device, modelSession, type OnDevice, pickProvider } from "./device.ts";
+import {
+  type AudioInput,
+  SPEECH_RATE,
+  speechPieces,
+  type Transcriber,
+  type TranscriptSegment,
+} from "./transcript.ts";
+
+/** Part of the transcriber's revision; raise it when the cutting or joining below changes. */
+export const WHISPER_JOIN = "1";
+
+/** What a model hears at once. */
+const WINDOW = 30 * SPEECH_RATE;
+/** Below this peak there is nothing to hear, and Whisper would make words up. */
+const SILENT = 1e-3;
+
+export interface LoadOptions {
+  id: string;
+  revision: string;
+  modelsDir: string;
+  device: Device;
+  onDevice?: OnDevice;
+}
+
+/** What Whisper heard in one window. Times are in seconds from the window's start; `endS` is absent for speech the window cuts off. */
+export interface Heard {
+  startS: number;
+  endS?: number;
+  text: string;
+}
+
+/** The seam over Transformers.js. */
+export interface WhisperEngine {
+  transcribe(samples: Float32Array, language: string | undefined): Promise<Heard[]>;
+  detectLanguage(samples: Float32Array): Promise<string | undefined>;
+}
+
+const quiet = (samples: Float32Array): boolean => samples.every((s) => Math.abs(s) < SILENT);
+
+export async function loadWhisper(options: LoadOptions): Promise<Transcriber> {
+  if (process.platform === "darwin" && process.arch === "x64") {
+    throw new ConvertError(
+      "unavailable",
+      "Whisper does not run on Intel Macs, for which ONNX Runtime has no build",
+      { reason: "platform_unsupported" },
+    );
+  }
+  return whisperTranscriber(options, transformersEngine(options));
+}
+
+/**
+ * Whisper hears 30 seconds at a time. A full window ends in the middle of speech, so what it heard last
+ * is dropped and the next window starts there: every sentence is heard whole, at its place in the recording.
+ */
+export function whisperTranscriber(
+  { id, revision }: Pick<LoadOptions, "id" | "revision">,
+  engine: WhisperEngine,
+): Transcriber {
+  return {
+    id,
+    revision,
+    paid: false,
+    leavesMachine: false,
+    async transcribe(audio, { language: given, signal, onProgress } = {}) {
+      const segments: TranscriptSegment[] = [];
+      let language = given;
+      let audioS = 0;
+      /** The audio not yet transcribed, and where it starts. */
+      let held: Float32Array = new Float32Array(0);
+      let runS = 0;
+      let runAt = 0;
+
+      /** Transcribes the held audio as far as whole windows go, or to its end. */
+      const work = async (toEnd: boolean) => {
+        while (held.length >= WINDOW || (toEnd && held.length > 0)) {
+          signal?.throwIfAborted();
+          const window = held.subarray(0, WINDOW);
+          const more = held.length > WINDOW || !toEnd;
+          const windowS = runS + runAt / SPEECH_RATE;
+          const lengthS = window.length / SPEECH_RATE;
+          let nextS = lengthS;
+          if (!quiet(window)) {
+            language ??= await engine.detectLanguage(window);
+            signal?.throwIfAborted();
+            const heard = (await engine.transcribe(window, language)).filter((h) => h.text !== "");
+            const last = heard.at(-1);
+            if (more && last) {
+              const cut = last.endS === undefined || last.endS > lengthS - 0.5;
+              // Speech that fills a window alone cannot be heard any better, so it stays.
+              if (cut && heard.length > 1 && last.startS >= 1) {
+                heard.pop();
+                nextS = last.startS;
+              } else if (!cut && (last.endS as number) > lengthS / 2) {
+                // Speech may start again before the window ends, too close to its end to be heard.
+                nextS = last.endS as number;
+              }
+            }
+            for (const h of heard) {
+              const startS = Math.min(Math.max(h.startS, 0), nextS);
+              const endS = Math.min(Math.max(h.endS ?? nextS, startS), nextS);
+              segments.push({ startS: windowS + startS, endS: windowS + endS, text: h.text });
+            }
+          }
+          const next = Math.min(window.length, Math.round(nextS * SPEECH_RATE));
+          held = held.slice(next);
+          runAt += next;
+          onProgress?.({ audioS: audioS - held.length / SPEECH_RATE });
+        }
+      };
+
+      for await (const piece of speechPieces(audio, signal)) {
+        if (piece.starts !== undefined) {
+          await work(true);
+          runS = piece.starts;
+          runAt = 0;
+        }
+        const joined = new Float32Array(held.length + piece.samples.length);
+        joined.set(held);
+        joined.set(piece.samples, held.length);
+        held = joined;
+        audioS += piece.samples.length / SPEECH_RATE;
+        await work(false);
+      }
+      await work(true);
+      return { segments, ...(language === undefined ? {} : { language }), audioS, warnings: [] };
+    },
+    async detectLanguage(audio: AudioInput, { signal } = {}) {
+      const lead = new Float32Array(WINDOW);
+      let at = 0;
+      for await (const { samples } of speechPieces(audio, signal)) {
+        // Silence at the start says nothing of the language.
+        if (at === 0 && quiet(samples)) continue;
+        const part = samples.subarray(0, WINDOW - at);
+        lead.set(part, at);
+        at += part.length;
+        if (at === WINDOW) break;
+      }
+      return at === 0 ? undefined : engine.detectLanguage(lead.subarray(0, at));
+    },
+  };
+}
+
+/** The part of Transformers.js used here; its own types do not describe these results. */
+interface Pipeline {
+  (
+    samples: Float32Array,
+    options: Record<string, unknown>,
+  ): Promise<{ chunks?: { timestamp: [number, number | null]; text: string }[] }>;
+  processor(samples: Float32Array): Promise<{ input_features: unknown }>;
+  model: {
+    (
+      inputs: Record<string, unknown>,
+    ): Promise<{
+      logits: { dims: number[]; data: ArrayLike<number> };
+    }>;
+    generation_config: {
+      lang_to_id?: Record<string, number>;
+      decoder_start_token_id: number;
+    };
+  };
+}
+
+function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): WhisperEngine {
+  const load = async () => {
+    const library = await loadPeer(
+      transformersPeer,
+      async () => import("@huggingface/transformers"),
+    );
+    if (library) return library;
+    throw new ConvertError(
+      "unavailable",
+      `Whisper cannot run: ${peerProblem(transformersPeer) ?? "its package did not load"}`,
+      { reason: "package_missing", install: transformersPeer.install },
+    );
+  };
+  const run = modelSession(
+    "whisper",
+    pickProvider(device),
+    async (provider) => {
+      const { env, pipeline } = await load();
+      env.allowRemoteModels = false;
+      env.allowLocalModels = true;
+      env.useBrowserCache = false;
+      return (await pipeline("automatic-speech-recognition", join(modelsDir, id), {
+        device: provider,
+        local_files_only: true,
+        dtype: { encoder_model: "fp32", decoder_model_merged: "q8" },
+      })) as unknown as Pipeline;
+    },
+    { ...(onDevice ? { onDevice } : {}), confirms: true },
+  );
+  return {
+    async transcribe(samples, language) {
+      const out = await run((pipe) =>
+        pipe(samples, {
+          return_timestamps: true,
+          task: "transcribe",
+          ...(language === undefined ? {} : { language }),
+        }),
+      );
+      return (out.chunks ?? []).map(({ timestamp: [startS, endS], text }) => ({
+        startS,
+        ...(endS === null ? {} : { endS }),
+        text: text.trim(),
+      }));
+    },
+    // Whisper's first token names the language, so one step of the decoder gives a score to each.
+    detectLanguage: (samples) =>
+      run(async (pipe) => {
+        const { lang_to_id: ids, decoder_start_token_id: start } = pipe.model.generation_config;
+        if (!ids) return undefined;
+        const { Tensor } = await load();
+        const { input_features } = await pipe.processor(samples);
+        const { logits } = await pipe.model({
+          input_features,
+          decoder_input_ids: new Tensor("int64", BigInt64Array.of(BigInt(start)), [1, 1]),
+        });
+        let best: string | undefined;
+        let top = Number.NEGATIVE_INFINITY;
+        for (const [token, id] of Object.entries(ids)) {
+          const score = logits.data[id];
+          if (score === undefined || score <= top) continue;
+          top = score;
+          best = token;
+        }
+        return best?.replace(/^<\||\|>$/g, "");
+      }),
+  };
+}
