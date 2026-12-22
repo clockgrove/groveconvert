@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { afterEach, test } from "node:test";
+import { type ConvertError, convert, estimate } from "../../src/index.ts";
+import { encodeWav, transcribe, transcriptionConverter } from "../../src/media.ts";
+import {
+  type OpenRouterTranscriberOptions,
+  openRouterTranscriber,
+} from "../../src/media/openrouter.ts";
+
+/** Replies copied from the service's documentation. */
+const replies = JSON.parse(
+  readFileSync(new URL("../fixtures/hosted/openrouter.json", import.meta.url), "utf8"),
+);
+const keyEnv = "OPENROUTER_TEST_KEY";
+const key = "test-key-789";
+afterEach(() => {
+  delete process.env[keyEnv];
+});
+const wav = encodeWav({ samples: new Float32Array(16000 * 9), sampleRate: 16000 });
+
+function router(
+  reply: unknown,
+  init?: ResponseInit,
+  options?: Partial<OpenRouterTranscriberOptions>,
+) {
+  process.env[keyEnv] = key;
+  const requests: Request[] = [];
+  const transcriber = openRouterTranscriber({
+    keyEnv,
+    model: "openai/whisper-1",
+    fetch: async (url, request) => {
+      requests.push(new Request(url, request));
+      return Response.json(reply, init);
+    },
+    ...options,
+  });
+  return { transcriber, requests };
+}
+
+test("a recording goes to OpenRouter as a form, and the diarized reply becomes segments", async () => {
+  const { transcriber, requests } = router(replies.diarized, {}, { speakers: true });
+  const { id, revision, paid, leavesMachine, retention } = transcriber;
+  assert.deepEqual(
+    [id, revision, paid, leavesMachine, retention],
+    ["openrouter", "1-openai/whisper-1-speakers", true, true, "provider-terms"],
+  );
+  const out = await transcribe({ bytes: wav }, { transcriber, language: "en-US" });
+  assert.deepEqual(out, {
+    language: "en",
+    audioS: 6.4,
+    warnings: [],
+    segments: [{ startS: 0, endS: 1.2, text: "Hello there." }],
+  });
+  const [request] = requests;
+  assert.ok(request);
+  assert.equal(request.url, "https://openrouter.ai/api/v1/audio/transcriptions");
+  assert.equal(request.method, "POST");
+  assert.equal(request.headers.get("authorization"), `Bearer ${key}`);
+  const form = await request.formData();
+  const { file, "timestamp_granularities[]": _last, ...fields } = Object.fromEntries(form);
+  assert.deepEqual(fields, {
+    model: "openai/whisper-1",
+    response_format: "verbose_json",
+    diarize: "true",
+    language: "en",
+  });
+  assert.deepEqual(form.getAll("timestamp_granularities[]"), ["segment", "word"]);
+  assert.ok(file instanceof File);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), wav);
+});
+
+test("without words, the segments are used and their voices are numbered as first heard", async () => {
+  const { transcriber, requests } = router(
+    { ...replies.diarized, words: undefined, language: "english" },
+    {},
+    { retention: "zero" },
+  );
+  const out = await transcribe({ bytes: wav }, { transcriber });
+  assert.deepEqual(out.segments, [
+    { startS: 0, endS: 1.2, text: "Hello there.", speaker: "Speaker 1" },
+    { startS: 1.5, endS: 3.1, text: "Hi, how are you?", speaker: "Speaker 2" },
+  ]);
+  assert.equal(out.language, "en");
+  const fields = Object.fromEntries(await (requests[0] as Request).formData());
+  assert.equal(fields.provider, '{"zdr":true}');
+  assert.equal(fields.diarize, undefined);
+  assert.equal(fields.language, undefined);
+});
+
+test("a reply with only text is one segment, with a warning", async () => {
+  const { transcriber } = router(replies.basic);
+  const out = await transcribe({ bytes: wav }, { transcriber });
+  assert.deepEqual(out, {
+    audioS: 9.2,
+    segments: [{ startS: 0, endS: 9.2, text: replies.basic.text }],
+    warnings: [
+      {
+        code: "no_timestamps",
+        message: "openrouter: the reply has no times, so the text is one segment",
+      },
+    ],
+  });
+  const none = router({ usage: {} }).transcriber;
+  await assert.rejects(transcribe({ bytes: wav }, { transcriber: none }), (e: ConvertError) => {
+    assert.deepEqual([e.code, e.details.reason], ["service_failed", "unavailable"]);
+    return true;
+  });
+});
+
+test("the model is required, and retention is checked", () => {
+  for (const model of ["", "  ", undefined]) {
+    assert.throws(() => openRouterTranscriber({ keyEnv, model: model as string }), {
+      code: "invalid_input",
+    });
+  }
+  assert.throws(
+    () => openRouterTranscriber({ keyEnv, model: "m/x", retention: "none" as "zero" }),
+    { code: "invalid_input" },
+  );
+});
+
+test("convert names the service, and estimate gives a duration without a request", async () => {
+  const { transcriber, requests } = router(replies.diarized);
+  const converter = transcriptionConverter({ transcriber });
+  const plan = await estimate(wav, { converters: [converter], converter: converter.id });
+  assert.deepEqual([plan.durationS, plan.calls, plan.price], [9, 1, "unknown"]);
+  assert.equal(transcriber.price, undefined);
+  await assert.rejects(convert(wav, { converters: [converter] }), { code: "hosted_not_named" });
+  assert.equal(requests.length, 0);
+  const doc = await convert(wav, { converters: [converter], converter: converter.id });
+  assert.match(doc.markdown, /Hello there\./);
+  assert.equal(doc.producer.retention, "provider-terms");
+});
+
+test("a missing key, a refused key, an empty account, a guardrail and a rate limit are told apart", async () => {
+  const at = async (reply: unknown, status: number, init: ResponseInit = {}) => {
+    const { transcriber } = router(reply, { status, ...init });
+    const e: ConvertError = await transcribe({ bytes: wav }, { transcriber }).catch((x) => x);
+    assert.ok(!e.message.includes(key));
+    assert.ok(!JSON.stringify(e.details).includes(key));
+    return e;
+  };
+  const refused = await at(replies.unauthorized, 401);
+  assert.deepEqual(
+    [refused.code, refused.details.reason, refused.details.serviceCode, refused.message],
+    [
+      "service_failed",
+      "credential_rejected",
+      401,
+      `openrouter: the service refused the key in ${keyEnv} (HTTP 401); Missing Authentication header`,
+    ],
+  );
+  const empty = await at(replies.noCredits, 402);
+  assert.deepEqual([empty.code, empty.details.reason], ["service_failed", "over_quota"]);
+  const blocked = await at(replies.forbidden, 403);
+  assert.deepEqual(
+    [blocked.code, blocked.details.reason, blocked.message],
+    ["convert_failed", "request_refused", `openrouter: ${replies.forbidden.error.message}`],
+  );
+  const large = await at(replies.tooLarge, 413);
+  assert.deepEqual([large.code, large.details.reason], ["input_refused", "too_large"]);
+  const limited = await at(replies.rateLimited, 429, { headers: { "retry-after": "7" } });
+  assert.deepEqual(
+    [limited.code, limited.details.reason, limited.details.retryAfterS],
+    ["service_failed", "over_quota", 7],
+  );
+  const echoed = await at({ error: { code: 401, message: `bad key ${key}` } }, 401);
+  assert.match(echoed.message, /bad key \[redacted\]/);
+
+  const { transcriber, requests } = router(replies.diarized);
+  delete process.env[keyEnv];
+  await assert.rejects(transcribe({ bytes: wav }, { transcriber }), { code: "credential_missing" });
+  assert.equal(requests.length, 0);
+});
+
+test("a file over 25 MB is refused before it is sent", async () => {
+  const { transcriber, requests } = router(replies.diarized);
+  const big = { bytes: new Uint8Array(25_000_001) };
+  await assert.rejects(transcribe(big, { transcriber }), (e: ConvertError) => {
+    assert.deepEqual([e.code, e.details.reason], ["input_refused", "too_large"]);
+    return true;
+  });
+  assert.equal(requests.length, 0);
+});
