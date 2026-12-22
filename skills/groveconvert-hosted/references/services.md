@@ -144,6 +144,54 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - `retention` defaults to `"provider-terms"`. `"zero"` routes only to endpoints that keep nothing (`provider.zdr`).
 - A reply with no times becomes one segment with the warning `no_timestamps`. A 403 is `request_refused`, not a bad key.
 
+## Vercel AI Gateway transcription
+
+No package to install. For audio and video. Built from the documentation and not tried against the live service.
+
+```js
+// vercel-media.mjs
+import { transcriptionConverter, vercelAiGatewayTranscriber } from "@clockgrove/groveconvert/media";
+
+const transcriber = vercelAiGatewayTranscriber({
+  keyEnv: "AI_GATEWAY_API_KEY",
+  model: "elevenlabs/scribe-v2",
+});
+export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+```
+
+- Its id is `transcription`: pass `converter: "transcription"` with it.
+- `model` is required: ask the user which one. The key is in `AI_GATEWAY_API_KEY`.
+- No size limit is documented, so a file over 400,000,000 bytes is refused. The price is `"unknown"`: the catalog prices per second.
+- `retention` defaults to `"provider-terms"`. `"zero"` sends `providerOptions.gateway.zeroDataRetention: true`; a model with no such provider fails with `unavailable` and `no_zdr_host`, and a 403 on a plan without zero data retention is `request_refused`.
+- Speakers come where the model gives them (ElevenLabs words, Azure phrases). A reply with no times becomes one segment with the warning `no_timestamps`.
+
+## Cloudflare AI Gateway transcription
+
+No package to install. For audio and video. Built from the documentation and not tried against the live service.
+
+```js
+// cloudflare-media.mjs
+import {
+  cloudflareAiGatewayTranscriber,
+  transcriptionConverter,
+} from "@clockgrove/groveconvert/media";
+
+const transcriber = cloudflareAiGatewayTranscriber({
+  keyEnv: "CLOUDFLARE_API_TOKEN",
+  accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? "youraccountid",
+  model: "elevenlabs/scribe-v3",
+});
+export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+```
+
+- Its id is `transcription`: pass `converter: "transcription"` with it.
+- `accountId` is required, letters and digits only. `gateway` defaults to `"default"` (`cf-aig-gateway-id`). The token is in `CLOUDFLARE_API_TOKEN`.
+- Every request sends `cf-aig-collect-log: false`, so AI Gateway logs neither audio nor transcript; with Unified Billing, billing metadata is still logged.
+- `model` is one of `elevenlabs/scribe-v3`, `xai/grok-stt` or `@cf/openai/whisper-large-v3-turbo`. Others, such as `openai/gpt-4o-transcribe`, whose reply has no times, fail at construction with `invalid_input` naming the model.
+- Scribe and grok take a file of up to 18,749,925 bytes (a 25 MB data URI); whisper up to 400,000,000 bytes.
+- `speakers` is false by default and fails with whisper. `retention: "zero"` is accepted only for `@cf/openai/whisper-large-v3-turbo`, else `invalid_input` at construction.
+- Price per hour: $0.19998 for scribe, $0.10002 for grok, $0.03078 for whisper, read 2026-12-22.
+
 ## Azure Content Understanding
 
 No package to install.
