@@ -25,6 +25,8 @@ import {
   type Peer,
   peers,
   peerState,
+  sherpaPeer,
+  transformersPeer,
 } from "../src/peers.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -117,8 +119,8 @@ test("hosted peers accept compatible updates within the caret range", () => {
   assert.equal(peerState(reductoPeer, fakeResolve("0.23.0")).installed, false);
 });
 
-test("hosted ranges equal package.json peerDependencies, all optional", () => {
-  const hosted = [
+test("peer ranges equal package.json peerDependencies, all optional", () => {
+  const optional = [
     azureDocumentPeer,
     googlePeer,
     textractPeer,
@@ -127,13 +129,15 @@ test("hosted ranges equal package.json peerDependencies, all optional", () => {
     reductoPeer,
     aiPeer,
     openaiCompatiblePeer,
+    transformersPeer,
+    sherpaPeer,
   ];
-  for (const p of hosted) {
+  for (const p of optional) {
     assert.equal(p.version, `^${pkg.devDependencies[p.name]}`);
     assert.equal(pkg.peerDependencies[p.name], p.version);
     assert.equal(pkg.peerDependenciesMeta[p.name].optional, true);
   }
-  assert.equal(Object.keys(pkg.peerDependencies).length, hosted.length);
+  assert.equal(Object.keys(pkg.peerDependencies).length, optional.length);
 });
 
 test("the native peer is an exact dependency, not a peer", () => {

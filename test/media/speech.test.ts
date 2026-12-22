@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  audioChunks,
+  decodeAudio,
+  type DeviceReport,
+  loadTranscriber,
+  type SpeechModelId,
+  speechModelInstalled,
+  speechModels,
+  transcribe,
+} from "../../src/media.ts";
+import { speech } from "../support/media.ts";
+
+/** A folder with both models; the release suite's speech job fills it with `installSpeechModel`. */
+const modelsDir = process.env.GROVECONVERT_TEST_MODELS;
+const skip = modelsDir ? false : "set GROVECONVERT_TEST_MODELS to a folder with the speech models";
+const only = process.env.GROVECONVERT_TEST_MODEL;
+const models = (Object.keys(speechModels) as SpeechModelId[]).filter((m) => !only || m === only);
+
+const words = (text: string) => text.toLowerCase().match(/[a-z']+/g) ?? [];
+const said = words(
+  "Well, I don't wish to see it any more, observed Phoebe, turning away her eyes. It is certainly very like the old portrait.",
+);
+
+for (const model of models) {
+  test(`${model} transcribes speech, whole and over a long recording`, {
+    skip,
+    timeout: 900_000,
+  }, async () => {
+    const where = { model, modelsDir: modelsDir as string };
+    assert.ok(await speechModelInstalled(where));
+    const devices: DeviceReport[] = [];
+    const transcriber = await loadTranscriber({ ...where, onDevice: (d) => devices.push(d) });
+    const once = await transcribe({ path: speech }, { transcriber });
+    console.log(JSON.stringify({ model, devices, segments: once.segments }));
+    assert.deepEqual(words(once.segments.map((s) => s.text).join(" ")), said);
+    assert.equal(once.language, "en");
+    assert.ok(devices.length > 0);
+
+    // The same words nine times over, so that they cross every window edge the model has.
+    const { samples } = await decodeAudio({ path: speech }, { sampleRate: 16000 });
+    const lengthS = samples.length / 16000;
+    async function* recording() {
+      for (let i = 0; i < 9; i++) {
+        for await (const c of audioChunks({ path: speech }, { sampleRate: 16000, chunkS: 2 })) {
+          yield { ...c, startS: i * lengthS + (c.startS as number) };
+        }
+      }
+    }
+    const long = await transcriber.transcribe(recording());
+    const heard = words(long.segments.map((s) => s.text).join(" "));
+    const count = heard.filter((w) => w === "portrait").length;
+    assert.ok(count >= 8 && count <= 10, `"portrait" is heard ${count} times in 9`);
+    assert.ok(Math.abs(heard.length - 9 * said.length) <= 20, `${heard.length} words`);
+    for (const [i, s] of long.segments.entries()) {
+      assert.ok(s.startS >= (long.segments[i - 1]?.startS ?? 0) && s.endS >= s.startS);
+      assert.ok(s.endS <= 9 * lengthS + 0.01);
+    }
+
+    const silence = await transcriber.transcribe({
+      samples: new Float32Array(48000),
+      sampleRate: 16000,
+    });
+    assert.deepEqual(silence.segments, []);
+  });
+}

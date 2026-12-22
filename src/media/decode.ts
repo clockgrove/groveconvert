@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { ConvertError, refuse } from "../errors.ts";
 import {
@@ -15,6 +15,7 @@ import {
   runJob,
   runnerFrom,
 } from "./ffmpeg.ts";
+import { isMpegStream } from "./kind.ts";
 import { Resampler } from "./resample.ts";
 import { type AudioSamples, isWav, openSource, readWav, readWavFormat } from "./wav.ts";
 
@@ -142,14 +143,26 @@ export function parseFrameTimes(stderr: string): number[] {
 }
 
 /**
- * A second output that copies the streams to nowhere. In a transport stream FFmpeg counts time from the
- * first of the streams in use, so with sound alone in use, sound that starts late would seem to start at 0.
+ * Runs a job that uses one stream. In MPEG transport and program streams FFmpeg counts time from the start
+ * of the streams in use, so with sound alone in use, sound that starts late would seem to start at 0. There
+ * a second output takes one frame of the `other` stream, which puts it in use; a file for which that fails,
+ * as one without such a stream, is read without it.
  */
-const wholeTimeline = (maxS?: number): string[] => [
-  ...["-map", "0:V:0?", "-map", "0:a:0?", "-c", "copy"],
-  ...(maxS === undefined ? [] : ["-t", String(maxS)]),
-  ...["-f", "null", "-"],
-];
+async function runOnTimeline(
+  source: MediaSource,
+  dir: string,
+  other: "0:V:0" | "0:a:0",
+  run: (extra: readonly string[]) => Promise<FfmpegResult>,
+): Promise<FfmpegResult> {
+  const file = await openSource(source);
+  const head = await file.read(0, 256).finally(() => file.close());
+  if (isMpegStream(head)) {
+    const result = await run(["-map", other, "-frames", "1", "-f", "null", "-"]);
+    if (result.code === 0) return result;
+    for (const name of await readdir(dir)) await rm(join(dir, name));
+  }
+  return run([]);
+}
 
 /** FFmpeg prints the input's path, which could hold text that looks like its report. */
 function withoutPath(result: FfmpegResult, input: string): string {
@@ -234,23 +247,25 @@ async function* decoded(
 
   const runner = needRunner(options);
   yield* inOutputFolder(async function* (dir) {
-    const result = await runJob(runner, source, options, dir, maxBytes, ({ input, output }) => [
-      ...openInput(input, "error"),
+    const args = (paths: { input: string; output: string }, extra: readonly string[]) => [
+      ...openInput(paths.input, "error"),
       "-map",
       "0:a:0",
       "-af",
       // Silence fills a late start and gaps, so a sample's place gives its time in the file.
-      `aresample=${sampleRate}:async=1:first_pts=0`,
+      `aresample=${sampleRate}:async=1:first_pts=0${maxS === undefined ? "" : `,atrim=end=${maxS}`}`,
       "-ac",
       "1",
-      ...(maxS === undefined ? [] : ["-t", String(maxS)]),
       "-c:a",
       "pcm_s16le",
       "-f",
       "s16le",
-      `file:${join(output, "audio.pcm")}`,
-      ...wholeTimeline(maxS),
-    ]);
+      `file:${join(paths.output, "audio.pcm")}`,
+      ...extra,
+    ];
+    const result = await runOnTimeline(source, dir, "0:V:0", (extra) =>
+      runJob(runner, source, options, dir, maxBytes, (paths) => args(paths, extra)),
+    );
     if (result.code !== 0) {
       if (noStream(result.stderr)) {
         throw decodeFailed("The file has no audio", { reason: "no_audio" });
@@ -363,7 +378,10 @@ export async function* videoFrames(
   const extension = png ? ".png" : ".jpg";
   yield* inOutputFolder(async function* (dir) {
     let path = "";
-    const result = await runJob(runner, source, options, dir, maxBytes, ({ input, output }) => {
+    const args = (
+      { input, output }: { input: string; output: string },
+      extra: readonly string[],
+    ) => {
       path = input;
       return [
         ...openInput(input),
@@ -378,9 +396,12 @@ export async function* videoFrames(
         "image2",
         // In this name FFmpeg takes `%` for the frame's number.
         `file:${join(output.replaceAll("%", "%%"), `frame-%09d${extension}`)}`,
-        ...wholeTimeline(),
+        ...extra,
       ];
-    });
+    };
+    const result = await runOnTimeline(source, dir, "0:a:0", (extra) =>
+      runJob(runner, source, options, dir, maxBytes, (paths) => args(paths, extra)),
+    );
     const stderr = withoutPath(result, path);
     if (result.code !== 0) {
       if (noStream(stderr)) return;

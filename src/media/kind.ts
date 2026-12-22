@@ -29,6 +29,17 @@ export function mediaKind(
   return found ?? named;
 }
 
+/** Whether these bytes open an MPEG transport stream: a sync byte on each packet, with four more bytes before each on Blu-ray. */
+function isTransportStream(b: Uint8Array): boolean {
+  const packets = (at: number, size: number) => b[at] === 0x47 && b[at + size] === 0x47;
+  return packets(0, 188) || packets(4, 192);
+}
+
+/** Whether these bytes open an MPEG transport or program stream. */
+export function isMpegStream(b: Uint8Array): boolean {
+  return isTransportStream(b) || (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0xba);
+}
+
 /** "either" for a container that holds sound with or without a picture, "neither" for a picture or document. */
 function byBytes(
   b: Uint8Array,
@@ -57,9 +68,7 @@ function byBytes(
   if (starts(0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11)) return "either";
   if (text(0, 3) === "FLV") return "video";
   if (starts(0, 0, 1, 0xba) || starts(0, 0, 1, 0xb3)) return "video";
-  // A sync byte on each packet; Blu-ray puts four more bytes before each.
-  const packets = (at: number, size: number) => b[at] === 0x47 && b[at + size] === 0x47;
-  if (packets(0, 188) || packets(4, 192)) return "transport";
+  if (isTransportStream(b)) return "transport";
   if (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0) {
     const second = b[1] as number;
     if ((second & 0xf6) === 0xf0) return "audio"; // AAC

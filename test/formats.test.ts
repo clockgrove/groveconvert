@@ -133,14 +133,14 @@ const rows: Row[] = [
   {
     file: "captions/talk.vtt",
     type: T.vtt,
-    converter: "captions@2",
+    converter: "captions@3",
     slices: cueSlices,
     markdown: cues,
   },
   {
     file: "captions/talk.srt",
     type: T.srt,
-    converter: "captions@2",
+    converter: "captions@3",
     slices: cueSlices,
     markdown: cues,
   },

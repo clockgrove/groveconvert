@@ -1,16 +1,21 @@
 import type { Converter } from "./converter.ts";
 import { ConvertError } from "./errors.ts";
 
-function hostedHint(ids: string[]): string {
-  const [first] = ids;
-  if (ids.length === 1) {
-    return `Pass { converter: "${first}" } to send it to ${first} (it leaves this machine)`;
-  }
+/** Whether a converter runs only when the caller names it: it sends the file away, or costs money. */
+const mustBeNamed = (c: Converter): boolean => c.leavesMachine || c.paid;
+
+function namingHint(converters: Converter[]): string {
+  const ids = converters.map((c) => c.id);
+  const one = ids.length === 1;
   const named = ids.map((id) => `{ converter: "${id}" }`).join(" or ");
-  return `Pass ${named} to send it to ${ids.join(" or ")} (they leave this machine)`;
+  const all = ids.join(" or ");
+  if (converters.every((c) => c.leavesMachine)) {
+    return `Pass ${named} to send it to ${all} (${one ? "it leaves" : "they leave"} this machine)`;
+  }
+  return `Pass ${named} to use ${all} (${one ? "it costs" : "they cost"} money or send the file away)`;
 }
 
-/** Holds converters and picks one for a media type: local ones first, hosted ones only when named. */
+/** Holds converters and picks one for a media type: free local ones first, the others only when named. */
 export class Registry {
   readonly #converters: Converter[] = [];
 
@@ -60,8 +65,9 @@ export class Registry {
       return c;
     }
     const candidates = this.#converters.filter((c) => c.accepts.includes(mediaType));
-    const local = candidates.filter((c) => !c.leavesMachine);
-    const hosted = candidates.filter((c) => c.leavesMachine).map((c) => c.id);
+    const local = candidates.filter((c) => !mustBeNamed(c));
+    const toName = candidates.filter(mustBeNamed);
+    const converters = toName.map((c) => c.id);
     for (const c of local) if (await c.available()) return c;
     if (local.length > 0) {
       const reasons: string[] = [];
@@ -76,17 +82,25 @@ export class Registry {
         {
           mediaType,
           ...(reasons.length === 0 ? {} : { reasons }),
-          ...(hosted.length === 0 ? {} : { hint: hostedHint(hosted), converters: hosted }),
+          ...(toName.length === 0 ? {} : { hint: namingHint(toName), converters }),
         },
       );
     }
-    if (hosted.length > 0) {
-      const hint = hostedHint(hosted);
+    if (toName.length > 0) {
+      const hint = namingHint(toName);
       throw new ConvertError(
         "hosted_not_named",
-        `Only converters that leave this machine handle ${mediaType}; name one to use it. ${hint}`,
-        { mediaType, hint, converters: hosted },
+        `Only converters that leave this machine${toName.every((c) => c.leavesMachine) ? "" : " or cost money"} handle ${mediaType}; name one to use it. ${hint}`,
+        { mediaType, hint, converters },
       );
+    }
+    if (/^(?:audio|video)\//.test(mediaType)) {
+      const hint =
+        "Pass transcriptionConverter from @clockgrove/groveconvert/media, or a hosted converter, in `converters`";
+      throw new ConvertError("converter_missing", `No converter for ${mediaType}. ${hint}`, {
+        mediaType,
+        hint,
+      });
     }
     throw new ConvertError("converter_missing", `No converter for ${mediaType}`, { mediaType });
   }

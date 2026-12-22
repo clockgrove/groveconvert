@@ -7,3 +7,5 @@
 *.wav filter=lfs diff=lfs merge=lfs -text
 *.ogg filter=lfs diff=lfs merge=lfs -text
 *.ktx2 filter=lfs diff=lfs merge=lfs -text
+# Read by the tests and downloaded by the README, so it is stored in Git itself.
+test/fixtures/speech/*.wav -filter -diff -merge -text

@@ -1,4 +1,6 @@
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { basename, dirname, join } from "node:path";
 import { ConvertError } from "../errors.ts";
 import { loadPeer, peerProblem, transformersPeer } from "../peers.ts";
 import { type Device, modelSession, type OnDevice, pickProvider } from "./device.ts";
@@ -144,6 +146,18 @@ export function whisperTranscriber(
   };
 }
 
+const require = createRequire(import.meta.url);
+
+/** Throws when ONNX Runtime has no CUDA library here. It would fail too, but not before printing errors. */
+function needCuda(): void {
+  const runtime = createRequire(require.resolve(transformersPeer.name)).resolve("onnxruntime-node");
+  const bin = join(dirname(runtime), "..", "bin");
+  const found = readdirSync(bin, { recursive: true, encoding: "utf8" }).some(
+    (file) => basename(file) === "libonnxruntime_providers_cuda.so",
+  );
+  if (!found) throw new Error("This install of ONNX Runtime has no CUDA");
+}
+
 /** The part of Transformers.js used here; its own types do not describe these results. */
 interface Pipeline {
   (
@@ -182,6 +196,7 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
     pickProvider(device),
     async (provider) => {
       const { env, pipeline } = await load();
+      if (provider === "cuda") needCuda();
       env.allowRemoteModels = false;
       env.allowLocalModels = true;
       env.useBrowserCache = false;

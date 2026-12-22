@@ -5,3 +5,10 @@ path = "**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Kirk Marple"
 SPDX-License-Identifier = "MIT"
+
+# A sentence of LibriSpeech (https://www.openslr.org/12), as WAV.
+[[annotations]]
+path = "test/fixtures/speech/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2014 Vassil Panayotov"
+SPDX-License-Identifier = "CC-BY-4.0"
