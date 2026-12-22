@@ -372,7 +372,7 @@ Owls > Barn owl | Owls > Barn owl | "The barn owl has a heart-shaped face."
 [ '# Owls', '## Barn owl' ]
 ```
 
-Embed `headings`, then `header` when the chunk has one, then `text` or its plain text, `plain`; store `start`, `end` and `anchors` beside it. [api.md](api.md#chunks-outlines-and-citations) lists every field.
+Embed `headings`, then `plain`, in which each row of a table names its columns. To embed `text` instead, put `header` in front of it when the chunk has one; store `start`, `end` and `anchors` beside it. [api.md](api.md#chunks-outlines-and-citations) lists every field.
 
 ### Chunk by tokens
 
@@ -384,7 +384,7 @@ import { chunk, convert } from "@clockgrove/groveconvert";
 const csv = ["city,ferries", "Oslo,12", '"Bergen, west",7', "Tromsø,3", "Bodø,5"].join("\n");
 const doc = await convert(Buffer.from(csv), { name: "ports.csv" });
 
-const written = (c) => [c.headings.at(-1), c.header, c.plain].filter(Boolean).join("\n");
+const written = (c) => [c.headings.at(-1), c.plain].filter(Boolean).join("\n");
 const countTokens = (text) => text.split(/\s+/).length;
 
 for (const c of chunk(doc, { size: (piece) => countTokens(written(piece)), max: 10 })) {
@@ -394,8 +394,8 @@ for (const c of chunk(doc, { size: (piece) => countTokens(written(piece)), max: 
 
 ```console
 $ node tokens.mjs
-A1:B4 "city\tferries\nOslo\t12\nBergen, west\t7\nTromsø\t3" 9
-A5:B5 "Bodø\t5" 7
+A1:B3 "city: Oslo; ferries: 12\ncity: Bergen, west; ferries: 7" 9
+A4:B5 "city: Tromsø; ferries: 3\ncity: Bodø; ferries: 5" 8
 ```
 
 A chunk of a sheet cites its own rows, so a smaller limit gives a closer citation. In a long paragraph, `overlap: 30` lets each chunk repeat up to 30 tokens of the one before it.
