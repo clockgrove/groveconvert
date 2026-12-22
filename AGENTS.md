@@ -7,6 +7,7 @@ Converts files to canonical markdown and metadata for search and agents. Publish
 - `corepack pnpm install --frozen-lockfile`
 - `corepack pnpm check`: Biome lint and format check, then `tsc --noEmit`.
 - `corepack pnpm test`: the Node test runner over `test/**/*.test.ts`.
+- `corepack pnpm benchmark`: score the converters against known-correct text; see `CONTRIBUTING.md`.
 - `corepack pnpm build`: compile `src/` to `dist/`, the files npm ships.
 
 ## Rules

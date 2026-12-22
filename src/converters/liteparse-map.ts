@@ -161,6 +161,94 @@ function buildList(items: Item[], from: number, base: number): [List, number] {
   return [list, i];
 }
 
+interface Word extends Rect {
+  text: string;
+}
+
+const bottom = (r: Rect): number => r.y + r.height;
+const right = (r: Rect): number => r.x + r.width;
+
+/** The words in lines from the top, each from left to right, as Markdown text. */
+function readLines(words: Word[]): string {
+  const lines: { words: Word[]; top: number; bottom: number }[] = [];
+  for (const word of words.toSorted((a, b) => a.y - b.y)) {
+    const middle = word.y + word.height / 2;
+    const line = lines.find((l) => middle > l.top && middle < l.bottom);
+    if (line) line.words.push(word);
+    else lines.push({ words: [word], top: word.y, bottom: bottom(word) });
+  }
+  return lines
+    .flatMap((l) => l.words.sort((a, b) => a.x - b.x))
+    .map((w) => w.text.trim().replace(/[\\*_$<]/g, "\\$&"))
+    .join(" ");
+}
+
+/**
+ * The blocks of a page, with paragraphs put back together that OCR's uneven word gaps made
+ * LiteParse take for columns. Two paragraphs side by side are one when the gap between them is
+ * less than a line is high; the gutter between real columns is wider.
+ */
+function joinSplitLines(page: LiteParsePage): LayoutBlock[] {
+  const blocks = page.blocks ?? [];
+  const words = (page.textItems ?? []).flatMap((w): Word[] =>
+    w.confidence === undefined ||
+    w.x === undefined ||
+    w.y === undefined ||
+    !w.width ||
+    !w.height ||
+    w.text.trim() === ""
+      ? []
+      : [{ text: w.text, x: w.x, y: w.y, width: w.width, height: w.height }],
+  );
+  if (words.length === 0) return blocks;
+  const heights = words.map((w) => w.height).sort((a, b) => a - b);
+  const lineHeight = heights[Math.floor(heights.length / 2)] as number;
+  const split = (a: Rect, b: Rect): boolean => {
+    const gap = Math.max(a.x, b.x) - Math.min(right(a), right(b));
+    const shared = Math.min(bottom(a), bottom(b)) - Math.max(a.y, b.y);
+    return gap < lineHeight && shared > lineHeight / 2;
+  };
+
+  const out: LayoutBlock[] = [];
+  const joined = new Set<LayoutBlock>();
+  for (const block of blocks) {
+    const at =
+      block.kind === "paragraph" && block.bbox
+        ? out.findIndex(
+            (o) => o.kind === "paragraph" && o.bbox && split(o.bbox, block.bbox as Rect),
+          )
+        : -1;
+    if (at < 0) {
+      out.push(block);
+      continue;
+    }
+    const a = (out[at] as LayoutBlock).bbox as Rect;
+    const b = block.bbox as Rect;
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    const bbox = {
+      x,
+      y,
+      width: Math.max(right(a), right(b)) - x,
+      height: Math.max(bottom(a), bottom(b)) - y,
+    };
+    const whole: LayoutBlock = { kind: "paragraph", bbox };
+    out[at] = whole;
+    joined.add(whole);
+  }
+  for (const block of joined) {
+    const { x, y, width, height } = block.bbox as Rect;
+    block.text = readLines(
+      words.filter((w) => {
+        const cx = w.x + w.width / 2;
+        const cy = w.y + w.height / 2;
+        return cx >= x && cx <= x + width && cy >= y && cy <= y + height;
+      }),
+    );
+  }
+  return out;
+}
+
 /** Maps a LiteParse result to a converter result; pure and deterministic. */
 export function mapLiteParse(
   result: LiteParseResult,
@@ -184,7 +272,7 @@ export function mapLiteParse(
       }
       continue;
     }
-    const blocks = page.blocks;
+    const blocks = joinSplitLines(page);
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i] as LayoutBlock;
       const id = () => locate(pageNum, block.bbox);
