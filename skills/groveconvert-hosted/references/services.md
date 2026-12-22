@@ -108,6 +108,42 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - Raise `limits.timeoutMs` for a long recording: the default 60 seconds covers upload and transcription.
 - For words and times without a document: `transcribe({ path }, { transcriber })`.
 
+## AssemblyAI
+
+No package to install. For audio and video. Built from the documentation and not tried against the live service.
+
+```js
+// assemblyai.mjs
+import { assemblyAiTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
+
+const transcriber = assemblyAiTranscriber({ keyEnv: "ASSEMBLYAI_API_KEY" });
+export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+```
+
+- Its id is `transcription`: pass `converter: "transcription"` with it.
+- It uploads the file, then checks every 3 seconds. Raise `limits.timeoutMs` for a long recording: the wait ends with `service_failed` and `reason: "timeout"` at the limit.
+- Takes a file of up to 2.2 GB. Costs $0.21 for each hour, $0.23 with speakers, read 2026-12-22.
+- Only `retention: "provider-terms"`. It has no way to keep nothing, so `"zero"` fails at construction with `invalid_input`.
+- A balance below zero is `over_quota`; a file the service finds too large is `input_refused` with `reason: "too_large"`.
+
+## OpenRouter transcription
+
+No package to install. For audio and video. Built from the documentation and not tried against the live service.
+
+```js
+// openrouter-media.mjs
+import { openRouterTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
+
+const transcriber = openRouterTranscriber({ keyEnv: "OPENROUTER_API_KEY", model: "openai/whisper-1" });
+export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+```
+
+- Its id is `transcription`: pass `converter: "transcription"` with it.
+- `model` is required: ask the user which one. `speakers` is false by default, and a model that cannot tell voices apart refuses the request when it is true.
+- Takes a file of up to 25 MB. The price is `"unknown"`, since OpenRouter prices per token.
+- `retention` defaults to `"provider-terms"`. `"zero"` routes only to endpoints that keep nothing (`provider.zdr`).
+- A reply with no times becomes one segment with the warning `no_timestamps`. A 403 is `request_refused`, not a bad key.
+
 ## Azure Content Understanding
 
 No package to install.
@@ -124,7 +160,7 @@ export const hosted = azureContentUnderstandingConverter({
 });
 ```
 
-- Takes WAV, MP3 and MP4, and no other audio or video. Also reads PDF, PNG, JPEG, TIFF. Transcribe M4A, MOV and other recordings with ElevenLabs, above, or the local converter in the `groveconvert` skill, or convert them to MP3 or MP4 first.
+- Takes WAV, MP3 and MP4, and no other audio or video. Also reads PDF, PNG, JPEG, TIFF. Transcribe M4A, MOV and other recordings with ElevenLabs or another transcriber, above, or the local converter in the `groveconvert` skill, or convert them to MP3 or MP4 first.
 - Anchors: `{ startS, endS }` in seconds for audio and video, `{ page }` for documents.
 - Audio comes back as one paragraph per transcript phrase. Video comes back as the service's Markdown, with each transcript cue as a paragraph that starts with the speaker; key frames are named there, and their images are not downloaded.
 - The call works only from code. The `groveconvert` command and MCP server do not take audio or video.

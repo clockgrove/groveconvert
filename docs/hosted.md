@@ -25,16 +25,16 @@ A hosted converter runs only from code, when you pass it in `converters` and nam
 
 Start from the file you have and what you need from it.
 
-| Job                                                     | Input                           | Converter                                                                                                               | Anchors                        |
-| ------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Transcribe a recording in the cloud, with timestamps    | Audio and video                 | [`elevenLabsTranscriber`](#audio-and-video), which needs only a key                                                     | `{ startS, endS }`             |
-| The same, on Azure                                      | WAV, MP3, MP4                   | [`azureContentUnderstandingConverter`](#audio-and-video)                                                                | `{ startS, endS }`             |
-| Describe pictures, charts and figures                   | PNG, JPEG, WebP, GIF, PDF pages | [`visionConverter`](#vision-models), with a model you choose                                                            | `{ page }`                     |
-| Read a scan or a hard layout, and cite the page         | PDF, PNG, JPEG, WebP, AVIF      | [`mistralOcrConverter`](#mistral-ocr), which has a known price per page                                                 | `{ page }`                     |
-| The same, inside a cloud account you already have       | PDF and images                  | [Azure Document Intelligence](#azure), [Google Document AI or Amazon Textract](#google-document-ai-and-amazon-textract) | `{ page }` or `{ page, bbox }` |
-| Block positions and figure crops                        | PDF                             | [`reductoConverter`](#reducto-parse)                                                                                    | `{ page, bbox }`               |
-| A whole PDF or Office file as Markdown, with only a key | PDF, DOCX, PPTX, XLSX           | [`contextDevConverter` or `jinaReaderConverter`](#contextdev-and-jina-reader)                                           | None                           |
-| Zero data retention asked for on every request          | PDF, PNG, JPEG, WebP, GIF       | [`visionConverter`](#vision-models)                                                                                     | `{ page }`                     |
+| Job                                                     | Input                           | Converter                                                                                                                                          | Anchors                        |
+| ------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Transcribe a recording in the cloud, with timestamps    | Audio and video                 | [`elevenLabsTranscriber`, `assemblyAiTranscriber` or `openRouterTranscriber`](#audio-and-video), with a key, and for OpenRouter a model you choose | `{ startS, endS }`             |
+| The same, on Azure                                      | WAV, MP3, MP4                   | [`azureContentUnderstandingConverter`](#audio-and-video)                                                                                           | `{ startS, endS }`             |
+| Describe pictures, charts and figures                   | PNG, JPEG, WebP, GIF, PDF pages | [`visionConverter`](#vision-models), with a model you choose                                                                                       | `{ page }`                     |
+| Read a scan or a hard layout, and cite the page         | PDF, PNG, JPEG, WebP, AVIF      | [`mistralOcrConverter`](#mistral-ocr), which has a known price per page                                                                            | `{ page }`                     |
+| The same, inside a cloud account you already have       | PDF and images                  | [Azure Document Intelligence](#azure), [Google Document AI or Amazon Textract](#google-document-ai-and-amazon-textract)                            | `{ page }` or `{ page, bbox }` |
+| Block positions and figure crops                        | PDF                             | [`reductoConverter`](#reducto-parse)                                                                                                               | `{ page, bbox }`               |
+| A whole PDF or Office file as Markdown, with only a key | PDF, DOCX, PPTX, XLSX           | [`contextDevConverter` or `jinaReaderConverter`](#contextdev-and-jina-reader)                                                                      | None                           |
+| Zero data retention asked for on every request          | PDF, PNG, JPEG, WebP, GIF       | [`visionConverter`](#vision-models)                                                                                                                | `{ page }`                     |
 
 Text in a scan, a screenshot or a photo needs no service: local OCR reads it. Reach for a hosted converter when the local result is not good enough, or when the job is not reading text at all, as with a chart. A recording needs no service either: [a local speech model](media.md) transcribes it.
 
@@ -48,6 +48,8 @@ What each converter sends, where, and under which retention terms:
 | `azureDocumentIntelligenceConverter` | The file (PDF, PNG, JPEG, BMP, TIFF)                            | Your Azure resource, using `prebuilt-layout`                      | Pass `retention: "provider-terms"` to accept your Azure terms.                                                                      |
 | `azureContentUnderstandingConverter` | The file (PDF, PNG, JPEG, TIFF, WAV, MP3, MP4)                  | An analyzer on your Azure resource                                | Pass `retention: "provider-terms"` to accept your Azure terms.                                                                      |
 | `elevenLabsTranscriber`              | The audio or video file                                         | ElevenLabs Speech to Text; model `scribe_v3` by default           | Defaults to `"provider-terms"`. `"zero"` works only for an enterprise account; another gets `unavailable` with `no_zero_retention`. |
+| `assemblyAiTranscriber`              | The audio or video file                                         | AssemblyAI upload and transcript; model `assemblyai-stt-3-7`      | Only `"provider-terms"`. AssemblyAI has no per-request way to keep nothing, so `"zero"` is `invalid_input`.                         |
+| `openRouterTranscriber`              | The audio or video file                                         | The model you choose, through OpenRouter                          | Defaults to `"provider-terms"`. `"zero"` sends `provider.zdr: true`; a model with no such endpoint fails.                           |
 | `googleDocumentAiConverter`          | The file (PDF, PNG, JPEG)                                       | Google Document AI Layout Parser                                  | Pass `retention: "provider-terms"` to accept your Google Cloud terms.                                                               |
 | `textractConverter`                  | The file (single-page PDF, PNG, JPEG)                           | Amazon Textract AnalyzeDocument with layout and tables            | Pass `retention: "provider-terms"` to accept your AWS terms.                                                                        |
 | `jinaReaderConverter`                | Base64 PDF in JSON or multipart DOCX, PPTX or XLSX              | Jina Reader                                                       | Defaults to `"provider-terms"`. Zero retention is unavailable.                                                                      |
@@ -57,7 +59,7 @@ What each converter sends, where, and under which retention terms:
 
 ## Install
 
-Each service needs its SDK, except Content Understanding, ElevenLabs and Jina Reader, which use the built-in `fetch`. These are the tested minimum versions. Each SDK accepts updates within its npm caret range without a new GroveConvert.
+Each service needs its SDK, except Content Understanding, the three speech transcribers (ElevenLabs, AssemblyAI and OpenRouter) and Jina Reader, which use the built-in `fetch`. These are the tested minimum versions. Each SDK accepts updates within its npm caret range without a new GroveConvert.
 
 ```sh
 npm install @aws-sdk/client-textract@3.1194.0   # for textractConverter
@@ -118,7 +120,7 @@ Each hosted factory `fooConverter` takes `FooOptions`, based on `HostedOptions`.
 
 If any required credential variable is unset or empty, `convert` rejects with `credential_missing` (`details.converter`, `details.keyEnv`) before any request. A `keyEnv` that is not a valid variable name fails at construction. Errors name `keyEnv` only when it is a conventional name (`^[A-Z][A-Z0-9_]*$`), in case a key was passed as `keyEnv` by mistake; for any other value the message says that the given `keyEnv` is not a set environment variable and `details` has no `keyEnv`. The key's value never appears in an error, in `describe()` output or in a log; an SDK error becomes `convert_failed` with the key redacted and no `cause`. A key the service refuses (HTTP 401 or 403) gives `convert_failed` with `details.reason: "credential_rejected"`.
 
-`elevenLabsTranscriber`, [page capture](capture.md) and a [service you wrap yourself](recipes.md#wrap-a-hosted-service) give `service_failed` instead of `convert_failed` for a fault of the service, with a `details.reason` that tells a refused key, a spent quota, a timeout and an outage apart.
+The speech transcribers, [page capture](capture.md) and a [service you wrap yourself](recipes.md#wrap-a-hosted-service) give `service_failed` instead of `convert_failed` for a fault of the service, with a `details.reason` that tells a refused key, a spent quota, a timeout and an outage apart.
 
 A service that is busy is asked again up to three times: after HTTP 429 for any request, and after 503 only for one that reads, since a submission may already have been accepted and charged. The wait is the reply's `Retry-After`, or half a second that doubles, and never passes `timeoutMs`.
 
@@ -227,7 +229,7 @@ When the route reports what each reply cost (`usage.cost`, in US dollars; both r
 
 ## Audio and video
 
-Two services transcribe. To do it on your own machine, see [media.md](media.md).
+Four services transcribe. To do it on your own machine, see [media.md](media.md).
 
 |           | `elevenLabsTranscriber`                                                        | `azureContentUnderstandingConverter`                  |
 | --------- | ------------------------------------------------------------------------------ | ----------------------------------------------------- |
@@ -238,7 +240,15 @@ Two services transcribe. To do it on your own machine, see [media.md](media.md).
 | Price     | $0.20 for each hour                                                            | `"unknown"`                                           |
 | Retention | Defaults to `"provider-terms"`; `"zero"` works for an enterprise account       | Pass `retention: "provider-terms"`                    |
 
-[media.md](media.md#transcribe-with-a-hosted-service) has the script and the options for ElevenLabs. For another speech service, [wrap it](media.md#use-your-own-transcriber): that takes about 40 lines.
+ElevenLabs sends the file as it is and needs only a key. AssemblyAI uploads the file as it is and needs only a key. OpenRouter sends the file as a multipart form and needs a key and a model you choose. ElevenLabs takes every audio and video type that GroveConvert detects; for AssemblyAI and OpenRouter, the types are the service's or the model's to say. They were built from each service's documentation, and only ElevenLabs has been tried against the live service.
+
+| Service    | Key variable         | Model                | Size limit | Price                                    | Zero retention          |
+| ---------- | -------------------- | -------------------- | ---------- | ---------------------------------------- | ----------------------- |
+| ElevenLabs | `ELEVENLABS_API_KEY` | `scribe_v3`          | 5 GB       | $0.20 for each hour                      | Enterprise account only |
+| AssemblyAI | `ASSEMBLYAI_API_KEY` | `assemblyai-stt-3-7` | 2.2 GB     | $0.21 for each hour, $0.23 with speakers | Not available           |
+| OpenRouter | `OPENROUTER_API_KEY` | You choose           | 25 MB      | `"unknown"`: priced per token            | `provider.zdr`          |
+
+[media.md](media.md#transcribe-with-a-hosted-service) has the script and the options for each. For another speech service, [wrap it](media.md#use-your-own-transcriber): that takes about 40 lines.
 
 `azureContentUnderstandingConverter` needs an Azure resource with Content Understanding, with the analyzer for the type you send configured on it, and no extra package. It picks the analyzer by type: `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video; set `analyzerId` to use your own.
 
@@ -482,6 +492,8 @@ const small = memoryCache(8);
 | `jina-reader`                 | `"unknown"` per page.                                                                                                                                                                                                                                      |
 | `mistral-ocr`                 | By `model`, whatever the converter's `id`: $0.004 per page ($4 per 1,000 pages, OCR 4.1) for `mistral-ocr-latest`, `mistral-ocr-4-1` and `mistral-ocr-4`; from https://docs.mistral.ai/inference/pricing, read 2026-12-20. Any other model is `"unknown"`. |
 | `elevenlabs`                  | $0.20 for each hour of a recording, for `scribe_v3` and `scribe_v2`; from https://elevenlabs.io/pricing/api, read 2026-12-22. Any other model is `"unknown"`.                                                                                              |
+| `assemblyai`                  | $0.21 for each hour of a recording for `assemblyai-stt-3-7`, and $0.23 with speaker labels; from https://www.assemblyai.com/pricing, read 2026-12-22. Any other model is `"unknown"`.                                                                      |
+| `openrouter`                  | `"unknown"`: OpenRouter gives prices per token, not per hour.                                                                                                                                                                                              |
 | `reducto`                     | `"unknown"`                                                                                                                                                                                                                                                |
 | `vision:vercel-ai-gateway`    | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |
 | `vision:openrouter`           | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |

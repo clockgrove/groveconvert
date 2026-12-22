@@ -310,7 +310,7 @@ markdown, html, article, csv, xlsx, captions, liteparse, pdf, anydoc, email, tex
 
 ## Hosted converters
 
-Nine converters send the file to a hosted service. One transcribes audio and video in the cloud, one asks a vision model to describe pictures and charts, and the others are OCR and layout services. They run only when you pass them in `converters` and name one in `converter`. [hosted.md](hosted.md) helps you choose one and covers each service, its options, keys, retention, prices and caching.
+Nine converters send the file to a hosted service. One transcribes audio and video in the cloud, with ElevenLabs, AssemblyAI or OpenRouter, one asks a vision model to describe pictures and charts, and the others are OCR and layout services. They run only when you pass them in `converters` and name one in `converter`. [hosted.md](hosted.md) helps you choose one and covers each service, its options, keys, retention, prices and caching.
 
 ## Chunks, outlines and citations
 

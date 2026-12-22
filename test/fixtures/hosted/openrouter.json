@@ -1,0 +1,39 @@
+{
+  "_source": "Replies copied from the service's documentation (URLs below), not recorded: no live call was made. https://openrouter.ai/docs/guides/overview/multimodal/stt.md (Response Format, Response abridged), https://openrouter.ai/docs/api/api-reference/stt/create-transcription.md (error examples)",
+  "basic": {
+    "text": "Hello there. Hi, how are you?",
+    "usage": {
+      "seconds": 9.2,
+      "total_tokens": 113,
+      "input_tokens": 83,
+      "output_tokens": 30,
+      "cost": 0.000508
+    }
+  },
+  "diarized": {
+    "language": "en",
+    "duration": 6.4,
+    "text": "Hello there. Hi, how are you?",
+    "segments": [
+      { "id": 0, "start": 0.0, "end": 1.2, "text": "Hello there.", "speaker": 0 },
+      { "id": 1, "start": 1.5, "end": 3.1, "text": "Hi, how are you?", "speaker": 1 }
+    ],
+    "words": [
+      { "word": "Hello", "start": 0.0, "end": 0.4, "speaker": 0 },
+      { "word": "there.", "start": 0.4, "end": 1.2, "speaker": 0 }
+    ],
+    "usage": { "seconds": 6.4, "cost": 0.000178 }
+  },
+  "unauthorized": { "error": { "code": 401, "message": "Missing Authentication header" } },
+  "noCredits": {
+    "error": {
+      "code": 402,
+      "message": "Insufficient credits. Add more using https://openrouter.ai/credits"
+    }
+  },
+  "forbidden": {
+    "error": { "code": 403, "message": "Only management keys can perform this operation" }
+  },
+  "tooLarge": { "error": { "code": 413, "message": "Request payload too large" } },
+  "rateLimited": { "error": { "code": 429, "message": "Rate limit exceeded" } }
+}
