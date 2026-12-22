@@ -152,7 +152,7 @@ This is all of it, with line breaks added for reading:
   "warnings": [],
   "producer": {
     "name": "@clockgrove/groveconvert",
-    "version": "1.3.1",
+    "version": "1.4.0",
     "converter": "xlsx@3",
     "leavesMachine": false
   }
@@ -190,7 +190,7 @@ Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only
 
 ## Local or hosted
 
-Everything above runs on your machine. When a file needs more, nine hosted services plug into the same call and return the same document format. For example, [Context.dev](https://docs.context.dev/parse/overview):
+Everything above runs on your machine. When a file needs more, nine hosted services plug into the same call and return the same document format. Our preferred one is [Context.dev](https://docs.context.dev/parse/overview): it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well.
 
 ```sh
 npm install context.dev@3.44.1
@@ -215,13 +215,14 @@ for (const doc of [local, hosted]) {
 }
 ```
 
-|                | Local (default)                 | Context.dev                   |
-| -------------- | ------------------------------- | ----------------------------- |
-| File goes to   | Nowhere                         | Context.dev, under its terms  |
-| Needs          | Nothing more                    | An account, a key and its SDK |
-| Reads          | Every type in the table above   | PDF, DOCX, PPTX, XLSX         |
-| OCR            | Tesseract, English by default   | The service's own, for PDFs   |
-| Source anchors | Page and position, slide, cells | None                          |
+|                | Local (default)                      | Context.dev                   |
+| -------------- | ------------------------------------ | ----------------------------- |
+| File goes to   | Nowhere                              | Context.dev, under its terms  |
+| Needs          | Nothing more                         | An account, a key and its SDK |
+| Reads          | Every type in the table above        | PDF, DOCX, PPTX, XLSX         |
+| OCR            | Tesseract, English by default        | The service's own, for PDFs   |
+| Source anchors | Page and position, slide, cells      | None                          |
+| Better at      | Digital files, and citing the source | Scans with columns or tables  |
 
 A hosted converter runs only when you name it. The others are Azure Document Intelligence, Azure Content Understanding, Google Document AI, Amazon Textract, Jina Reader, Mistral OCR, Reducto and vision models. [docs/hosted.md](docs/hosted.md) compares them and covers keys, retention, prices and caching.
 

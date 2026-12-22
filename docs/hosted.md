@@ -20,19 +20,19 @@ A hosted converter runs only when you pass it in `converters` and name it in `co
 
 ## Choose a service
 
+**Start with [Context.dev](#contextdev-and-jina-reader),** our preferred hosted provider. It takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. It returns no anchors, so choose another service, such as Mistral OCR, when answers must cite a page.
+
 | Converter                            | Sends                                                           | To                                                                | Retention                                                                                                 |
 | ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `contextDevConverter`                | PDF (OCR), DOCX, PPTX or XLSX bytes                             | Context.dev Parse                                                 | Defaults to `"provider-terms"`. Zero retention is unavailable.                                            |
 | `azureDocumentIntelligenceConverter` | The file (PDF, PNG, JPEG, BMP, TIFF)                            | Your Azure resource, using `prebuilt-layout`                      | Pass `retention: "provider-terms"` to accept your Azure terms.                                            |
 | `azureContentUnderstandingConverter` | The file (PDF, PNG, JPEG, TIFF, WAV, MP3, MP4)                  | An analyzer on your Azure resource                                | Pass `retention: "provider-terms"` to accept your Azure terms.                                            |
 | `googleDocumentAiConverter`          | The file (PDF, PNG, JPEG)                                       | Google Document AI Layout Parser                                  | Pass `retention: "provider-terms"` to accept your Google Cloud terms.                                     |
 | `textractConverter`                  | The file (single-page PDF, PNG, JPEG)                           | Amazon Textract AnalyzeDocument with layout and tables            | Pass `retention: "provider-terms"` to accept your AWS terms.                                              |
-| `contextDevConverter`                | PDF (OCR), DOCX, PPTX or XLSX bytes                             | Context.dev Parse                                                 | Defaults to `"provider-terms"`. Zero retention is unavailable.                                            |
 | `jinaReaderConverter`                | Base64 PDF in JSON or multipart DOCX, PPTX or XLSX              | Jina Reader                                                       | Defaults to `"provider-terms"`. Zero retention is unavailable.                                            |
 | `mistralOcrConverter`                | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default            | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`. |
 | `reductoConverter`                   | The PDF                                                         | Reducto Parse                                                     | Pass `retention: "provider-terms"` to accept your Reducto account's terms.                                |
 | `visionConverter`                    | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway or OpenRouter | Each request asks for zero data retention. `retention: "provider-terms"` opts out.                        |
-
-If answers must cite a page, do not choose Context.dev or Jina Reader: they return no anchors.
 
 ## Install
 
