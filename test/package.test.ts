@@ -118,12 +118,22 @@ test("the packed tarball installs with only dist, skills, LICENSE and README.md 
   for (const required of [
     "LICENSE",
     "README.md",
+    "dist/cli.js",
     "dist/index.js",
     "dist/index.d.ts",
     "skills/groveconvert/SKILL.md",
   ]) {
     assert.ok(files.includes(required), `${required} is missing from ${files.join(", ")}`);
   }
+
+  const bin = path.join(project, "node_modules", ".bin", "groveconvert");
+  fs.writeFileSync(path.join(project, "notes.txt"), "One line.\n");
+  const converted = execFileSync(bin, ["notes.txt"], {
+    cwd: project,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+  assert.equal(converted, "One line.\n");
 
   fs.writeFileSync(
     path.join(project, "check.mjs"),

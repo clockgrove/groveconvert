@@ -12,6 +12,9 @@
     ".": "./src/index.ts",
     "./package.json": "./package.json"
   },
+  "bin": {
+    "groveconvert": "dist/cli.js"
+  },
   "files": [
     "dist",
     "skills",
