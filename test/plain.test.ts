@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chunk, convert, htmlToText, markdownToText } from "../src/index.ts";
+import { parseMarkdown, plainTextOf } from "../src/plain.ts";
 
 test("Markdown becomes the text a reader sees", () => {
   const cases: [string, string][] = [
@@ -26,6 +27,40 @@ test("rows cut from a table are read as rows", () => {
   assert.equal(markdownToText("| 1 | R\\&D |\n| 2 | x \\| y | z |"), "1\tR&D\n2\tx | y\tz");
   assert.equal(markdownToText("| only |"), "only");
   assert.equal(markdownToText("|a| is a set"), "|a| is a set");
+});
+
+test("a line of a caption and the text of a log lose the marks that Markdown gives them", async () => {
+  const vtt = "WEBVTT\n\n00:01.000 --> 00:02.000\nFirst line of the cue\nand the second & last\n";
+  const cue = await convert(Buffer.from(vtt), { name: "a.vtt" });
+  assert.match(cue.markdown, /cue\\\n/);
+  assert.equal(markdownToText(cue.markdown), "First line of the cue\nand the second & last");
+  const log = "# started\n  *3* files\n\n    done | ok";
+  const doc = await convert(Buffer.from(log), { name: "a.log" });
+  assert.match(doc.markdown, /^```/);
+  assert.equal(markdownToText(doc.markdown), log);
+});
+
+test("any range of a document has its text, also from inside a block", () => {
+  const markdown = [
+    "Before **bold words that go on** R\\&D &amp; [a link](https://a.example/x).",
+    "> quoted\\\n> twice &#x1F600; end",
+    "```sh\n# not a heading\n  * nor a list\n```",
+    "| a | b |\n| - | - |\n| c | *d* |",
+  ].join("\n\n");
+  const plain = plainTextOf(parseMarkdown(markdown), markdown);
+  const between = (from: string, to: string) =>
+    plain(markdown.indexOf(from), markdown.indexOf(to) + to.length);
+  assert.equal(between("words", "\\&D"), "words that go on R&D");
+  assert.equal(between("a link", "/x)"), "a link");
+  assert.equal(between("twice", "end"), "twice \u{1F600} end");
+  assert.equal(between("# not", "a list"), "# not a heading\n  * nor a list");
+  assert.equal(between("  * nor", "| b |"), "  * nor a list\n\na\tb");
+  assert.equal(between("| c", "d* |"), "c\td");
+  // Every way to cut it in two keeps every word.
+  const words = plain().replace(/\s+/g, "");
+  for (let at = 0; at <= markdown.length; at++) {
+    assert.equal((plain(0, at) + plain(at)).replace(/\s+/g, ""), words, String(at));
+  }
 });
 
 test("every chunk and segment of a document has its text", async () => {
