@@ -136,7 +136,10 @@ test("convert names the service, and estimate gives a duration without a request
 test("a missing key, a refused key, an empty account, a guardrail and a rate limit are told apart", async () => {
   const at = async (reply: unknown, status: number, init: ResponseInit = {}) => {
     const { transcriber } = router(reply, { status, ...init });
-    const e: ConvertError = await transcribe({ bytes: wav }, { transcriber }).catch((x) => x);
+    const e: ConvertError = await transcribe(
+      { bytes: wav },
+      { transcriber, timeoutMs: 1000 },
+    ).catch((x) => x);
     assert.ok(!e.message.includes(key));
     assert.ok(!JSON.stringify(e.details).includes(key));
     return e;
