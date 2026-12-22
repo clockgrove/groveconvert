@@ -48,7 +48,7 @@ To read a file yourself rather than write code, run the command: `npx @clockgrov
 - **Pass bytes, not a path.** The input is a `Uint8Array`, `ArrayBuffer`, web stream or async iterable. A path string throws a plain `TypeError`.
 - **Always pass `name`.** Binary formats are detected from their bytes, but text formats such as Markdown, CSV, HTML, JSON and source code are told apart by the file extension. CSV also takes its sheet name from it.
 - **No error does not mean complete.** A failed page, slide, sheet or attachment becomes an entry in `doc.warnings` and the rest still converts. An unreadable scan resolves with empty Markdown and a `needs_ocr` warning. Report or store warnings; never drop them silently.
-- **Email attachments are in `doc.children`**, each a full document with its own Markdown, anchors and warnings. Reading only `doc.markdown` loses them. Recurse.
+- **Email attachments are in `doc.children`**, each a full document with its own Markdown, anchors and warnings, and `asset`, the id of its file in `doc.assets`. Reading only `doc.markdown` loses them. Recurse.
 - **`assets: true` changes the return value** to `{ document, assets }`. Without it, `convert` returns the document itself.
 - **Do not edit `doc.markdown` before using `doc.segments`.** Segments are offsets into that exact string, so trimming or rewriting it breaks every citation.
 - **Do not fetch or guess for the user.** Links and images in HTML stay as links. `convert` takes no URLs; download the bytes first if the task calls for it. For a page that needs a browser, the `groveconvert-hosted` skill shows how to capture it with a service.

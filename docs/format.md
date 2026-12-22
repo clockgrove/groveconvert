@@ -96,16 +96,17 @@ The segments slice to:
 
 ## Top level
 
-| Field      | Required | Type                        | Rule                                                                                                       |
-| ---------- | -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `markdown` | yes      | string                      | CommonMark with GFM extensions. May be empty.                                                              |
-| `metadata` | yes      | object                      | See [metadata](#metadata).                                                                                 |
-| `anchors`  | yes      | array of anchor             | See [anchors](#anchors).                                                                                   |
-| `segments` | yes      | array of segment            | See [segments](#segments).                                                                                 |
-| `assets`   | yes      | array of asset              | See [assets](#assets).                                                                                     |
-| `warnings` | yes      | array of warning            | See [warnings](#warnings).                                                                                 |
-| `producer` | yes      | object                      | See [producer](#producer).                                                                                 |
-| `children` | no       | array of canonical document | Documents embedded in the source, such as email attachments. Each is a full document with its own anchors. |
+| Field      | Required | Type                        | Rule                                                                                                                          |
+| ---------- | -------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `markdown` | yes      | string                      | CommonMark with GFM extensions. May be empty.                                                                                 |
+| `metadata` | yes      | object                      | See [metadata](#metadata).                                                                                                    |
+| `anchors`  | yes      | array of anchor             | See [anchors](#anchors).                                                                                                      |
+| `segments` | yes      | array of segment            | See [segments](#segments).                                                                                                    |
+| `assets`   | yes      | array of asset              | See [assets](#assets).                                                                                                        |
+| `warnings` | yes      | array of warning            | See [warnings](#warnings).                                                                                                    |
+| `producer` | yes      | object                      | See [producer](#producer).                                                                                                    |
+| `asset`    | no       | string                      | Non-empty id of the asset in the parent document's `assets` this document was converted from. Absent on a top-level document. |
+| `children` | no       | array of canonical document | Documents embedded in the source, such as email attachments. Each is a full document with its own anchors.                    |
 
 Arrays may be empty. Every object in the format is closed: a key not listed here fails validation, except inside `metadata.properties`.
 
@@ -189,11 +190,12 @@ The LiteParse converter anchors embedded images to `{ page, bbox }` and, with `a
 
 Non-fatal problems the converter met. A document with warnings is still a valid document.
 
-| Field     | Required | Type   | Rule                                                           |
-| --------- | -------- | ------ | -------------------------------------------------------------- |
-| `code`    | yes      | string | Non-empty. A short machine-readable code, such as `needs_ocr`. |
-| `message` | yes      | string | Text for a person.                                             |
-| `anchor`  | no       | string | Non-empty id of the anchor the problem concerns.               |
+| Field     | Required | Type   | Rule                                                                            |
+| --------- | -------- | ------ | ------------------------------------------------------------------------------- |
+| `code`    | yes      | string | Non-empty. A short machine-readable code, such as `needs_ocr`.                  |
+| `message` | yes      | string | Text for a person.                                                              |
+| `anchor`  | no       | string | Non-empty id of the anchor the problem concerns.                                |
+| `asset`   | no       | string | Non-empty id of the asset in the same document's `assets` the problem concerns. |
 
 The format fixes no list of codes. [formats.md](formats.md) lists the codes the built-in converters write.
 

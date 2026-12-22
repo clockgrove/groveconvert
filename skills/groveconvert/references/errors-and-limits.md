@@ -28,7 +28,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 
 ## Warnings
 
-`doc.warnings` holds `{ code, message, anchor? }`. `anchor` is the id of the place concerned. Children carry their own.
+`doc.warnings` holds `{ code, message, anchor?, asset? }`. `anchor` is the id of the place concerned; `asset` is the id of the attachment concerned, in that document's `assets`. Children carry their own.
 
 | Content is missing: tell the user                                            | Why                                                               |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |

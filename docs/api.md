@@ -47,7 +47,7 @@ interface DocumentWithAssets {
 
 `ConvertAssetsOptions` is `ConvertOptions` plus `assets: true`. Without `assets: true`, `convert` resolves to the bare `CanonicalDocument`, keeps no asset bytes and, for a PDF, lists no page screenshots.
 
-The keys are 64 lowercase hex characters, the `sha256` listed on each asset. The map covers the assets of the document and of its `children`, the converted email attachments. Assets with the same hash share one entry. An asset with no `sha256`, or whose converter returned no bytes, has no entry. The pipeline checks each entry's SHA-256 against the listed `sha256` before returning it. The [recipe](recipes.md#save-a-documents-assets) saves them to disk.
+The keys are 64 lowercase hex characters, the `sha256` listed on each asset. The map covers the assets of the document and of its `children`, the converted email attachments. Each child's `asset` is the `id` of the file in its parent's `assets` it was converted from, so a hit in a child can show that file's name. Assets with the same hash share one entry. An asset with no `sha256`, or whose converter returned no bytes, has no entry. The pipeline checks each entry's SHA-256 against the listed `sha256` before returning it. The [recipe](recipes.md#save-a-documents-assets) saves them to disk.
 
 The document format is unchanged: the bytes travel beside the document, not in it.
 
@@ -149,7 +149,7 @@ How each limit applies:
 - `maxBytes` is checked while the input is read.
 - `maxZipEntries` and `maxInflatedBytes` are checked by scanning the zip directory before any parser runs. The scan also refuses encrypted entries and entry paths that contain `..`. Inflated size is measured, not taken from the headers.
 - `maxPages` is checked only when the page count is exact (`pagesExact`). A guess never refuses a file.
-- `maxAttachmentDepth` is not an error. An email at the limit keeps its attachments in `assets` but does not convert them, and gets a `max_attachment_depth` warning.
+- `maxAttachmentDepth` is not an error. An email at the limit keeps its attachments in `assets` but does not convert them, and gets one `max_attachment_depth` warning for each, naming the file in `asset`.
 - With `assets: true`, `maxBytes` also bounds each returned asset, and `maxInflatedBytes` bounds the bytes returned in total, document and children. An asset past either is not an error. It is left out of the map, stays listed in `document.assets`, and the document that lists it gets an `asset_over_limit` warning. The warning appears only when the caller asked for assets.
 
 ## Isolation
@@ -757,6 +757,7 @@ export interface CanonicalDocument {
   assets: Asset[];
   warnings: Warning[];
   producer: Producer;
+  asset?: string;
   children?: CanonicalDocument[];
 }
 
@@ -824,6 +825,7 @@ export interface Warning {
   code: string;
   message: string;
   anchor?: string;
+  asset?: string;
 }
 
 export declare class AnchorBook {
@@ -972,6 +974,10 @@ export declare const canonicalDocumentSchema: {
     };
     readonly producer: {
       readonly $ref: "#/$defs/producer";
+    };
+    readonly asset: {
+      readonly type: "string";
+      readonly minLength: 1;
     };
     readonly children: {
       readonly type: "array";
@@ -1246,6 +1252,10 @@ export declare const canonicalDocumentSchema: {
           readonly type: "string";
         };
         readonly anchor: {
+          readonly type: "string";
+          readonly minLength: 1;
+        };
+        readonly asset: {
           readonly type: "string";
           readonly minLength: 1;
         };
