@@ -142,7 +142,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - `model` is required: ask the user which one. `speakers` is false by default, and a model that cannot tell voices apart refuses the request when it is true.
 - Takes a file of up to 25 MB. The price is `"unknown"`, since OpenRouter prices per token.
 - `retention` defaults to `"provider-terms"`. `"zero"` routes only to endpoints that keep nothing (`provider.zdr`).
-- A reply with no times becomes one segment with the warning `no_timestamps`. A 403 is `request_refused`, not a bad key.
+- A model that refuses times (`openai/gpt-4o-transcribe`) is asked once more without them, unless `speakers` is set. A reply with no times becomes one segment with the warning `no_timestamps`; for citations, choose a model that gives times. A 403 is `request_refused`, not a bad key.
 
 ## Azure Content Understanding
 

@@ -43,7 +43,7 @@ test("a recording goes to OpenRouter as a form, and the diarized reply becomes s
   const { id, revision, paid, leavesMachine, retention } = transcriber;
   assert.deepEqual(
     [id, revision, paid, leavesMachine, retention],
-    ["openrouter", "1-openai/whisper-1-speakers", true, true, "provider-terms"],
+    ["openrouter", "2-openai/whisper-1-speakers", true, true, "provider-terms"],
   );
   const out = await transcribe({ bytes: wav }, { transcriber, language: "en-US" });
   assert.deepEqual(out, {
@@ -67,6 +67,7 @@ test("a recording goes to OpenRouter as a form, and the diarized reply becomes s
   });
   assert.deepEqual(form.getAll("timestamp_granularities[]"), ["segment", "word"]);
   assert.ok(file instanceof File);
+  assert.equal(file.name, "recording.wav");
   assert.deepEqual(new Uint8Array(await file.arrayBuffer()), wav);
 });
 
@@ -106,6 +107,57 @@ test("a reply with only text is one segment, with a warning", async () => {
     assert.deepEqual([e.code, e.details.reason], ["service_failed", "unavailable"]);
     return true;
   });
+});
+
+test("words are joined as the reply's text joins them", async () => {
+  const said = async (text: string | undefined, words: string[]) => {
+    const timed = words.map((word, i) => ({ word, start: i / 2, end: i / 2 + 0.4 }));
+    const { transcriber } = router({ text, words: timed, duration: 9 });
+    return (await transcribe({ bytes: wav }, { transcriber })).segments.map((s) => s.text);
+  };
+  assert.deepEqual(await said("今天天气很好。", ["今天", "天气", "很", "好", "。"]), [
+    "今天天气很好。",
+  ]);
+  assert.deepEqual(await said("Hello, world.", ["Hello", ",", " world", "."]), ["Hello, world."]);
+  // A word that the text lacks still comes through, and so does every word when there is no text.
+  assert.deepEqual(await said("so it goes", ["so", "um", "it", "goes"]), ["so um it goes"]);
+  assert.deepEqual(await said(undefined, ["so", "it", "goes"]), ["so it goes"]);
+});
+
+test("a model that refuses times is asked again without them", async () => {
+  process.env[keyEnv] = key;
+  const refusal = { error: { code: 400, message: "not supported" } };
+  const run = (fetches: Response[], speakers = false) => {
+    const forms: Promise<FormData>[] = [];
+    const transcriber = openRouterTranscriber({
+      keyEnv,
+      model: "openai/gpt-4o-transcribe",
+      speakers,
+      fetch: async (url, request) => {
+        forms.push(new Request(url, request).formData());
+        return fetches.shift() as Response;
+      },
+    });
+    return { forms, out: transcribe({ bytes: wav }, { transcriber }) };
+  };
+  const no = () => Response.json(refusal, { status: 400 });
+  const { forms, out } = run([no(), Response.json(replies.basic)]);
+  const { segments, warnings } = await out;
+  assert.equal(segments[0]?.text, replies.basic.text);
+  assert.deepEqual(
+    warnings.map((w) => w.code),
+    ["no_timestamps"],
+  );
+  const second = await (forms[1] as Promise<FormData>);
+  assert.equal(second.get("response_format"), "json");
+  assert.equal(second.has("timestamp_granularities[]"), false);
+  // Refused twice, or asked for voices, which need times: the refusal stands.
+  const twice = run([no(), no()]);
+  await assert.rejects(twice.out, { code: "convert_failed" });
+  assert.equal(twice.forms.length, 2);
+  const voices = run([no()], true);
+  await assert.rejects(voices.out, { code: "convert_failed" });
+  assert.equal(voices.forms.length, 1);
 });
 
 test("the model is required, and retention is checked", () => {

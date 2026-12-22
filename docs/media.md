@@ -258,7 +258,7 @@ It takes a file of up to 2.2 GB. It costs $0.21 for each hour of a recording, an
 | `id`        | `"openrouter"` by default                                                                                                                                                                     |
 | `fetch`     | The `fetch` to send with; default the global one                                                                                                                                              |
 
-It takes a file of up to 25 MB. The price is `"unknown"`: OpenRouter states prices for a token, not for an hour. When a model gives text with no times, the transcript is one segment for the whole recording, with the warning `no_timestamps`. A 403 is a guardrail or a moderation flag, not a bad key, and gives `request_refused`.
+It takes a file of up to 25 MB. The price is `"unknown"`: OpenRouter states prices for a token, not for an hour. A request that a model refuses with a 400 is sent once more without times, unless you asked for `speakers`, since some models, such as `openai/gpt-4o-transcribe`, give none. When a model gives text with no times, the transcript is one segment for the whole recording, with the warning `no_timestamps`. A 403 is a guardrail or a moderation flag, not a bad key, and gives `request_refused`.
 
 For either of them, the script above needs only two lines changed. For AssemblyAI:
 

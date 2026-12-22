@@ -108,6 +108,28 @@ export interface SpokenWord {
   speaker?: string;
 }
 
+/** How far past the last word the next one is looked for in the transcript's text. */
+const LOOK_AHEAD = 200;
+
+/**
+ * For a service that gives words without the spaces between them: gives each word, in order, what stands before
+ * it in the transcript's text, so that Chinese gets no spaces and English does. A word the text does not have gets one space.
+ */
+export function spacedAsIn(text: string | null | undefined): (word: string) => string {
+  const written = text ?? "";
+  let at = 0;
+  return (word) => {
+    const said = word.trim();
+    const near = written.slice(at, at + LOOK_AHEAD + said.length);
+    const gap = said === "" ? -1 : near.indexOf(said);
+    if (gap < 0) return ` ${said}`;
+    at += gap + said.length;
+    // Text that no word accounts for is left out, and only its space is kept.
+    const between = near.slice(0, gap);
+    return `${/\s/.test(between) ? " " : ""}${said}`;
+  };
+}
+
 /** A pause this long ends a segment, whether or not a sentence does. */
 const PAUSE_S = 2;
 const ends = /[.?!\u061f\u06d4\u0964\u2026\u3002\uff01\uff1f]["'\u201d\u2019)\]]*$/;
