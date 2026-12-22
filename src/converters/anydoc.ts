@@ -270,6 +270,8 @@ interface PackageInfo {
   /** Source's own page or slide count. */
   pages?: number;
   macros: boolean;
+  /** Whether a Word file holds text marked hidden. */
+  hiddenText?: boolean;
   /** Count of external references that nothing fetches. */
   external: number;
 }
@@ -281,6 +283,7 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
     const lower = n.toLowerCase();
     return (
       lower.endsWith(".rels") ||
+      lower === "word/document.xml" ||
       lower === "docprops/core.xml" ||
       lower === "docprops/app.xml" ||
       lower === "meta.xml" ||
@@ -303,6 +306,9 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
             !/Type\s*=\s*["'][^"']*\/hyperlink["']/.test(r),
         ).length;
     }
+    info.hiddenText = /<w:vanish(?:\s*\/>|\s+w:val\s*=\s*"(?:1|true|on)")/.test(
+      parts["word/document.xml"] ?? "",
+    );
     const core = parts["docProps/core.xml"] ?? "";
     const title = tagTexts(core, "dc:title")[0];
     if (title) md.title = title;
@@ -731,6 +737,8 @@ class Mapper {
  */
 interface SlideVariants {
   count: number;
+  /** Indexes of the slides a presentation skips. */
+  hidden?: ReadonlySet<number>;
   build(index: number): Uint8Array;
 }
 
@@ -744,8 +752,22 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   const inner = list[1] ?? "";
   const items = [...inner.matchAll(/<(?:\w+:)?sldId\b[^>]*\/>/g)].map((m) => m[0]);
   if (items.length === 0) return undefined;
+  const targets = new Map(
+    [
+      ...strFromU8(files["ppt/_rels/presentation.xml.rels"] ?? new Uint8Array()).matchAll(
+        /<(?:\w+:)?Relationship\b[^>]*>/g,
+      ),
+    ].map(([tag]) => [/\sId="([^"]*)"/.exec(tag)?.[1], /\sTarget="([^"]*)"/.exec(tag)?.[1] ?? ""]),
+  );
+  const hidden = new Set<number>();
+  items.forEach((item, i) => {
+    const target = targets.get(/\sr:id="([^"]*)"/.exec(item)?.[1]) ?? "";
+    const part = files[target.startsWith("/") ? target.slice(1) : `ppt/${target}`];
+    if (part && /<(?:\w+:)?sld\b[^>]*\sshow="(?:0|false)"/.test(strFromU8(part))) hidden.add(i);
+  });
   return {
     count: items.length,
+    hidden,
     build(index) {
       const keep = items[index];
       const only = inner.replace(/<(?:\w+:)?sldId\b[^>]*\/>/g, (m) => (m === keep ? m : ""));
@@ -789,7 +811,7 @@ function failure(error: unknown, id: string): ConvertError {
 
 export const anydocConverter: Converter = {
   id: "anydoc",
-  revision: "2",
+  revision: "3",
   accepts: Object.keys(formats),
   leavesMachine: false,
   paid: false,
@@ -854,6 +876,13 @@ export const anydocConverter: Converter = {
           const slide = i + 1;
           try {
             mapper.add(parse(variants.build(i)), { kind: "slide", slide }, `s${slide}-`);
+            if (variants.hidden?.has(i)) {
+              warnings.push({
+                code: "hidden_text_kept",
+                message: `Slide ${slide} is hidden in the presentation; its text was kept.`,
+                anchor: mapper.book.add({ slide }),
+              });
+            }
           } catch (error) {
             const code = (error as { code?: unknown } | null)?.code;
             if (code === "encrypted" || code === "resourceLimit") throw error;
@@ -893,6 +922,12 @@ export const anydocConverter: Converter = {
       }
     }
 
+    if (info.hiddenText) {
+      warnings.push({
+        code: "hidden_text_kept",
+        message: "The document has text marked hidden; it was kept.",
+      });
+    }
     if (info.macros) {
       warnings.push({
         code: "macros_ignored",

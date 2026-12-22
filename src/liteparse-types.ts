@@ -18,6 +18,8 @@ export interface LiteParseConfig {
   quiet?: boolean | undefined;
   continueOnPageError?: boolean | undefined;
   ocrFailureFatal?: boolean | undefined;
+  extractAnnotations?: boolean | undefined;
+  emitWordBoxes?: boolean | undefined;
   dpi?: number | undefined;
 }
 
@@ -51,6 +53,8 @@ export interface LayoutBlock {
   id?: string | undefined;
   format?: string | undefined;
   bbox?: Rect | undefined;
+  /** Indexes into the page's `textItems`. */
+  textItemIndices?: number[] | undefined;
 }
 
 export interface LiteParsePage {
@@ -69,6 +73,15 @@ export interface LiteParsePage {
         y?: number | undefined;
         width?: number | undefined;
         height?: number | undefined;
+        words?: ({ text: string } & Rect)[] | undefined;
+      }[]
+    | undefined;
+  annotations?:
+    | {
+        subtype: string;
+        uri?: string | undefined;
+        rect?: Rect | undefined;
+        quadpointRects?: Rect[];
       }[]
     | undefined;
 }
@@ -105,6 +118,8 @@ export interface LiteParseResult {
 export interface PageComplexity {
   pageNumber: number;
   needsOcr: boolean;
+  /** In square points. */
+  pageArea?: number | undefined;
 }
 
 export interface LiteParseParser {

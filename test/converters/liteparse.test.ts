@@ -10,6 +10,7 @@ import { convert } from "../../src/convert.ts";
 import { defaultLimits } from "../../src/limits.ts";
 import type { LiteParseConfig, LiteParseModule } from "../../src/liteparse-types.ts";
 import { estimate } from "../../src/estimate.ts";
+import { fittingDpi } from "../../src/image-size.ts";
 import { native, peerState } from "../../src/peers.ts";
 import { prepareTessdata } from "../../src/tessdata.ts";
 import { decodePng, renderedReportPng } from "../support/scan.ts";
@@ -178,17 +179,47 @@ test("estimate counts pages needing OCR; convert warns only for pages left blank
   assert.equal(result.warnings.filter((w) => w.code === "needs_ocr").length, 1);
 });
 
-test("an encrypted PDF is refused before the peer sees it", async () => {
-  const s = standIn();
+test("a PDF that needs a password is refused, and one that only restricts printing is read", async () => {
   const encrypted = input({ bytes: bytes("pdf/encrypted.pdf") });
-  for (const run of [() => s.converter.convert(encrypted), () => s.converter.estimate(encrypted)]) {
+  for (const run of [
+    () => liteparseConverter.convert(encrypted),
+    () => liteparseConverter.estimate(encrypted),
+  ]) {
     await assert.rejects(
       run(),
       (e: { code?: string; details?: { reason?: string } }) =>
         e.code === "input_refused" && e.details?.reason === "encrypted",
     );
   }
+  const doc = await convert(bytes("pdf/permissions.pdf"));
+  assert.match(
+    doc.markdown,
+    /^# Links\n\nSee \[the full spec\]\(https:\/\/example\.com\/spec\) and \[mail us\]\(mailto:a@example\.com\) today\.\n/,
+  );
+});
+
+test("an image too large for the memory limit is refused from its header", async () => {
+  const png = new Uint8Array(64);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(png.buffer).setUint32(16, 30000);
+  new DataView(png.buffer).setUint32(20, 30000);
+  const s = standIn();
+  await assert.rejects(s.converter.convert(input({ bytes: png, mediaType: "image/png" })), {
+    code: "input_refused",
+    details: { limit: "maxMemoryMb" },
+  });
   assert.equal(s.parses(), 0);
+});
+
+test("pages are drawn larger when some need OCR, and smaller when they would not fit in memory", async () => {
+  const digital = standIn();
+  await digital.converter.convert(input());
+  assert.equal(digital.configs.at(-1)?.dpi, 150);
+  const scanned = standIn([2]);
+  await scanned.converter.convert(input());
+  assert.equal(scanned.configs.at(-1)?.dpi, 250);
+  assert.equal(fittingDpi(250, 4800 * 4800, defaultLimits), 77);
+  assert.equal(fittingDpi(250, 612 * 792, { ...defaultLimits, maxMemoryMb: 128 }), 189);
 });
 
 const svgDoc = (body: string, prolog = "") =>
@@ -247,7 +278,7 @@ test("native peer: report.pdf gets bbox anchors and page screenshots", {
   skip: skipNative,
 }, async () => {
   const doc = await convert(bytes("pdf/report.pdf"));
-  assert.equal(doc.producer.converter, "liteparse@2");
+  assert.equal(doc.producer.converter, "liteparse@3");
   assert.ok(doc.segments.length > 0);
   for (const seg of doc.segments) {
     assert.ok(seg.anchors.length > 0);

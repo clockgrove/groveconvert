@@ -12,6 +12,7 @@ import type { DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { decodeText } from "../text.ts";
 import { anchorSections, plainText, toRfc3339 } from "./html.ts";
+import { readRawHtml } from "./markdown-html.ts";
 
 const mediaType = "text/markdown";
 
@@ -76,7 +77,7 @@ function readFrontmatter(source: string, warnings: Warning[]): Metadata {
 
 export const markdownConverter: Converter = {
   id: "markdown",
-  revision: "2",
+  revision: "3",
   accepts: [mediaType],
   leavesMachine: false,
   paid: false,
@@ -100,6 +101,7 @@ export const markdownConverter: Converter = {
       const yamlNode = tree.children.find((c) => c.type === "yaml");
       if (yamlNode) metadata = readFrontmatter(yamlNode.value, warnings);
       tree.children = tree.children.filter((c) => c.type !== "yaml");
+      warnings.push(...readRawHtml(tree));
       if (!metadata.title) {
         const h1 = tree.children.find((c) => c.type === "heading" && c.depth === 1);
         const title = h1 ? plainText(h1).replace(/\s+/g, " ").trim() : "";

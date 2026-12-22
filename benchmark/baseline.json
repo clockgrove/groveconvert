@@ -10,10 +10,10 @@
   "liteparse/invoices-scan.tif": {
     "text": 1,
     "clean": 1,
-    "order": 0.932,
+    "order": 1,
     "numbers": 1,
     "cites": 1,
-    "tables": 0
+    "tables": 1
   },
   "anydoc/invoices.docx": {
     "text": 1,
@@ -25,7 +25,7 @@
   },
   "liteparse/policy.pdf": {
     "text": 1,
-    "clean": 0.978,
+    "clean": 1,
     "order": 1,
     "numbers": 1,
     "cites": 1,
@@ -73,7 +73,7 @@
   "liteparse/paper-scan.jpg": {
     "text": 0.994,
     "clean": 0.994,
-    "order": 0.856,
+    "order": 0.844,
     "numbers": 0.5,
     "cites": 1
   },
@@ -88,10 +88,10 @@
   "liteparse/statement-scan.jpg": {
     "text": 1,
     "clean": 1,
-    "order": 0.855,
+    "order": 1,
     "numbers": 1,
     "cites": 1,
-    "tables": 0.857
+    "tables": 1
   },
   "liteparse/ledger.pdf": {
     "text": 1,
@@ -156,7 +156,7 @@
   },
   "liteparse/deck.pdf": {
     "text": 1,
-    "clean": 0.921,
+    "clean": 1,
     "order": 1,
     "numbers": 1,
     "cites": 1,

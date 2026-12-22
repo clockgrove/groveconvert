@@ -40,7 +40,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `asset_over_limit`, `image_missing`, `page_not_rendered`                     | An asset's bytes, or a page sent to a vision model, are missing   |
 | `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata                 |
 
-`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action. `hidden_text_kept` says that the page itself hides some of the text; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
+`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
 
 ## Limits
 
@@ -52,7 +52,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `maxPages`           | 10,000   | Enforced only when the page count is exact                      |
 | `maxAttachmentDepth` | 3        | Deeper attachments are listed, not converted                    |
 | `timeoutMs`          | 60,000   | The whole call. OCR of a long scan often needs more             |
-| `maxMemoryMb`        | 1024     | Heap of the call's worker thread                                |
+| `maxMemoryMb`        | 1024     | Memory of the call. Images past about 59 megapixels need more   |
 
 Raise only the limit a file hit, for that call. `estimate()` returns `pages` and, for PDFs and images, `pagesNeedingOcr`; use them to choose `timeoutMs`.
 

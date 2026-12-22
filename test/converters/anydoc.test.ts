@@ -373,3 +373,27 @@ test("a document that holds only an image says that its text was not read", asyn
   const captioned = await convert(build("<w:p><w:r><w:t>Figure 1</w:t></w:r></w:p>"));
   assert.deepEqual(captioned.warnings, []);
 });
+
+test("hidden slides and hidden Word text are kept and named in a warning", async () => {
+  const edit = (file: string, part: string, from: RegExp, to: string) => {
+    const parts = unzipSync(bytesOf(file));
+    const xml = new TextDecoder().decode(parts[part]);
+    assert.match(xml, from);
+    parts[part] = strToU8(xml.replace(from, to));
+    return zipSync(parts);
+  };
+  const deck = await convert(
+    edit("update.pptx", "ppt/slides/slide2.xml", /<p:sld /, '<p:sld show="0" '),
+  );
+  const kept = deck.warnings.filter((w) => w.code === "hidden_text_kept");
+  assert.equal(kept.length, 1);
+  assert.equal(deck.anchors.find((a) => a.id === kept[0]?.anchor)?.slide, 2);
+  const report = await convert(
+    edit("report.docx", "word/document.xml", /<w:r>/, "<w:r><w:rPr><w:vanish/></w:rPr>"),
+  );
+  assert.ok(report.warnings.some((w) => w.code === "hidden_text_kept"));
+  const shown = await convert(
+    edit("report.docx", "word/document.xml", /<w:r>/, '<w:r><w:rPr><w:vanish w:val="0"/></w:rPr>'),
+  );
+  assert.ok(!shown.warnings.some((w) => w.code === "hidden_text_kept"));
+});

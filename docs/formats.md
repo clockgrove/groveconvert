@@ -44,7 +44,7 @@ Every default converter is in the default install. For hosted converters, the SD
 | `markdown`                    | default | Markdown                                               | `mdast-util-*`, `micromark-extension-*`, `yaml`                | MIT; ISC for `yaml`    | 1.2 MB                                                                         |
 | `email`                       | default | EML, MSG                                               | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser`      | MIT-0; Apache-2.0; MIT | 1.8 MB                                                                         |
 | `captions`                    | default | WebVTT, SRT                                            | `media-captions`                                               | MIT                    | 0.2 MB                                                                         |
-| `liteparse`                   | default | PDF, images                                            | `@llamaindex/liteparse@2.26.0`, `@tesseract.js-data/eng@1.0.0` | Apache-2.0             | 85.1 MB: 71.2 MB LiteParse with the linux-x64 binary, 13.9 MB English OCR data |
+| `liteparse`                   | default | PDF, images                                            | `@llamaindex/liteparse@3.26.0`, `@tesseract.js-data/eng@1.0.0` | Apache-2.0             | 85.1 MB: 71.2 MB LiteParse with the linux-x64 binary, 13.9 MB English OCR data |
 | `azure-document-intelligence` | hosted  | PDF, PNG, JPEG, BMP, TIFF                              | `@azure-rest/ai-document-intelligence@1.1.0`                   | MIT                    | Unmeasured                                                                     |
 | `azure-content-understanding` | hosted  | PDF, PNG, JPEG, TIFF, WAV, MP3, MP4                    | Built-in `fetch`                                               | —                      | No additional package                                                          |
 | `google-document-ai`          | hosted  | PDF, PNG, JPEG                                         | `@google-cloud/documentai@10.4.1`                              | Apache-2.0             | unmeasured                                                                     |
@@ -70,7 +70,7 @@ This is the `pdf` converter, the text-layer engine. PDFs go to LiteParse unless 
 - **Anchors:** `{ page }`, 1-based, one per page with text. No `bbox`.
 - **Metadata:** `title`, `authors`, `created`, `modified`, `pageCount`; `properties.subject`, `keywords`, `creator`, `producer` when present.
 - **Warnings:** `needs_ocr`, one per page with no text layer, anchored to that page. `active_content_ignored` when the file carries JavaScript, actions, launch commands or embedded files. None of them runs.
-- **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`.
+- **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`, even one that opens without a password.
 
 The page count is exact, so `maxPages` applies.
 
@@ -79,13 +79,13 @@ The page count is exact, so `maxPages` applies.
 `@llamaindex/liteparse`, a regular dependency pinned to `2.26.0` exactly, is the converter `liteparse`; it carries a prebuilt binary for the platform. For PDF the order is `liteparse`, `pdf`. Images convert only through it; if it cannot load here (no binary for the platform, say) they fail with `unavailable`, with its load error. A scanned PDF and a photo of printed text convert after a plain install, with no option and no network. The Markdown goes through the same serializer as every converter, so a PDF has the same Markdown shape from either engine.
 
 - **Anchors:** `{ page, bbox }` on every block, `bbox` being `[x0, y0, x1, y1]` in PDF points with a top-left origin, rounded to two decimals. An image is page 1. A page with no blocks gets `{ page }` for its warnings.
-- **Blocks:** headings, paragraphs, lists, code, tables and rules, as LiteParse lays them out. Bold, italics and formulas are kept; superscripts and subscripts become `<sup>` and `<sub>`. Running headers, footers and page numbers stay in the text of their page.
+- **Blocks:** headings, paragraphs, lists, code, tables and rules, as LiteParse lays them out. Bold, italics and formulas are kept; superscripts and subscripts become `<sup>` and `<sub>`. Web and mail links become links when their text stands in a block; other annotations, such as comments, are left out. Running headers, footers and page numbers stay in the text of their page.
 - **TIFF:** each page of the file is a page of the document. Thumbnails are skipped.
 - **Assets:** page screenshots `page-<n>.png` anchored to `{ page }`, and embedded images anchored to `{ page, bbox }`. Like all assets, they are listed by name, media type, byte length and sha256; the bytes are not in the document, and figures do not appear in the Markdown.
-- **OCR:** on by default, in English; Tesseract reads pages that need it, with the English data from the install. `ocr: { tessdataPath, language }` adds other languages. Nothing is downloaded. See [api.md](api.md#ocr). Uneven word gaps in a scan do not split a line into columns. A page that reads poorly or sideways is read again turned by 90, 180 and 270 degrees, for up to 8 pages of a file, and the best reading is kept, so a sideways scan or phone photo comes out upright; its `bbox` values are those of the upright page.
+- **OCR:** on by default, in English; Tesseract reads pages that need it, with the English data from the install. `ocr: { tessdataPath, language }` adds other languages. Nothing is downloaded. See [api.md](api.md#ocr). A file with pages that need OCR is drawn at 250 dpi, others at 150; pages too large for `maxMemoryMb` are drawn smaller. Uneven word gaps in a scan do not split a line into columns. Three lines or more whose words stand in the same columns become a table, ruled or not. A page that reads poorly or sideways is read again turned by 90, 180 and 270 degrees, for up to 8 pages of a file, and the best reading is kept, so a sideways scan or phone photo comes out upright; its `bbox` values are those of the upright page.
 - **Metadata:** `pageCount`; `properties.creator` and `producer` when present.
 - **Warnings:** `needs_ocr`, anchored to the page, for a page still without text. `ocr_low_confidence`, anchored to the page, when OCR read the page with a mean confidence below 0.75: most of its text is likely wrong, as with a script `ocr.language` does not cover. `page_failed` for a page LiteParse could not read; the others are still converted. `active_content_ignored` as for `pdf`.
-- **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`. An SVG with a reference that leaves the file (an `href` or CSS `url()` naming a path or URL, `@import`, an entity declaration) fails with `input_refused`, `reason: "external_reference"`, before LiteParse sees it; fragment references (`#id`) and embedded PNG, JPEG, GIF or WebP data are kept. A language missing from `tessdataPath`, or any language other than `eng` without `tessdataPath`, fails with `unavailable`.
+- **Errors:** a PDF that needs a password to open fails with `input_refused`, `reason: "encrypted"`; one that only restricts printing or copying is read. An SVG with a reference that leaves the file (an `href` or CSS `url()` naming a path or URL, `@import`, an entity declaration) fails with `input_refused`, `reason: "external_reference"`, before LiteParse sees it; fragment references (`#id`) and embedded PNG, JPEG, GIF or WebP data are kept. A language missing from `tessdataPath`, or any language other than `eng` without `tessdataPath`, fails with `unavailable`.
 
 `estimate()` counts pages exactly and adds `pagesNeedingOcr`, the pages with no usable text layer.
 
@@ -94,13 +94,13 @@ The page count is exact, so `maxPages` applies.
 - **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`.
 - **Metadata:** `title`, `authors`, `language`, `created`, `modified` from the package's document properties, and `pageCount` when the package declares one. RTF has no package, so it gets none.
 - **Assets:** embedded images, with `name`, `mediaType`, `byteLength` and `sha256`.
-- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the file holds only images, whose text is not read, or the parser finds no text to read and the content needs OCR.
+- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the file holds only images, whose text is not read, or the parser finds no text to read and the content needs OCR. `hidden_text_kept` when a DOCX has text marked hidden, which is kept.
 
 ## Presentations: PPTX, PPTM, ODP
 
 - **Anchors:** `{ slide }`, 1-based, on every block of that slide.
 - **Metadata:** as for word processing; `pageCount` is the slide count.
-- **Warnings:** `slide_failed`, anchored to the slide, when one slide cannot be converted; the others still are. If every slide fails, the call fails with `convert_failed`. `needs_ocr`, anchored to the slide, for a slide that holds only images. Also `macros_ignored` and `external_reference_ignored`.
+- **Warnings:** `slide_failed`, anchored to the slide, when one slide cannot be converted; the others still are. If every slide fails, the call fails with `convert_failed`. `needs_ocr`, anchored to the slide, for a slide that holds only images. `hidden_text_kept`, anchored to the slide, for a PPTX slide the presentation skips; its text is kept. Also `macros_ignored` and `external_reference_ignored`.
 
 ## Spreadsheets
 
@@ -112,7 +112,7 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 - Cells read as their number format shows them: `$1,200.50`, `12.3%`, `02134`, `09:15:00`, `#DIV/0!`. Dates are always `2026-03-14`, with `15:30:00` after them when the format shows a time. A cell with a web or mail link becomes a link.
 - Hidden sheets, rows and columns are converted like any other.
 - **Metadata:** `title`; `properties.sheets` lists the sheet names, and `properties.hiddenSheets` those that are hidden, when there are any.
-- **Warnings:** `formula_not_cached`, anchored to the sheet, with the number of formulas the file holds no result for; their cells are blank. `cell_formats_ignored` when the workbook is damaged or too large (about two million XML nodes in one sheet) to read with its formats: cells then hold stored values, such as `0.123` for `12.3%`, and error values are blank. `sheet_failed` for a sheet that cannot be read; the others still are. `macros_ignored`.
+- **Warnings:** `hidden_text_kept`, anchored to the sheet, when rows or columns in it are hidden. `formula_not_cached`, anchored to the sheet, with the number of formulas the file holds no result for; their cells are blank. `cell_formats_ignored` when the workbook is damaged or too large (about two million XML nodes in one sheet) to read with its formats: cells then hold stored values, such as `0.123` for `12.3%`, and error values are blank. `sheet_failed` for a sheet that cannot be read; the others still are. `macros_ignored`.
 
 **XLSB, ODS** (`anydoc` converter): each sheet becomes a heading and a table. `range` is the sheet's used range, such as `B2:E4`, as for XLSX.
 
@@ -134,11 +134,11 @@ Links and image URLs stay in the Markdown. Nothing is fetched.
 
 ## Markdown
 
-The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML in it stays as it is, so treat the result as untrusted when you render it.
+The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML becomes the Markdown it shows: a table becomes a GFM table, `<b>`, `<a>` and `<img>` their Markdown. Comments, scripts, hidden elements and embedded content are removed as from an [HTML](#html) page. Inline tags that Markdown has no form for, such as `<sup>` and `<br>`, stay without their attributes. HTML inside code stays as it is.
 
 - **Anchors:** `{ section }` as for word processing.
 - **Metadata** from YAML frontmatter: `title`; `author` or `authors`; `language` or `lang`; `date` or `created`; `modified`. Every other key with a string, number, boolean or string-list value goes to `properties`.
-- **Warnings:** `frontmatter_invalid` when the frontmatter is not a YAML mapping. `frontmatter_value_dropped` for a key whose value cannot be kept, such as a nested object.
+- **Warnings:** `frontmatter_invalid` when the frontmatter is not a YAML mapping. `frontmatter_value_dropped` for a key whose value cannot be kept, such as a nested object. `script_removed`, `hidden_text_removed` and `unsafe_url_removed` as for HTML.
 
 ## Email: EML, MSG
 

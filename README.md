@@ -57,7 +57,7 @@ The Markdown comes inside one JSON document. This is all of it:
   "producer": {
     "name": "@clockgrove/groveconvert",
     "version": "1.2.0",
-    "converter": "xlsx@2",
+    "converter": "xlsx@3",
     "leavesMachine": false
   }
 }

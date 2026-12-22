@@ -337,6 +337,40 @@ function firstHeading(tree: Root): string | undefined {
   return undefined;
 }
 
+/** What `neutralise` took out, as warnings. */
+function removals(found: Set<string>, unsafe: Set<string>): Warning[] {
+  const warnings: Warning[] = [];
+  if (found.has("script")) {
+    warnings.push({
+      code: "script_removed",
+      message: "Scripts, styles and embedded content were removed.",
+    });
+  }
+  if (found.has("hidden")) {
+    warnings.push({ code: "hidden_text_removed", message: "Hidden elements were removed." });
+  }
+  for (const url of unsafe) {
+    warnings.push(unsafeUrlWarning(url));
+  }
+  return warnings;
+}
+
+/**
+ * The Markdown blocks a piece of raw HTML shows, such as one written inside a Markdown file;
+ * what is not shown or could run is removed as from an HTML page.
+ */
+export function htmlFragment(html: string): { children: RootContent[]; warnings: Warning[] } {
+  const hast = fromHtml(html, { fragment: true });
+  const found = new Set<string>();
+  const unsafe = new Set<string>();
+  neutralise(hast, found, unsafe);
+  reshapeTables(hast);
+  return {
+    children: (toMdast(hast, { document: true }) as Root).children,
+    warnings: removals(found, unsafe),
+  };
+}
+
 /**
  * Converts HTML to an mdast tree whose blocks carry `{ section }` and `{ fragment }` anchors.
  * Scripts, styles, embedded content and hidden text are removed before conversion and
@@ -368,24 +402,12 @@ export function htmlToMdast(
   const ids: Array<Range & { id: string }> = [];
   collectIds(hast, ids);
 
-  const warnings: Warning[] = [];
-  if (found.has("script")) {
-    warnings.push({
-      code: "script_removed",
-      message: "Scripts, styles and embedded content were removed.",
-    });
-  }
-  if (found.has("hidden")) {
-    warnings.push({ code: "hidden_text_removed", message: "Hidden elements were removed." });
-  }
+  const warnings = removals(found, unsafe);
   if (keptHidden) {
     warnings.push({
       code: "hidden_text_kept",
       message: "Text that the page's style sheet hides was kept.",
     });
-  }
-  for (const url of unsafe) {
-    warnings.push(unsafeUrlWarning(url));
   }
 
   const tree = toMdast(hast) as Root;

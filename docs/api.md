@@ -124,7 +124,7 @@ Input is untrusted, so every conversion is bounded. Pass `limits` to change a bo
 | `maxAttachmentDepth` | 3                   | Attachments inside attachments. The top-level file is depth 0.                    |
 | `maxPages`           | 10000               | Counted pages, slides or sheets.                                                  |
 | `timeoutMs`          | 60000               | Time for one call, in milliseconds.                                               |
-| `maxMemoryMb`        | 1024                | Heap for the worker, in MiB.                                                      |
+| `maxMemoryMb`        | 1024                | Memory for the call, in MiB.                                                      |
 
 `defaultLimits` exports these values, frozen.
 
@@ -142,7 +142,7 @@ How each limit applies:
 
 Each `convert` and `estimate` call runs in its own worker thread.
 
-- The worker's JavaScript heap is capped at `maxMemoryMb`. Memory that LiteParse uses to render and read pages is outside it. Running out of memory fails the call with `input_refused` and `details.limit: "maxMemoryMb"`.
+- The worker's JavaScript heap is capped at `maxMemoryMb`. LiteParse draws and reads pages in native memory, which a cap cannot stop, so its size is worked out first: an image that would take more than half of `maxMemoryMb` once decoded (at the default, about 59 megapixels) is refused, and pages too large to draw in the other half are drawn at a lower resolution. Running out of memory fails the call with `input_refused` and `details.limit: "maxMemoryMb"`.
 - The worker is terminated at `timeoutMs`. The call fails with `input_refused` and `details.limit: "timeoutMs"`.
 - A crash in a parser ends the worker, not your process. The call fails with `convert_failed`.
 

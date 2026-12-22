@@ -181,7 +181,10 @@ test("cells read as shown, links and hidden content are kept, blank formulas are
   assert.deepEqual(doc.metadata.properties?.hiddenSheets, ["Budget"]);
   assert.deepEqual(
     doc.warnings.map((w) => [w.code, w.anchor]),
-    [["formula_not_cached", "a1"]],
+    [
+      ["hidden_text_kept", "a1"],
+      ["formula_not_cached", "a1"],
+    ],
   );
 });
 
@@ -191,7 +194,11 @@ test("formulas without a result at the edge of the table keep the other cells in
     const bytes = formattedWorkbook(cells);
     const doc = toCanonical(await xlsxConverter.convert(input(bytes, XLSX)), XLSX, producer);
     const end = doc.markdown.indexOf("\n\n## Notes");
-    return [doc.markdown.slice("## Budget\n\n".length, end), doc.anchors[0], doc.warnings.length];
+    return [
+      doc.markdown.slice("## Budget\n\n".length, end),
+      doc.anchors[0],
+      doc.warnings.filter((w) => w.code === "formula_not_cached").length,
+    ];
   };
   assert.deepEqual(
     await read(

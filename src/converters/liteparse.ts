@@ -10,11 +10,12 @@ import type {
   PageComplexity,
 } from "../liteparse-types.ts";
 import { loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
+import { fittingDpi, imagePageArea, refuseHugeImage } from "../image-size.ts";
 import { svgExternalReference } from "../svg.ts";
 import { bundledTessdata } from "../tessdata.ts";
 import { tiffDirectories, tiffStartingAt } from "../tiff.ts";
 import { MIN_OCR_CONFIDENCE, mapLiteParse, ocrQuality } from "./liteparse-map.ts";
-import { activeNames, hasEncrypt } from "./pdf.ts";
+import { activeNames } from "./pdf.ts";
 
 const accepts = [
   "application/pdf",
@@ -76,6 +77,9 @@ function configFor(
     extractBlocks: true,
     // Lines that differ only in their digits count as repeated, so an invoice number would go.
     keepHeadersFooters: true,
+    // Links in block text come only as underlines; their addresses are annotations, matched by words.
+    extractAnnotations: true,
+    emitWordBoxes: true,
     extractScreenshots: true,
     extractImages: true,
     imageMode: "off",
@@ -86,6 +90,12 @@ function configFor(
     ocrFailureFatal: false,
   };
 }
+
+/** Resolution pages are drawn at. */
+const DEFAULT_DPI = 150;
+
+/** Resolution when some pages need OCR: small print and tables read worse at 150. */
+const OCR_DPI = 250;
 
 /** Pages read again at other angles in one file; each costs three more OCR passes. */
 const MAX_TURNED_PAGES = 8;
@@ -174,9 +184,7 @@ export function liteparseConverterWith(
   }
 
   function guard(input: ConverterInput): void {
-    if (input.mediaType === "application/pdf" && hasEncrypt(input.bytes)) {
-      throw encrypted("the PDF is encrypted");
-    }
+    refuseHugeImage(input.bytes, input.mediaType, input.limits);
     if (input.mediaType === "image/svg+xml") {
       const reference = svgExternalReference(input.bytes);
       if (reference !== undefined) {
@@ -224,7 +232,7 @@ export function liteparseConverterWith(
 
   return {
     id,
-    revision: "2",
+    revision: "3",
     accepts,
     leavesMachine: false,
     paid: false,
@@ -270,6 +278,12 @@ export function liteparseConverterWith(
       let result: ConverterResult;
       try {
         const stats = await complexity(mod, config, input);
+        const wanted = config.ocrEnabled && stats.some((s) => s.needsOcr) ? OCR_DPI : DEFAULT_DPI;
+        const area = stats.reduce(
+          (most, s) => Math.max(most, s.pageArea ?? 0),
+          imagePageArea(input.bytes, input.mediaType),
+        );
+        config.dpi = fittingDpi(wanted, area, input.limits);
         const parsed =
           input.mediaType === "image/tiff" && stats.length > 1
             ? await parseTiff(mod, config, input)
