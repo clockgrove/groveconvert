@@ -6,11 +6,82 @@ import { gfm } from "micromark-extension-gfm";
 import { math } from "micromark-extension-math";
 import { decodeReferences } from "./captions.ts";
 
+/**
+ * GFM without its bare links, which are links to a reader only: their text is the same. Looking for one at each
+ * letter splits the text so often that the time to read a long paragraph grows with the square of its length.
+ */
+function gfmWithoutBareLinks() {
+  const syntax = gfm();
+  for (const [code, constructs] of Object.entries(syntax.text ?? {})) {
+    const kept = [constructs].flat().filter((c) => !/Autolink$/.test(c?.name ?? ""));
+    (syntax.text as Record<string, typeof kept>)[code] = kept;
+  }
+  return { syntax, tree: gfmFromMarkdown().filter((extension) => !extension.transforms) };
+}
+
+const { syntax, tree } = gfmWithoutBareLinks();
+
+/** Marks that open or close something inside a line, and the noncharacters that stand in for them. */
+const marks = "*_~`$[]!";
+const MOST_MARKS = 4000;
+const MOST_NESTED = 100;
+const standIn = (mark: string): string => String.fromCharCode(0xfdd0 + marks.indexOf(mark));
+const standsIn = /[\uFDD0-\uFDD7]/g;
+const opensBlock = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+const nesting = new RegExp(`^(?:[ \\t]*[>*+-]){${MOST_NESTED},}`);
+
+/**
+ * The parser's time grows with the square of the marks in one paragraph or cell, and of the quotes and lists
+ * around it. No text that means its marks has thousands of them there, so such a run is read as plain
+ * characters: each mark becomes a character that means nothing, in the same place, and `shown` puts it back.
+ */
+function calm(markdown: string): string {
+  if ((markdown.match(/[*_~`$[\]!>+-]/g)?.length ?? 0) <= MOST_NESTED) return markdown;
+  const out: string[] = [];
+  let run: string[] = [];
+  let count = 0;
+  const flush = () => {
+    if (count > MOST_MARKS) {
+      for (const line of run) {
+        out.push(
+          /^\s*(?:`{3,99}[^`]*|~{3,99}[^~]*|\${2,99}[^$]*)$/.test(line)
+            ? line
+            : line.replace(/[*_~`$[\]!]/g, standIn),
+        );
+      }
+    } else for (const line of run) out.push(line);
+    run = [];
+    count = 0;
+  };
+  let before = "";
+  let table = false;
+  let list = false;
+  for (const full of markdown.split("\n")) {
+    const nested = nesting.exec(full)?.[0];
+    const line = nested ? nested.replace(/[>*+-]/g, "\uFDD8") + full.slice(nested.length) : full;
+    if (line.trim() === "") table = list = false;
+    else if (/^\s*\|?(?:\s*:?-+:?\s*\|)+/.test(line) && before.includes("|")) table = true;
+    // Each of these begins text of its own, so its marks are counted alone.
+    if (line.trim() === "" || table || (opensBlock.test(line) && (list || !/^\s*\d/.test(line))))
+      flush();
+    list ||= opensBlock.test(line);
+    count += line.match(/[*_~`$[\]!]/g)?.length ?? 0;
+    run.push(line);
+    before = line;
+  }
+  flush();
+  return out.join("\n");
+}
+
+/** Puts back the marks that `calm` took out. */
+const shown = (text: string): string =>
+  text.replace(standsIn, (c) => marks[c.charCodeAt(0) - 0xfdd0] as string).replace(/\uFDD8/g, "");
+
 /** Reads the Markdown this package writes: GFM with mathematics. */
 export function parseMarkdown(markdown: string): Root {
-  return fromMarkdown(markdown, {
-    extensions: [gfm(), math()],
-    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
+  return fromMarkdown(calm(markdown), {
+    extensions: [syntax, math()],
+    mdastExtensions: [tree, mathFromMarkdown()],
   });
 }
 
@@ -67,8 +138,13 @@ class Writer {
     let text = "";
     const from: number[] = [];
     let at = start;
+    const last = Math.min(end, this.markdown.length);
+    // A search that finds nothing is read again by the next, so only so many of them keep the time in
+    // proportion to the text. Text from its own Markdown needs none.
+    let spare = 2 * (last - start) + 1000;
     for (let i = 0; i < value.length; ) {
-      const found = this.#find(value, i, at, end, as === "code");
+      const found = spare > 0 ? this.#find(value, i, at, last, as === "code") : undefined;
+      if (!found) spare -= last - at + 1;
       const shown = value.slice(i, i + (found?.shown ?? 1));
       if (found) at = found.at;
       if (!flowing || !/\s/.test(shown)) {
@@ -126,14 +202,14 @@ function show(node: Nodes, out: Writer): void {
   };
   switch (node.type) {
     case "text":
-      out.write(node.value, start, end, "flowing");
+      out.write(shown(node.value), start, end, "flowing");
       return;
     case "break":
       out.write("\n", end, end);
       return;
     case "image":
     case "imageReference":
-      out.write(node.alt ?? "", start, end);
+      out.write(shown(node.alt ?? ""), start, end);
       return;
     case "html":
       if (/^<br\b/i.test(node.value)) out.write("\n", end, end);
@@ -144,7 +220,7 @@ function show(node: Nodes, out: Writer): void {
       return;
     case "code":
     case "math":
-      out.write(node.value, out.afterFence(start, end), end, "code");
+      out.write(shown(node.value), out.afterFence(start, end), end, "code");
       return;
     case "table":
       showTable(node, out);
@@ -159,7 +235,7 @@ function show(node: Nodes, out: Writer): void {
       each(node.children, "\n\n");
       return;
     default:
-      if ("value" in node) out.write(node.value, start, end, "code");
+      if ("value" in node) out.write(shown(node.value), start, end, "code");
       else if ("children" in node) for (const child of node.children) show(child, out);
   }
 }
@@ -170,30 +246,56 @@ function readCell(cell: TableCell, markdown: string): { text: string; from: numb
   for (const child of cell.children) show(child, inside);
   let text = "";
   const from: number[] = [];
-  for (let i = 0; i < inside.text.length; i++) {
-    const space = /\s/.test(inside.text[i] as string);
-    if (space && (text === "" || text.endsWith(" "))) continue;
-    text += space ? " " : inside.text[i];
-    from.push(inside.from[i] as number);
+  for (const run of inside.text.matchAll(/\S+/g)) {
+    if (text !== "") {
+      text += " ";
+      from.push(inside.from[run.index - 1] as number);
+    }
+    text += run[0];
+    for (let i = 0; i < run[0].length; i++) from.push(inside.from[run.index + i] as number);
   }
-  return { text: text.trimEnd(), from };
+  return { text, from };
 }
 
 /** A longer cell in the first row is a sentence or a title, not the name of a column. */
 const LONGEST_NAME = 80;
 
+/** Whether a cell holds a number, an amount, a date or a time. */
+const isNumber = (text: string): boolean =>
+  /\d/.test(text) && /^[\d\s.,:/()%+\p{Sc}-]+$/u.test(text);
+const isYear = (text: string): boolean => /^(?:19|20)\d\d$/.test(text);
+
+/**
+ * Whether the first row names the columns. A wrong name is worse than none, so it does not when it has text in
+ * one cell only, as a title above wider rows has, or a number above numbers, as a row of data has. A year above
+ * numbers that are not years is a name.
+ */
+function namesColumns(header: string[], rows: string[][]): boolean {
+  const filled = header.filter((text) => text !== "").length;
+  if (filled === 0) return false;
+  if (filled === 1 && rows.some((row) => row.filter((text) => text !== "").length > 1))
+    return false;
+  return !header.some((name, i) => {
+    if (!isNumber(name)) return false;
+    const numbers = rows.map((row) => row[i] ?? "").filter(isNumber);
+    return numbers.length > 0 && !(isYear(name) && !numbers.every(isYear));
+  });
+}
+
 /**
  * Writes each row as `column: value; column: value`, because a value says little away from its header. An empty
  * cell is left out, and a cell under no name is its value alone. The header gets a line of its own only when one
- * of its cells would be lost: no row has a value there, or it is too long to repeat.
+ * of its cells would be lost: no row has a value there, or it is too long to repeat, or names nothing.
  */
 function showTable(table: Table, out: Writer): void {
   const lines = table.children.map((row) =>
     row.children.map((cell) => ({ ...readCell(cell, out.markdown), start: span(cell)[0] })),
   );
   const [header = [], ...rows] = lines;
+  const texts = lines.map((line) => line.map(({ text }) => text));
+  const named = namesColumns(texts[0] ?? [], texts.slice(1));
   const names = header.map(({ text }) =>
-    text.length > LONGEST_NAME ? "" : text.replace(/\s*:$/, ""),
+    !named || text.length > LONGEST_NAME ? "" : text.replace(/\s*:$/, ""),
   );
   const used = new Set(
     rows.flatMap((row) => row.flatMap(({ text }, i) => (text === "" ? [] : [i]))),
