@@ -78,6 +78,7 @@ export function transcriptionConverter(options: TranscriptionConverterOptions): 
     deterministic: false,
     options: {
       transcriber: transcriber.id,
+      ...(transcriber.retention ? { retention: transcriber.retention } : {}),
       language: language ?? null,
       frames: frames ? { ...frames } : null,
     },

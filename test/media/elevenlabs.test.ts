@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { type ConvertError, convert, estimate } from "../../src/index.ts";
+import { type ConvertError, convert, estimate, memoryCache } from "../../src/index.ts";
 import {
   type ElevenLabsTranscriberOptions,
   elevenLabsTranscriber,
@@ -128,6 +128,19 @@ test("convert names the service, and estimate gives its price without a request"
   assert.equal(doc.producer.retention, "provider-terms");
   const other = scribe({}, {}, { model: "scribe_v9" }).transcriber;
   assert.equal(other.price, undefined);
+});
+
+test("a transcript made under other retention terms is not reused", async () => {
+  const cache = memoryCache();
+  const run = async (retention: "zero" | "provider-terms") => {
+    const { transcriber, requests } = scribe(replies.phoebe, {}, { retention });
+    const converter = transcriptionConverter({ transcriber });
+    const doc = await convert(wav, { converters: [converter], converter: converter.id, cache });
+    return [doc.producer.retention, requests.length];
+  };
+  assert.deepEqual(await run("provider-terms"), ["provider-terms", 1]);
+  assert.deepEqual(await run("zero"), ["zero", 1]);
+  assert.deepEqual(await run("zero"), ["zero", 0]);
 });
 
 test("a key without permission, a spent account and an unknown model are told apart", async () => {
