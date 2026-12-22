@@ -174,7 +174,7 @@ curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fi
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
 ```
 
-No install scripts and no native build. The default install is about 117.6 MB in 139 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+No install scripts and no native build. The default install is about 113.4 MB in 135 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
 
 ### Find a word and cite it
 
