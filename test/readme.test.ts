@@ -88,6 +88,7 @@ const claimed = [
   "js", // subtitles.mjs
   "console", // the same as SRT
   "sh", // npm install, and the downloads: the install itself is run by install-size.test.ts
+  "sh", // npm install libheif-js, the HEIC decoder
   "js", // find.mjs
   "console", // on a workbook
   "console", // on a scan
