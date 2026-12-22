@@ -37,7 +37,7 @@ for (const c of chunk(doc)) {
 
 Each chunk is `{ path, start, end, text, plain, headings, kinds, anchors, header? }`:
 
-- It never crosses a page, slide or sheet, and starts at a heading where it can.
+- It never crosses a page, slide, sheet or section, so its headings are true of all its text.
 - `path` says which attachment it is in: `[]` is the file itself, `[0]` its first child.
 - `headings` are the titles above it. Put them in front of the text you embed, since "It rose 4%" means little alone.
 - `kinds` names the blocks in it, such as `table`, for filters.

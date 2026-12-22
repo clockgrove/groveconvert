@@ -165,7 +165,7 @@ test("the MCP tools read a file in parts, list its headings and find passages", 
   assert.equal(text(second), "## Barn owl\n\nA heart-shaped face.\n");
   assert.equal(JSON.parse(text(second, 1)).nextStart, undefined);
   assert.match(text(outline), /^20\t## Barn owl\tOwls > Barn owl$/m);
-  assert.match(text(found), /^\[Owls[^\n]*offset 0\]\n[\s\S]*heart-shaped/);
+  assert.match(text(found), /^\[Owls > Barn owl[^\n]*offset 20\]\n[\s\S]*heart-shaped/);
   assert.match(text(none), /No passage/);
   assert.equal(JSON.parse(text(mail, 1)).attachments[0], "1: text/csv");
   assert.match(text(child), /^\| Region/);

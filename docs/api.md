@@ -314,7 +314,7 @@ Nine converters send the file to a hosted service. One transcribes audio and vid
 
 These work on any canonical document, just converted or read back from a store.
 
-`chunk(document, options)` splits a document and its `children` into pieces for a search index. A chunk stays on one page, slide or sheet, and starts at a heading when the one before it is at least half full. A block that does not fit is cut at a sentence, else at a space, and inside a word only when nothing else fits; rows, list items and lines of code stay whole while they fit. No text is lost.
+`chunk(document, options)` splits a document and its `children` into pieces for a search index. A chunk stays on one page, slide or sheet and in one section, so its `headings` are true of all its text. A heading with no text of its own goes with the section after it. To make fuller chunks from short sections, join neighbours whose `headings` begin alike. A block that does not fit is cut at a sentence, else at a space, and inside a word only when nothing else fits; rows, list items and lines of code stay whole while they fit. No text is lost.
 
 | Option     | Effect                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -332,7 +332,7 @@ Each chunk holds:
 | `path`         | Which document it is in, as indexes into `children`: `[]` for the file itself, `[0]` for its first attachment.          |
 | `start`, `end` | Offsets into that document's `markdown`. `text` is the slice between them.                                              |
 | `plain`        | The same as plain text: no escapes or marks, and each row of a table as `column: value` pairs, so it needs no `header`. |
-| `headings`     | The titles above it, outermost first. Put them in front of the text you embed.                                          |
+| `headings`     | The titles its text stands under, outermost first. Put them in front of the text you embed.                             |
 | `kinds`        | The kinds of block in it: `heading`, `paragraph`, `list`, `table`, `code`, `quote` or `other`.                          |
 | `anchors`      | Where it came from. The range of a sheet is narrowed to the chunk's own rows when they match the range one to one.      |
 | `header`       | The header row, when the chunk continues a table that an earlier chunk began.                                           |
