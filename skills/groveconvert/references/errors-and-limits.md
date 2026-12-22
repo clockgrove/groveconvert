@@ -33,6 +33,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `needs_ocr`                                                                  | No text could be read there, even with OCR                        |
 | `page_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
 | `pages_selected`                                                             | Only the pages asked for with `pages` are here                    |
+| `repeated_text_dropped`                                                      | A very long PDF lost repeated lines; convert it with `liteparse`  |
 | `ocr_low_confidence`                                                         | OCR text on that page is likely wrong; do not quote it            |
 | `formula_not_cached`                                                         | Formula cells are blank: the file was saved without results       |
 | `cell_formats_ignored`                                                       | Cells hold raw values, such as `0.123` for `12.3%`                |

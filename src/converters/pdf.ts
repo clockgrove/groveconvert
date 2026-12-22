@@ -174,42 +174,54 @@ function wordCounts(text: string): Map<string, number> {
   return counts;
 }
 
-/** Whether `text` lacks a word of `source`, or has it fewer times. */
-function losesWords(source: string, text: string): boolean {
+/** How many words of `source` are missing from `text`. */
+function lostWords(source: string, text: string): number {
   const counts = wordCounts(text);
-  return [...wordCounts(source)].some(([word, n]) => (counts.get(word) ?? 0) < n);
+  let lost = 0;
+  for (const [word, n] of wordCounts(source)) lost += Math.max(0, n - (counts.get(word) ?? 0));
+  return lost;
 }
 
 /** Pages the engine can read in one call without comparing their lines. */
 const SAFE_PAGES = 2;
 
 /**
+ * The most a second reading may take, as characters in the file times calls, since each call goes over the
+ * whole file. It is a count rather than a time so that a file gives the same result on every machine.
+ */
+const MAX_REREAD = 70_000_000;
+
+/**
  * The Markdown of each page, with the lines that repeat across pages. Given three pages or more,
  * the engine drops a line that stands on several of them, even in the body, so a file that lost
  * words is read again two pages at a time. A page keeps its first reading unless that one lost words,
- * because headings and tables come out better with the whole file in view.
+ * because headings and tables come out better with the whole file in view. `lost` counts the words still
+ * missing because the file is too long to read again.
  */
 function readPages(
   wasm: Wasm,
   input: ConverterInput,
   whole: ReturnType<Wasm["processPdf"]>,
-): Map<number, string> {
+): { pages: Map<number, string>; lost: number } {
   const pages = splitPages(whole.markdown ?? "");
-  if (whole.pageCount <= SAFE_PAGES) return pages;
-  if (!losesWords(wasm.extractText(input.bytes), whole.markdown ?? "")) return pages;
+  if (whole.pageCount <= SAFE_PAGES) return { pages, lost: 0 };
+  const text = wasm.extractText(input.bytes);
+  const lost = lostWords(text, whole.markdown ?? "");
+  if (lost === 0) return { pages, lost };
   const wanted = Array.from({ length: whole.pageCount }, (_, i) => i + 1).filter(
     (p) => !input.pages || inPages(input.pages, p),
   );
+  if (text.length * Math.ceil(wanted.length / SAFE_PAGES) > MAX_REREAD) return { pages, lost };
   for (let i = 0; i < wanted.length; i += SAFE_PAGES) {
     const again = wasm.processPdf(input.bytes, {
       ...engineOptions,
       pages: wanted.slice(i, i + SAFE_PAGES),
     });
     for (const [page, markdown] of splitPages(again.markdown ?? "")) {
-      if (losesWords(markdown, pages.get(page) ?? "")) pages.set(page, markdown);
+      if (lostWords(markdown, pages.get(page) ?? "") > 0) pages.set(page, markdown);
     }
   }
-  return new Map([...pages].sort(([a], [b]) => a - b));
+  return { pages: new Map([...pages].sort(([a], [b]) => a - b)), lost: 0 };
 }
 
 const engineOptions = {
@@ -256,9 +268,10 @@ export const pdfConverter: Converter = {
     if (hasEncrypt(input.bytes)) throw encrypted("the PDF is encrypted");
     let result: ReturnType<Wasm["processPdf"]>;
     let pages: Map<number, string>;
+    let lost: number;
     try {
       result = wasm.processPdf(input.bytes, engineOptions);
-      pages = readPages(wasm, input, result);
+      ({ pages, lost } = readPages(wasm, input, result));
     } catch (cause) {
       const text = String(cause);
       if (/encrypt|password/i.test(text)) throw encrypted("the PDF is encrypted");
@@ -285,6 +298,12 @@ export const pdfConverter: Converter = {
         code: "needs_ocr",
         message: `page ${page} has no text layer; its text needs OCR`,
         anchor: book.add({ page }),
+      });
+    }
+    if (lost > 0) {
+      warnings.push({
+        code: "repeated_text_dropped",
+        message: `about ${lost} words in lines that repeat across pages may be missing: the file is too long to read again. The \`liteparse\` converter keeps them, as does converting some \`pages\` at a time`,
       });
     }
     const active = activeNames(input.bytes);

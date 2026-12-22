@@ -71,12 +71,12 @@ This is the `pdf` converter, the text-layer engine. PDFs go to LiteParse unless 
 
 - **Anchors:** `{ page }`, 1-based, one per page with text. No `bbox`.
 - **Metadata:** `title`, `authors`, `created`, `modified`, `pageCount`; `properties.subject`, `keywords`, `creator`, `producer` when present.
-- **Warnings:** `needs_ocr`, one per page with no text layer, anchored to that page. `active_content_ignored` when the file carries JavaScript, actions, launch commands or embedded files. None of them runs.
+- **Warnings:** `needs_ocr`, one per page with no text layer, anchored to that page. `repeated_text_dropped`, for a file [too long to read again](#pdf). `active_content_ignored` when the file carries JavaScript, actions, launch commands or embedded files. None of them runs.
 - **Errors:** an encrypted PDF fails with `input_refused`, `reason: "encrypted"`, even one that opens without a password.
 
 The page count is exact, so `maxPages` applies.
 
-Lines that repeat across pages, such as running headers and payment terms, stay on every page. The engine drops them when it reads three pages or more at once, so a file that lost words is read again two pages at a time. That took 0.7 s for 200 pages of text and 6 s for 600, and grows with the square of the page count; use LiteParse, or `pages`, for much longer files.
+Lines that repeat across pages, such as running headers and payment terms, stay on every page. The engine drops them when it reads three pages or more at once, so a file that lost words is read again two pages at a time. That took 0.7 s for 200 pages of short invoices and 6 s for 600, and grows with the square of the page count. A file so long that it would take minutes is read once, with the warning `repeated_text_dropped`, which says how many words may be missing; use LiteParse, or `pages`, for such a file.
 
 ## PDF and images with LiteParse
 

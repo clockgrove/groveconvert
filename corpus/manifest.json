@@ -1434,6 +1434,74 @@
         "phrases": ["message 1.eml", "message 2.eml"],
         "anchors": ["section"]
       }
+    },
+    {
+      "id": "docx-long",
+      "name": "handbook-872p.docx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "url": "https://raw.githubusercontent.com/Unstructured-IO/unstructured/21876b11e795210a7acc5eff3a11fc0c31c196b2/example-docs/handbook-872p.docx",
+      "source": "Unstructured example documents",
+      "license": "Apache-2.0",
+      "sha256": "bd2f039298407b1a2aa06a44ef1b4bfc3461bd909c965f20286d1640763ae7cb",
+      "size": 482883,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": [
+          "Executive Office for United States Trustees",
+          "must execute a Uniform Depository Agreement"
+        ],
+        "anchors": ["section"]
+      }
+    },
+    {
+      "id": "pptx-long",
+      "name": "science-exploration-369p.pptx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "url": "https://raw.githubusercontent.com/Unstructured-IO/unstructured/21876b11e795210a7acc5eff3a11fc0c31c196b2/example-docs/science-exploration-369p.pptx",
+      "source": "Unstructured example documents",
+      "license": "Apache-2.0",
+      "sha256": "f2964f2964d2965f80296418d869dcb45a2789a372b6b07ac9cf9be86ec05ee6",
+      "size": 7371808,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Heliophysics Science Division", "Two factor RSA required on all VMs"],
+        "anchors": ["slide"],
+        "slides": 368
+      }
+    },
+    {
+      "id": "text-utf16-no-bom",
+      "name": "fake-text-utf-16-le.txt",
+      "mediaType": "text/plain",
+      "url": "https://raw.githubusercontent.com/Unstructured-IO/unstructured/21876b11e795210a7acc5eff3a11fc0c31c196b2/example-docs/fake-text-utf-16-le.txt",
+      "source": "Unstructured example documents",
+      "license": "Apache-2.0",
+      "sha256": "ceab3a91bb806580ff438cc36ec6fe5f2dae9930eaa0f7326121d29ea0f67957",
+      "size": 376,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Hamburgers are delicious", "Doylestown, PA 18901"],
+        "anchors": []
+      }
+    },
+    {
+      "id": "email-utf16-no-bom",
+      "name": "fake-email-utf-16-le.eml",
+      "mediaType": "message/rfc822",
+      "url": "https://raw.githubusercontent.com/Unstructured-IO/unstructured/21876b11e795210a7acc5eff3a11fc0c31c196b2/example-docs/eml/fake-email-utf-16-le.eml",
+      "source": "Unstructured example documents",
+      "license": "Apache-2.0",
+      "sha256": "6b44e55a96d15e7d7a53f0146a23d06d43bf8a7fe631a9de2c30efcfe8e6ce14",
+      "size": 1614,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["This is a test email to use for unit tests", "Roses are red"],
+        "anchors": ["section"]
+      }
     }
   ]
 }

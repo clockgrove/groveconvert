@@ -116,6 +116,22 @@ test("segments point at each anchored block's own text", () => {
   assert.ok(!texts.some((t) => t.includes("loose")));
 });
 
+test("a long document with adjacent lists is written once, not once per block", () => {
+  const children: RootContent[] = [];
+  for (let i = 0; i < 4000; i++) {
+    children.push(anchorBlock(list(`x${i}`), `a${i}`), anchorBlock(list(`y${i}`), `b${i}`));
+  }
+  const started = performance.now();
+  const { markdown, segments } = serialize({ type: "root", children });
+  // Writing it again for each block took minutes.
+  assert.ok(performance.now() - started < 10_000);
+  assert.equal(segments.length, 8000);
+  assert.deepEqual(
+    segments.slice(-2).map((s) => markdown.slice(s.start, s.end)),
+    ["- x3999", "* y3999"],
+  );
+});
+
 test("AnchorBook numbers anchors and reuses identical ones", () => {
   const book = new AnchorBook();
   assert.equal(book.add({ page: 1 }), "a1");

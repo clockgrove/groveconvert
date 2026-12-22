@@ -13,6 +13,27 @@ function bomDecode(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
+/**
+ * UTF-16 with no BOM, known by its zero bytes: mostly Latin text has them in nearly every other byte and
+ * nowhere else, which neither UTF-8 text nor a binary file does.
+ */
+function utf16WithoutBom(bytes: Uint8Array): string | undefined {
+  const head = bytes.subarray(0, 1024);
+  if (bytes.length < 4 || bytes.length % 2 !== 0) return undefined;
+  const zeros = [0, 0];
+  head.forEach((b, i) => {
+    if (b === 0) zeros[i % 2] = (zeros[i % 2] ?? 0) + 1;
+  });
+  const [even = 0, odd = 0] = zeros;
+  const most = (head.length / 2) * 0.7;
+  const label =
+    odd > most && even === 0 ? "utf-16le" : even > most && odd === 0 ? "utf-16be" : undefined;
+  if (!label) return undefined;
+  const text = new TextDecoder(label).decode(bytes);
+  // Small numbers in a binary file have the same zeros.
+  return /[^\P{Cc}\t\n\f\r]/u.test(text) ? undefined : text;
+}
+
 /** A decoder for an encoding label, or `undefined` when the Encoding Standard does not know it. */
 function decoder(label: string): InstanceType<typeof TextDecoder> | undefined {
   try {
@@ -44,15 +65,22 @@ function strictUtf8(bytes: Uint8Array): string | undefined {
 }
 
 /**
- * Decodes text bytes: a BOM wins, then the `encoding` hint, then strict UTF-8, then the
- * detected legacy encoding.
+ * Decodes text bytes: a BOM wins, then the `encoding` hint, then UTF-16 without a BOM, then strict
+ * UTF-8, then the detected legacy encoding.
  */
 export function decodeText(bytes: Uint8Array, encoding?: string): string {
   const bom = bomDecode(bytes);
   if (bom !== undefined) return bom;
   const hinted = encoding ? decoder(encoding) : undefined;
   if (hinted) return hinted.decode(bytes);
-  return strictUtf8(bytes) ?? decodeLegacy(bytes);
+  return utf16WithoutBom(bytes) ?? strictUtf8(bytes) ?? decodeLegacy(bytes);
+}
+
+/** The bytes for a parser that reads ASCII headers, such as a mail parser: UTF-16 becomes UTF-8. */
+export function withoutUtf16(bytes: Uint8Array): Uint8Array {
+  const utf8Bom = bytes[0] === 0xef;
+  const text = (utf8Bom ? undefined : bomDecode(bytes)) ?? utf16WithoutBom(bytes);
+  return text === undefined ? bytes : new TextEncoder().encode(text);
 }
 
 /** The charset a `<meta>` in the first 1024 bytes declares (the WHATWG prescan's reach). */
@@ -69,7 +97,7 @@ function declaredCharset(bytes: Uint8Array): string | undefined {
 
 /**
  * Decodes HTML bytes by the WHATWG encoding sniffing order: a BOM, then the `encoding` hint,
- * then the `<meta>` charset, then strict UTF-8, then detection. A declared UTF-8 (or UTF-16,
+ * then the `<meta>` charset, then UTF-16 without a BOM, then strict UTF-8, then detection. A declared UTF-8 (or UTF-16,
  * which the standard reads as UTF-8) that the bytes are not is a mislabel, so detection decides.
  */
 export function decodeHtml(bytes: Uint8Array, encoding?: string): string {
@@ -82,5 +110,5 @@ export function decodeHtml(bytes: Uint8Array, encoding?: string): string {
   if (name && !["utf-8", "utf-16le", "utf-16be"].includes(name)) {
     return new TextDecoder(name === "x-user-defined" ? "windows-1252" : name).decode(bytes);
   }
-  return strictUtf8(bytes) ?? decodeLegacy(bytes);
+  return utf16WithoutBom(bytes) ?? strictUtf8(bytes) ?? decodeLegacy(bytes);
 }

@@ -160,6 +160,20 @@ test("lines that repeat across pages stay on every page", async () => {
   }
 });
 
+test("a file too long to read again says how much may be missing", async () => {
+  const filler = Array.from(
+    { length: 28 },
+    (_, i) => `Clause ${i} ${"lorem ipsum dolor sit amet ".repeat(3)}`,
+  );
+  const page = (i: number) => [...invoice(i), ...filler.map((l) => `${l}${i}`)];
+  const long = await convert(textPdf(Array.from({ length: 300 }, (_, i) => page(i))), {
+    converter: "pdf",
+  });
+  const [warning] = long.warnings;
+  assert.equal(warning?.code, "repeated_text_dropped");
+  assert.match(warning.message, /^about \d+ words/);
+});
+
 test("repeated lines survive a page selection, and lines repeated on one page are kept", async () => {
   const file = textPdf(Array.from({ length: 9 }, (_, i) => invoice(i)));
   const doc = await convert(file, { converter: "pdf", pages: "2,5-7" });

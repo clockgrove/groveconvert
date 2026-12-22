@@ -780,24 +780,31 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
     const target = targets.get(/\sr:id="([^"]*)"/.exec(item)?.[1]) ?? "";
     return target.startsWith("/") ? target.slice(1) : `ppt/${target}`;
   });
-  // Pictures and other media are most of a deck, so a slide's package holds only those it may show:
-  // the ones that its own relationships name, or those of anything but another slide.
+  // Slides and media are most of a deck, so a slide's package holds only what it may show: itself, and
+  // the notes, slides and media that its own relationships name, or those of anything but a slide.
   const relsOf = (part: string) => part.replace(/([^/]+)$/, "_rels/$1.rels");
   const slideRels = new Set(parts.map(relsOf));
-  const media = Object.keys(files).filter((name) => name.startsWith("ppt/media/"));
-  const rest = { ...files };
-  for (const name of media) delete rest[name];
-  const mediaIn = (rels: string): string[] => {
-    const xml = strFromU8(files[rels] ?? new Uint8Array());
-    return media.filter((name) => xml.includes(name.slice("ppt/media/".length)));
-  };
-  const shared = Object.keys(files)
-    .filter((name) => name.endsWith(".rels") && !slideRels.has(name))
-    .flatMap(mediaIn);
+  const own = /^ppt\/(?:media|slides|notesSlides)\//;
+  const owned = new Map<string, string[]>();
+  const rest: Record<string, Uint8Array> = {};
+  for (const [name, file] of Object.entries(files)) {
+    if (!own.test(name) && !slideRels.has(name) && !parts.includes(name)) rest[name] = file;
+    else if (!name.endsWith(".rels")) {
+      const base = name.slice(name.lastIndexOf("/") + 1);
+      owned.set(base, [...(owned.get(base) ?? []), name]);
+    }
+  }
+  const namedIn = (rels: string): string[] =>
+    [...strFromU8(files[rels] ?? new Uint8Array()).matchAll(/\sTarget="([^"]*)"/g)].flatMap(
+      ([, target = ""]) => owned.get(target.slice(target.lastIndexOf("/") + 1)) ?? [],
+    );
+  const shared = Object.keys(rest)
+    .filter((name) => name.endsWith(".rels") && name !== "ppt/_rels/presentation.xml.rels")
+    .flatMap(namedIn);
   const hidden = new Set<number>();
   parts.forEach((name, i) => {
     const part = files[name];
-    if (part) rest[name] = strToU8(markDrawing(strFromU8(part)));
+    if (part) files[name] = strToU8(markDrawing(strFromU8(part)));
     if (part && /<(?:\w+:)?sld\b[^>]*\sshow="(?:0|false)"/.test(strFromU8(part))) hidden.add(i);
   });
   return {
@@ -807,7 +814,12 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
       const keep = items[index];
       const only = inner.replace(/<(?:\w+:)?sldId\b[^>]*\/>/g, (m) => (m === keep ? m : ""));
       const kept = xml.replace(inner, only);
-      const shown = [...shared, ...mediaIn(relsOf(parts[index] ?? ""))];
+      const part = parts[index] ?? "";
+      const named = namedIn(relsOf(part));
+      const notes = named.filter((name) => name.startsWith("ppt/notesSlides/"));
+      const shown = [part, ...shared, ...named, ...notes.flatMap((name) => namedIn(relsOf(name)))]
+        .flatMap((name) => [name, relsOf(name)])
+        .filter((name) => files[name]);
       return zipSync(
         {
           ...rest,

@@ -99,7 +99,7 @@ interface Estimate {
 | `encoding`  | Text encoding of a text file, such as `windows-1252`. A byte order mark still wins.        |
 | `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.                   |
 
-Without an `encoding` hint, text is read as UTF-8 if it decodes cleanly, and otherwise in the legacy encoding that `chardet` (ICU's detector) ranks first, or windows-1252 when it names none the Encoding Standard decodes. HTML first follows a `<meta>` charset in its first 1024 bytes, unless it declares UTF-8 and the bytes are not UTF-8.
+Without an `encoding` hint, text is read as UTF-16 when its zero bytes show it to be, as UTF-8 if it decodes cleanly, and otherwise in the legacy encoding that `chardet` (ICU's detector) ranks first, or windows-1252 when it names none the Encoding Standard decodes. HTML first follows a `<meta>` charset in its first 1024 bytes, unless it declares UTF-8 and the bytes are not UTF-8.
 
 ### Part of a file
 

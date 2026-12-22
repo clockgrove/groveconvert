@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { zipSync } from "fflate";
 import { detectMediaType } from "../src/detect.ts";
 import { ConvertError } from "../src/errors.ts";
-import { decodeText } from "../src/text.ts";
+import { decodeHtml, decodeText } from "../src/text.ts";
 import { buildCfb } from "./support/cfb.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -172,6 +172,25 @@ test("a plain zip is an archive; iWork and unknown Office packages are not", asy
   for (const names of [["Index/Document.iwa"], ["[Content_Types].xml", "visio/document.xml"]]) {
     await unsupported(zipSync(Object.fromEntries(names.map((n) => [n, x]))));
   }
+});
+
+test("UTF-16 without a BOM is read, and a binary file with zero bytes is not", async () => {
+  const words = "A note without a byte order mark: café, naïve.";
+  const le = new Uint8Array(Buffer.from(words, "utf16le"));
+  const be = new Uint8Array(Buffer.from(words, "utf16le").swap16());
+  for (const bytes of [le, be]) {
+    assert.equal(decodeText(bytes), words);
+    assert.equal(decodeHtml(bytes), words);
+    assert.equal(await detectMediaType(bytes, "note.txt"), "text/plain");
+  }
+  const numbers = Uint8Array.from({ length: 512 }, (_, i) => (i % 2 ? 0 : (i / 2) % 200));
+  await unsupported(numbers);
+});
+
+test("a stray control character does not make a text binary, and many do", async () => {
+  const page = "An ordinary line of text.\n".repeat(100);
+  assert.equal(await detectMediaType(enc(`${page}\x02${page}`), "a.txt.bak"), "text/plain");
+  await unsupported(enc("\x01\x02\x03 ab ".repeat(40)));
 });
 
 test("decodeText honours BOM, hint, UTF-8, then the detected legacy encoding", () => {
