@@ -27,18 +27,25 @@ Cut chunks from segments, not from a generic text splitter: a splitter throws th
 /**
  * Splits a document, and the documents attached to it, into chunks that keep their sources.
  * A chunk never crosses a page, slide or sheet, so its citation points at one place.
+ * A chunk of a long sheet cites its own rows, and carries the table's header row in `header`.
  * `path` names the attachment a chunk came from: [] is the file itself, [0] its first child.
  */
 export function chunk(doc, maxChars = 2000, path = []) {
   const byId = new Map(doc.anchors.map((a) => [a.id, a]));
+  const tables = new Map(doc.anchors.map((a) => [a.id, tableOf(doc, a)]));
   const chunks = [];
   let open;
   const close = () => {
     if (open) {
       const { start, end, ids } = open;
       const text = doc.markdown.slice(start, end);
-      const anchors = [...ids].map((id) => byId.get(id));
-      if (text.trim()) chunks.push({ path, start, end, text, anchors });
+      const chunk = { path, start, end, text, anchors: [] };
+      for (const id of ids) {
+        const { anchor, header } = narrow(byId.get(id), tables.get(id), start, end);
+        chunk.anchors.push(anchor);
+        if (header) chunk.header = header;
+      }
+      if (text.trim()) chunks.push(chunk);
     }
     open = undefined;
   };
@@ -56,6 +63,35 @@ export function chunk(doc, maxChars = 2000, path = []) {
     chunks.push(...chunk(child, maxChars, [...path, i]));
   });
   return chunks;
+}
+
+/**
+ * Where each row of a sheet's table is in the Markdown; undefined when the rows do not match
+ * the anchor's range one to one, since a row's cells cannot be known then.
+ */
+function tableOf(doc, anchor) {
+  const range = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(anchor.range ?? "");
+  const segments = doc.segments.filter((s) => s.anchors.includes(anchor.id));
+  if (!range || segments.length !== 1) return undefined;
+  const rows = [];
+  let start = segments[0].start;
+  for (const line of doc.markdown.slice(start, segments[0].end).split("\n")) {
+    if (line.startsWith("|")) rows.push({ start, end: start + line.length, line });
+    start += line.length + 1;
+  }
+  rows.splice(1, 1); // the | --- | line
+  const [, left, first, right, last] = range;
+  if (rows.length !== Number(last) - Number(first) + 1) return undefined;
+  return { rows, left, right, first: Number(first) };
+}
+
+/** The anchor cut down to the rows inside [start, end), and the header if the range lacks it. */
+function narrow(anchor, table, start, end) {
+  const from = table?.rows.findIndex((r) => r.end > start && r.start < end) ?? -1;
+  if (from < 0) return { anchor };
+  const to = table.rows.findLastIndex((r) => r.end > start && r.start < end);
+  const range = `${table.left}${table.first + from}:${table.right}${table.first + to}`;
+  return { anchor: { ...anchor, range }, header: from > 0 ? table.rows[0].line : undefined };
 }
 
 /** The page, slide or sheet the anchors are on; undefined for the other kinds. */
@@ -132,7 +168,7 @@ for (const c of chunk(doc)) {
 
 Store with each chunk: the file's own id, `path`, `start`, `end`, `text`, `anchors` and `doc.producer`. A chunk with no anchors, such as text before the first heading, still belongs in the index; cite the file alone.
 
-When a table is split, only its first chunk has the header row, so later rows lose their meaning in a search. For those chunks, put the header line in front of the text you embed, and keep `text` as it is so its offsets stay true.
+When a long table is split, a later chunk has its column names in `header`. Put that line in front of the text you embed or show, or the rows lose their meaning, and keep `text` as it is so its offsets stay true. If the combined text has a hard limit, pass a smaller `maxChars` to leave room.
 
 ## Find the source of one match
 
@@ -154,6 +190,6 @@ export function locate(doc, offset) {
 - **Search and slice the same string.** Offsets refer to `doc.markdown` as returned. Lower-case or normalise a copy for matching only if its length cannot change.
 - **Offsets are UTF-16 code units**, as in JavaScript. In Python, Go or Rust, convert them before slicing, or emoji shift every later citation.
 - **Anchor ids are local to one document.** `a1` in a child is not `a1` in its parent. Look ids up in the document that holds the segment.
-- **An anchor is as precise as its format.** A spreadsheet has one anchor per sheet, covering the whole used range, so a chunk of rows still cites the whole range. Do not present it as an exact cell.
+- **A sheet has one anchor for its whole used range.** `chunk` narrows it to the rows in each chunk when the table's rows match the range one to one, and keeps the whole range when they do not. For CSV, blank lines are skipped, so in a file that has them the row numbers count only the rows with content.
 - **`bbox` is `[x0, y0, x1, y1]` with a top-left origin**, in PDF points for local converters. Some hosted converters use other units; see `groveconvert-hosted`.
 - **Never invent a location.** If a passage has no anchor, say so instead of naming a page.
