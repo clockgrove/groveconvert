@@ -6,6 +6,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Kirk Marple"
 SPDX-License-Identifier = "MIT"
 
+# Ported from micromark-extension-math, whose copyright holder is Titus Wormer.
+[[annotations]]
+path = "src/math-syntax.ts"
+precedence = "override"
+SPDX-FileCopyrightText = ["2020 Titus Wormer", "2026 Kirk Marple"]
+SPDX-License-Identifier = "MIT"
+
 # A sentence of LibriSpeech (https://www.openslr.org/12), as WAV.
 [[annotations]]
 path = "test/fixtures/speech/**"
