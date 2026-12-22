@@ -52,6 +52,14 @@ function allDocs(doc: CanonicalDocument): CanonicalDocument[] {
   return [doc, ...(doc.children ?? []).flatMap(allDocs)];
 }
 
+function assertChildAssets(doc: CanonicalDocument) {
+  for (const child of doc.children ?? []) {
+    const named = doc.assets.find((a) => a.id === child.asset);
+    assert.ok(named, `child ${child.metadata.title} names an asset of its parent`);
+    assertChildAssets(child);
+  }
+}
+
 test("note.eml: markdown, metadata, anchors, assets and children", async () => {
   const result = await emailConverter.convert(input(fixture("note.eml"), EML));
   const doc = toCanonical(result, EML, producer);
@@ -109,6 +117,11 @@ test("note.eml: markdown, metadata, anchors, assets and children", async () => {
   ]);
   assert.deepEqual(doc.warnings, []);
   assert.equal(doc.children?.length, 2);
+  assert.equal(doc.asset, undefined);
+  assert.equal(doc.children?.[0]?.asset, "att1");
+  assert.equal(doc.assets.find((a) => a.id === doc.children?.[0]?.asset)?.name, "regions.csv");
+  assert.equal(doc.children?.[1]?.asset, "att2");
+  assertChildAssets(doc);
   assert.equal(
     doc.children?.[0]?.markdown,
     ["| Region | Revenue |", "| - | - |", "| North | 12 |", "| South | 9 |", ""].join("\n"),
@@ -123,6 +136,7 @@ test("note.eml: markdown, metadata, anchors, assets and children", async () => {
   assert.deepEqual(forwarded?.warnings, [
     {
       code: "attachment_not_converted",
+      asset: "att1",
       message: 'Attachment "memo.txt" was not converted (unsupported_media).',
     },
   ]);
@@ -150,6 +164,9 @@ test("nested.eml stops at the attachment depth limit", async () => {
     ["max_attachment_depth"],
   );
   assert.match(last?.warnings[0]?.message ?? "", /limit is 3/);
+  assert.equal(last?.warnings[0]?.asset, last?.assets.find((a) => a.name === "level5.eml")?.id);
+  assert.equal(last?.warnings[0]?.asset, "att1");
+  assertChildAssets(doc);
   for (const d of chain) assert.deepEqual(validate(canonicalDocumentSchema, d), []);
 });
 
@@ -266,4 +283,66 @@ test("an MSG's 8-bit strings decode in the message's code page", async () => {
   const doc = toCanonical(await emailConverter.convert(input(msg, MSG)), MSG, producer);
   assert.equal(doc.metadata.title, "高票當選雲林縣總工會模範勞工");
   assert.match(doc.markdown, /高票當選雲林縣總工會模範勞工/);
+});
+
+function eml(subject: string, parts: Array<[name: string, type: string, body: string]>): string {
+  const attached = parts.flatMap(([name, type, body]) => [
+    `--${subject}`,
+    `Content-Type: ${type}; name="${name}"`,
+    `Content-Disposition: attachment; filename="${name}"`,
+    "",
+    body,
+  ]);
+  return [
+    "From: sender@example.org",
+    `Subject: ${subject}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${subject}"`,
+    "",
+    `--${subject}`,
+    "Content-Type: text/plain",
+    "",
+    "Body.",
+    ...attached,
+    `--${subject}--`,
+    "",
+  ].join("\r\n");
+}
+
+test("each converted attachment names its asset, through convert and at every depth", async () => {
+  const { convert } = await import("../../src/index.ts");
+  const csv = await convert(
+    new TextEncoder().encode(eml("Data", [["data.csv", "text/csv", "a,b\n1,2"]])),
+    { name: "data.eml" },
+  );
+  assert.equal(csv.asset, undefined);
+  assert.equal(csv.children?.[0]?.asset, "att1");
+  assert.equal(csv.assets.find((a) => a.id === "att1")?.name, "data.csv");
+
+  const inner = eml("Inner", [["data.csv", "text/csv", "a,b\n1,2"]]);
+  const doc = await convert(
+    new TextEncoder().encode(
+      eml("Outer", [
+        ["broken.pdf", "application/pdf", "nope"],
+        ["inner.eml", "message/rfc822", inner],
+        ["notes.md", "text/markdown", "# Notes"],
+      ]),
+    ),
+    { name: "outer.eml" },
+  );
+  assert.deepEqual(
+    doc.warnings.map((w) => [w.code, w.asset]),
+    [["attachment_not_converted", "att1"]],
+  );
+  assert.deepEqual(
+    doc.children?.map((c) => [c.asset, doc.assets.find((a) => a.id === c.asset)?.name]),
+    [
+      ["att2", "inner.eml"],
+      ["att3", "notes.md"],
+    ],
+  );
+  const nested = doc.children?.[0];
+  assert.equal(nested?.children?.[0]?.asset, "att1");
+  assert.equal(nested?.assets[0]?.name, "data.csv");
+  for (const d of allDocs(doc)) assert.deepEqual(validate(canonicalDocumentSchema, d), []);
 });

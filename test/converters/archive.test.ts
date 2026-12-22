@@ -13,6 +13,15 @@ import { validate } from "../support/json-schema.ts";
 const valid = (doc: CanonicalDocument) =>
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(doc))), []);
 const codes = (doc: CanonicalDocument) => doc.warnings.map((w) => w.code);
+const assetsOf = (doc: CanonicalDocument) => doc.children?.map((c) => c.asset);
+const nameOf = (doc: CanonicalDocument, child: CanonicalDocument) =>
+  doc.assets.find((a) => a.id === child.asset)?.name;
+function assertChildAssets(doc: CanonicalDocument) {
+  for (const child of doc.children ?? []) {
+    assert.ok(nameOf(doc, child), "child names an asset of its parent");
+    assertChildAssets(child);
+  }
+}
 const texts = (doc: CanonicalDocument) => doc.children?.map((c) => c.markdown);
 
 function tarEntry(name: string, body: string | Uint8Array, type = "0"): Buffer {
@@ -46,8 +55,30 @@ test("a zip lists its files and converts each; clutter is skipped and a bad file
   assert.deepEqual(texts(doc), ["# Hi\n", "| x | y |\n| - | - |\n| 1 | 2 |\n"]);
   assert.deepEqual(codes(doc), ["attachment_not_converted"]);
   assert.match(doc.warnings[0]?.message ?? "", /"broken\.pdf"/);
+  assert.equal(doc.asset, undefined);
+  assert.deepEqual(assetsOf(doc), ["att1", "att2"]);
+  assert.equal(doc.warnings[0]?.asset, "att3");
+  assert.equal(doc.assets.find((a) => a.id === "att3")?.name, "broken.pdf");
   assert.deepEqual(doc.metadata.properties, { fileCount: 3 });
   assert.equal(doc.producer.converter, "archive@1");
+});
+
+test("a file that is not converted does not shift the asset of the ones after it", async () => {
+  const doc = await convert(
+    zipSync({
+      "broken.pdf": strToU8("nope"),
+      "a.md": strToU8("# Hi\n"),
+      "b.csv": strToU8("x\n1\n"),
+    }),
+    { name: "a.zip" },
+  );
+  assert.deepEqual(codes(doc), ["attachment_not_converted"]);
+  assert.equal(doc.warnings[0]?.asset, "att1");
+  assert.deepEqual(assetsOf(doc), ["att2", "att3"]);
+  assert.deepEqual(
+    doc.children?.map((c) => nameOf(doc, c)),
+    ["a.md", "b.csv"],
+  );
 });
 
 test("tar and tar.gz read long names, and skip links and folders", async () => {
@@ -71,6 +102,7 @@ test("tar and tar.gz read long names, and skip links and folders", async () => {
       [long, `${long}2`, "plain.txt"],
     );
     assert.deepEqual(texts(doc), ["one\n", "two\n", "three\n"]);
+    assert.deepEqual(assetsOf(doc), ["att1", "att2", "att3"]);
   }
 });
 
@@ -78,6 +110,7 @@ test("a gzip of one file converts under its own name", async () => {
   const doc = await convert(gzipSync("a,b\n1,2\n"), { name: "sub/data.csv.gz" });
   assert.equal(doc.assets[0]?.name, "data.csv");
   assert.equal(doc.children?.[0]?.metadata.mediaType, "text/csv");
+  assert.equal(doc.children?.[0]?.asset, doc.assets[0]?.id);
 });
 
 test("each message of an mbox is a child", async () => {
@@ -105,6 +138,8 @@ test("each message of an mbox is a child", async () => {
       doc.children?.map((c) => c.metadata.title),
       ["One", "Two"],
     );
+    assert.deepEqual(assetsOf(doc), ["att1", "att2"]);
+    assertChildAssets(doc);
     assert.deepEqual(texts(doc), ["Hello\n\nFrom here on it is quoted.\n", "Café\n"]);
   }
 });
@@ -129,6 +164,9 @@ test("archives keep to the limits, inside each other too", async () => {
   for (; doc?.children; doc = doc.children[0]) depth++;
   assert.equal(depth, 3);
   assert.deepEqual(doc && codes(doc), ["max_attachment_depth"]);
+  assert.equal(doc?.warnings[0]?.asset, "att1");
+  assert.equal(doc?.assets.find((x) => x.id === "att1")?.name, "in.zip");
+  assertChildAssets(await convert(nested));
 });
 
 test("a damaged archive fails with convert_failed", async () => {

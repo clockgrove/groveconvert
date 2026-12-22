@@ -13,8 +13,9 @@
 | `anchors`  | `{ id }` plus one kind: `page` and optional `bbox`; `section`; `slide`; `sheet` and `range`; `startS` and `endS`; `fragment`               |
 | `segments` | `{ start, end, anchors }`: a range of `markdown` and the anchor ids it came from                                                           |
 | `assets`   | `{ id, name, mediaType, byteLength?, sha256?, anchor? }`: embedded images, attachments, and page screenshots with `assets: true`. Never the bytes                  |
-| `warnings` | `{ code, message, anchor? }`                                                                                                               |
+| `warnings` | `{ code, message, anchor?, asset? }`                                                                                                       |
 | `producer` | `{ name, version, converter, leavesMachine, retention? }`: `converter` is `id@revision`, such as `html@1`                                  |
+| `asset`    | On a child: the `id` in its parent's `assets` of the file it was converted from, so its name is known                                      |
 | `children` | Only when the source has converted attachments: one whole document each                                                                    |
 
 `metadata.properties` holds what is specific to a format: an email's `from`, `to`, `cc`, `subject` and `messageId`; a workbook's `sheets`; Markdown frontmatter keys.

@@ -46,11 +46,11 @@ export async function convertEmbedded(
   const assets: Asset[] = [];
   const assetBytes = input.keepAssets ? new Map<string, Uint8Array>() : undefined;
   const children: CanonicalDocument[] = [];
-  let depthWarned = false;
   for (const [i, file] of files.entries()) {
+    const id = `att${i + 1}`;
     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
     assets.push({
-      id: `att${i + 1}`,
+      id,
       name: file.name,
       mediaType: file.mediaType,
       byteLength: file.bytes.byteLength,
@@ -59,20 +59,27 @@ export async function convertEmbedded(
     assetBytes?.set(sha256, file.bytes);
     if (file.inline) continue;
     if (input.depth >= maxAttachmentDepth) {
-      if (!depthWarned) {
-        depthWarned = true;
-        warnings.push({
-          code: "max_attachment_depth",
-          message: `${heading} were not converted: the attachment depth limit is ${maxAttachmentDepth}.`,
-        });
-      }
+      warnings.push({
+        code: "max_attachment_depth",
+        message: `${heading.slice(0, -1)} "${file.name}" was not converted: the attachment depth limit is ${maxAttachmentDepth}.`,
+        asset: id,
+      });
     } else if (input.convertChild) {
       try {
-        children.push(await input.convertChild({ bytes: file.bytes, name: file.name }));
+        const { children: grandchildren, ...child } = await input.convertChild({
+          bytes: file.bytes,
+          name: file.name,
+        });
+        children.push({
+          ...child,
+          asset: id,
+          ...(grandchildren ? { children: grandchildren } : {}),
+        });
       } catch (error) {
         warnings.push({
           code: "attachment_not_converted",
           message: `${heading.slice(0, -1)} "${file.name}" was not converted (${errorCode(error)}).`,
+          asset: id,
         });
       }
     }

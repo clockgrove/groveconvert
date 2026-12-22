@@ -48,6 +48,16 @@ function sample(anchor: Anchor, full = false): CanonicalDocument {
   };
 }
 
+test("a document and a warning naming an asset round-trip through the schema", () => {
+  const doc = sample(anchors.page as Anchor, true);
+  const child = doc.children?.[0] as CanonicalDocument;
+  child.asset = "img1";
+  child.warnings = [{ code: "attachment_not_converted", message: "m", asset: "img1" }];
+  const parsed: unknown = JSON.parse(JSON.stringify(doc));
+  assert.deepEqual(validate(canonicalDocumentSchema, parsed), []);
+  assert.deepEqual(parsed, doc);
+});
+
 const errorsFor = (doc: unknown) =>
   validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(doc)));
 const clone = (doc: CanonicalDocument): Record<string, unknown> => JSON.parse(JSON.stringify(doc));
@@ -136,6 +146,11 @@ const rejections: Array<[string, (doc: Record<string, unknown>) => unknown]> = [
   [
     "a property value that is an array of numbers",
     (d) => ({ ...d, metadata: { mediaType: "text/plain", properties: { k: [1] } } }),
+  ],
+  ["an empty asset", (d) => ({ ...d, asset: "" })],
+  [
+    "a warning with an empty asset",
+    (d) => ({ ...d, warnings: [{ code: "c", message: "m", asset: "" }] }),
   ],
   ["children that is not an array", (d) => ({ ...d, children: {} })],
   ["an invalid child document", (d) => ({ ...d, children: [{ markdown: "x" }] })],

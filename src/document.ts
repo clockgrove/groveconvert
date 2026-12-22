@@ -99,6 +99,8 @@ export interface Warning {
   message: string;
   /** Id of the related anchor. */
   anchor?: string;
+  /** Id of the asset the problem concerns, in the same document's `assets`. */
+  asset?: string;
 }
 
 /**
@@ -128,6 +130,8 @@ export interface CanonicalDocument {
   assets: Asset[];
   warnings: Warning[];
   producer: Producer;
+  /** Id of the asset in the parent's `assets` this document was converted from; absent on the document `convert` returns for the file itself. */
+  asset?: string;
   /** Documents embedded in the source, such as email attachments. */
   children?: CanonicalDocument[];
 }

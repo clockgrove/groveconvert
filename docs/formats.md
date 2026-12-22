@@ -184,7 +184,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Metadata:** `title` from the subject, `authors` from the sender, `created` from the date. `properties` holds `from`, `to`, `cc`, `subject`, `messageId` and `inReplyTo` when present.
 - **Assets:** every attachment, with `byteLength` and `sha256`.
 - **Children:** each attachment that is not inline is converted through the same pipeline and added to `children`. An email inside an email nests.
-- **Warnings:** `attachment_not_converted` with the error code, for an attachment of an unsupported type or one that fails. `max_attachment_depth` when attachments sit deeper than `maxAttachmentDepth`. `attachment_unreadable` and `rtf_body_unreadable` for parts of an MSG file that cannot be decoded.
+- **Warnings:** `attachment_not_converted` with the error code, for an attachment of an unsupported type or one that fails. `max_attachment_depth` for each attachment that sits deeper than `maxAttachmentDepth`. Both name the attachment in `asset`, as does each child. `attachment_unreadable` and `rtf_body_unreadable` for parts of an MSG file that cannot be decoded.
 
 ## Captions: WebVTT, SRT
 
@@ -217,7 +217,7 @@ To read a `.txt` file as Markdown, pass `hints: { mediaType: "text/markdown" }`.
 - **Anchors:** `{ section: "files" }` on the list.
 - **Metadata:** `properties.fileCount`.
 - **Assets:** every file, with `byteLength` and `sha256`.
-- **Warnings:** `attachment_not_converted` with the error code, for a file of an unsupported type or one that fails. `max_attachment_depth` for archives nested deeper than `maxAttachmentDepth`.
+- **Warnings:** `attachment_not_converted` with the error code, for a file of an unsupported type or one that fails. `max_attachment_depth` for each file nested deeper than `maxAttachmentDepth`. Both name the file in `asset`, as does each child.
 
 One `timeoutMs` covers the whole archive. For a large one, raise it, or unpack the archive and convert the files one by one.
 
