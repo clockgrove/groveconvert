@@ -4,7 +4,7 @@ import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
 import { languageTag } from "./language.ts";
-import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
+import { partsOf, serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber } from "./transcript.ts";
 
 export interface AssemblyAiTranscriberOptions {
@@ -23,7 +23,7 @@ export interface AssemblyAiTranscriberOptions {
 }
 
 /** Part of the revision; raise it when the request or the reading of the reply changes. */
-const REVISION = "1";
+const REVISION = "2";
 /** "Local files sent to `/v2/upload` up to 2.2 GB." */
 const MOST = 2_200_000_000;
 /** The documentation's examples wait 3 seconds between checks. */
@@ -34,6 +34,7 @@ const API = "https://api.assemblyai.com/v2";
 interface Transcript {
   status?: "queued" | "processing" | "completed" | "error";
   id?: string;
+  text?: string | null;
   error?: string | null;
   language_code?: string | null;
   audio_duration?: number | null;
@@ -163,14 +164,18 @@ export function assemblyAiTranscriber(options: AssemblyAiTranscriberOptions): Tr
       if (!Array.isArray(reply.words)) throw unavailable();
       const names = new Map<string, string>();
       const words: SpokenWord[] = [];
+      const parts = partsOf(
+        reply.text,
+        reply.words.map((word) => word.text),
+      );
       let endS = 0;
-      for (const word of reply.words) {
+      for (const [i, word] of reply.words.entries()) {
         const startS = word.start / 1000;
         endS = Math.max(startS, word.end / 1000);
         const who = word.speaker;
         if (who && !names.has(who)) names.set(who, `Speaker ${names.size + 1}`);
         const speaker = who ? names.get(who) : undefined;
-        words.push({ text: ` ${word.text}`, startS, endS, ...(speaker ? { speaker } : {}) });
+        words.push({ text: parts[i] ?? "", startS, endS, ...(speaker ? { speaker } : {}) });
       }
       const segments = speechSegments(words);
       // With one voice, a name tells nothing apart.

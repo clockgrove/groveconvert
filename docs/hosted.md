@@ -240,7 +240,7 @@ Four services transcribe. To do it on your own machine, see [media.md](media.md)
 | Price     | $0.20 for each hour                                                            | `"unknown"`                                           |
 | Retention | Defaults to `"provider-terms"`; `"zero"` works for an enterprise account       | Pass `retention: "provider-terms"`                    |
 
-ElevenLabs sends the file as it is and needs only a key. AssemblyAI uploads the file as it is and needs only a key. OpenRouter sends the file as a multipart form and needs a key and a model you choose. ElevenLabs takes every audio and video type that GroveConvert detects; for AssemblyAI and OpenRouter, the types are the service's or the model's to say. They were built from each service's documentation, and only ElevenLabs has been tried against the live service.
+ElevenLabs sends the file as it is and needs only a key. AssemblyAI uploads the file as it is and needs only a key. OpenRouter sends the file as a multipart form and needs a key and a model you choose. ElevenLabs takes every audio and video type that GroveConvert detects; for AssemblyAI and OpenRouter, the types are the service's or the model's to say. ElevenLabs and OpenRouter have been tried against the live service; AssemblyAI was built from its documentation only.
 
 | Service    | Key variable         | Model                | Size limit | Price                                    | Zero retention          |
 | ---------- | -------------------- | -------------------- | ---------- | ---------------------------------------- | ----------------------- |

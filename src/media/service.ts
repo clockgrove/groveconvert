@@ -108,6 +108,67 @@ export interface SpokenWord {
   speaker?: string;
 }
 
+/** How far past the last word the next one is looked for, and the most that this grows to after words that were not found. */
+const LOOK_AHEAD = 40;
+const LOOK_MOST = 2000;
+/** A letter or a digit of a script that puts spaces between words. */
+const spacedLetter =
+  /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}]/u;
+
+/** Where a word next stands in the text: straight after the last one, or a little later as a whole word. */
+function find(text: string, word: string, from: number, ahead: number): number {
+  const near = text.slice(from, from + ahead + word.length + 1);
+  for (let at = near.indexOf(word); at >= 0; at = near.indexOf(word, at + 1)) {
+    if (at === 0) return from;
+    const inWord =
+      spacedLetter.test(near[at - 1] as string) && spacedLetter.test(word[0] as string);
+    const after = near[at + word.length] ?? "";
+    const goesOn = spacedLetter.test(after) && spacedLetter.test(word.at(-1) as string);
+    if (!inWord && !goesOn) return from + at;
+  }
+  return -1;
+}
+
+/**
+ * For a service that gives the transcript's text and, apart from it, a list of timed words, which may lack the
+ * punctuation and the spaces. Returns the part of the text that goes with each word; together they are the whole text.
+ * When there is no text, or it is not made of these words, the words come back with a space before each.
+ */
+export function partsOf(text: string | null | undefined, words: readonly string[]): string[] {
+  const written = (text ?? "").trim();
+  const parts: string[] = words.map(() => "");
+  let at = 0;
+  let last = -1;
+  let found = 0;
+  let missed = 0;
+  /** Up to the first space goes with the word before; the rest starts the next part. */
+  const between = (until: number): string => {
+    const gap = written.slice(at, until);
+    if (last < 0) return gap;
+    const space = gap.search(/\s/);
+    const cut = space < 0 ? gap.length : space;
+    parts[last] += gap.slice(0, cut);
+    return gap.slice(cut);
+  };
+  for (const [i, given] of words.entries()) {
+    const word = given.trim();
+    if (word === "") continue;
+    const start = find(written, word, at, Math.min(LOOK_MOST, LOOK_AHEAD + 2 * missed));
+    if (start < 0) {
+      missed += word.length + 1;
+      continue;
+    }
+    parts[i] = between(start) + word;
+    at = start + word.length;
+    last = i;
+    found++;
+    missed = 0;
+  }
+  if (found * 2 < words.length || last < 0) return words.map((word) => ` ${word.trim()}`);
+  parts[last] += written.slice(at);
+  return parts;
+}
+
 /** A pause this long ends a segment, whether or not a sentence does. */
 const PAUSE_S = 2;
 const ends = /[.?!\u061f\u06d4\u0964\u2026\u3002\uff01\uff1f]["'\u201d\u2019)\]]*$/;

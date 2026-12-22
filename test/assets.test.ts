@@ -253,6 +253,7 @@ test("an asset that would pass maxInflatedBytes is left out but stays listed", a
   assert.deepEqual(limited.document.assets, full.document.assets);
   const missing = limited.document.assets.filter((a) => a.sha256 && !limited.assets.has(a.sha256));
   assert.equal(missing.length, 1);
+  assert.equal(warnings[0]?.asset, missing[0]?.id);
   assert.ok(limited.document.markdown.length > 0);
 });
 

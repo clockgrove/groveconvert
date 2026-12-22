@@ -60,17 +60,30 @@ const word = (text: string, start: number, end: number, speaker: string | null) 
 });
 const completed = (words: unknown[], extra = {}) => ({
   ...replies.documented,
+  text: null,
   words,
   audio_duration: 9,
   ...extra,
 });
 
+test("Chinese words are joined without spaces, as in the reply's text", async () => {
+  const words = ["今天", "天气", "很", "好。"].map((w, i) => word(w, i * 500, i * 500 + 400, "A"));
+  const { transcriber } = assembly([completed(words, { text: "今天天气很好。" })]);
+  const { segments } = await transcribe({ bytes: wav }, { transcriber });
+  assert.deepEqual(
+    segments.map((s) => s.text),
+    ["今天天气很好。"],
+  );
+});
+
 test("a recording is uploaded, submitted, read back and made into sentences with times", async () => {
-  const { transcriber, requests, bodies } = assembly([replies.documented]);
+  // The documentation cuts its list of words short, so its text is cut to them.
+  const said = replies.documented.words.map((w: { text: string }) => w.text).join(" ");
+  const { transcriber, requests, bodies } = assembly([{ ...replies.documented, text: said }]);
   const { id, revision, paid, leavesMachine, retention } = transcriber;
   assert.deepEqual(
     [id, revision, paid, leavesMachine, retention],
-    ["assemblyai", "1-assemblyai-stt-3-7-speakers", true, true, "provider-terms"],
+    ["assemblyai", "2-assemblyai-stt-3-7-speakers", true, true, "provider-terms"],
   );
   const out = await transcribe({ bytes: wav }, { transcriber });
   assert.equal(out.language, "en-US");
@@ -117,7 +130,7 @@ test("a language asked for is sent as it is, and voices are numbered as they are
     speaker_labels: false,
     language_code: "de",
   });
-  assert.equal(transcriber.revision, "1-assemblyai-stt-3-7");
+  assert.equal(transcriber.revision, "2-assemblyai-stt-3-7");
   assert.deepEqual(
     out.segments.map((s) => s.speaker),
     ["Speaker 1", "Speaker 2"],

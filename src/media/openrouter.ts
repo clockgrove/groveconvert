@@ -1,9 +1,10 @@
 import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
+import { identify, readHeader } from "../header.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
 import { languageCode, languageTag } from "./language.ts";
-import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
+import { partsOf, serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber, TranscriptSegment, TranscriptWarning } from "./transcript.ts";
 
 export interface OpenRouterTranscriberOptions {
@@ -22,9 +23,37 @@ export interface OpenRouterTranscriberOptions {
 }
 
 /** Part of the revision; raise it when the request or the reading of the reply changes. */
-const REVISION = "1";
+const REVISION = "2";
 /** "Multipart uploads are limited to 25 MB" (https://openrouter.ai/docs/guides/overview/multimodal/stt.md); the byte count is not stated. */
 const MOST = 25_000_000;
+
+/** The extension of each media type; the documentation names formats by theirs. */
+const extensions: Record<string, string> = {
+  "audio/aac": "aac",
+  "audio/aiff": "aiff",
+  "audio/amr": "amr",
+  "audio/flac": "flac",
+  "audio/mp4": "m4a",
+  "audio/mpeg": "mp3",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+  "video/mp4": "mp4",
+  "video/mpeg": "mpeg",
+  "video/quicktime": "mov",
+  "video/webm": "webm",
+  "video/x-matroska": "mkv",
+};
+
+/** The length its header gives, and a name that says the format and nothing about the caller's file. */
+async function look(file: Blob): Promise<{ name: string; durationS?: number }> {
+  const start = new Uint8Array(await file.slice(0, 65_536).arrayBuffer());
+  const extension = extensions[identify(start)?.mediaType ?? ""];
+  const durationS = readHeader(start)?.durationS;
+  return {
+    name: extension ? `recording.${extension}` : "recording",
+    ...(durationS === undefined ? {} : { durationS }),
+  };
+}
 
 type Who = string | number | null;
 
@@ -92,22 +121,38 @@ export function openRouterTranscriber(options: OpenRouterTranscriberOptions): Tr
     retention,
     maxFileBytes: MOST,
     ...(usdPerHour && source && read ? { price: { usdPerHour, source, read } } : {}),
-    async send(file, { language, signal, timeoutMs, onProgress }) {
-      const form = new FormData();
-      form.set("model", model);
-      form.set("response_format", "verbose_json");
-      form.append("timestamp_granularities[]", "segment");
-      form.append("timestamp_granularities[]", "word");
-      if (speakers) form.set("diarize", "true");
-      if (retention === "zero") form.set("provider", JSON.stringify({ zdr: true }));
+    async send(file, { language, signal, timeoutMs = 600_000, onProgress }) {
+      const end = Date.now() + timeoutMs;
       const spoken = languageCode(language);
-      if (spoken) form.set("language", spoken);
-      form.set("file", file, "recording");
-      const reply = (await service.request("https://openrouter.ai/api/v1/audio/transcriptions", {
-        body: form,
-        ...(signal ? { signal } : {}),
-        ...(timeoutMs === undefined ? {} : { timeoutMs }),
-      })) as Reply;
+      const { name, durationS } = await look(file);
+      const ask = async (times: boolean) => {
+        const form = new FormData();
+        form.set("model", model);
+        form.set("response_format", times ? "verbose_json" : "json");
+        if (times) {
+          form.append("timestamp_granularities[]", "segment");
+          form.append("timestamp_granularities[]", "word");
+        }
+        if (speakers) form.set("diarize", "true");
+        if (retention === "zero") form.set("provider", JSON.stringify({ zdr: true }));
+        if (spoken) form.set("language", spoken);
+        form.set("file", file, name);
+        return (await service.request("https://openrouter.ai/api/v1/audio/transcriptions", {
+          body: form,
+          timeoutMs: Math.max(1, end - Date.now()),
+          ...(signal ? { signal } : {}),
+        })) as Reply;
+      };
+      let reply: Reply;
+      try {
+        reply = await ask(true);
+      } catch (e) {
+        // "Providers that do not return structured output reject `verbose_json` with a 400, as do some individual
+        // models". What the refusal says is not documented, so any 400 gets one try without times.
+        const refused = e instanceof ConvertError && e.details?.status === 400;
+        if (!refused || speakers || Date.now() >= end) throw e;
+        reply = await ask(false);
+      }
       const hasWords = Array.isArray(reply?.words) && reply.words.length > 0;
       const hasSegments = Array.isArray(reply?.segments) && reply.segments.length > 0;
       if (!hasWords && !hasSegments && typeof reply?.text !== "string") {
@@ -126,16 +171,21 @@ export function openRouterTranscriber(options: OpenRouterTranscriberOptions): Tr
       };
       const warnings: TranscriptWarning[] = [];
       let segments: TranscriptSegment[];
-      const known = reply.duration ?? reply.usage?.seconds;
+      const known = reply.duration ?? reply.usage?.seconds ?? durationS;
       let endS = 0;
       if (hasWords) {
         const words: SpokenWord[] = [];
-        for (const w of reply.words ?? []) {
+        const said = reply.words ?? [];
+        const parts = partsOf(
+          reply.text,
+          said.map((w) => w.word),
+        );
+        for (const [i, w] of said.entries()) {
           if (w.type === "audio_event") continue;
           endS = Math.max(endS, w.end);
           const speaker = nameOf(w.speaker ?? w.speaker_label);
           words.push({
-            text: /^\s/.test(w.word) ? w.word : ` ${w.word}`,
+            text: parts[i] ?? "",
             startS: w.start,
             endS: w.end,
             ...(speaker ? { speaker } : {}),

@@ -198,7 +198,7 @@ Use it with `transcriptionConverter({ transcriber: myScribe })`, whose id is `tr
 
 - **Read the API's own reference** for the address, the fields, the size limit and the price. Do not write them from memory.
 - **Times are seconds.** Divide when the reply has milliseconds.
-- **`speechSegments` joins texts as they are.** For words without spaces, put one before each: `` text: ` ${w.word}` ``. Add `speaker` to a word when the service names one.
+- **`speechSegments` joins texts as they are.** For words without spaces, put one before each: `` text: ` ${w.word}` ``. If the words also lack the text's punctuation, as Whisper's do, return the service's own segments instead. Add `speaker` to a word when the service names one.
 - **Check the reply** before you use a field that may be missing, such as `words` for a silent file.
 - **`explain`** turns the service's own error into `message`, and changes `code` or `reason` when its statuses mean something else.
 - **Test with a saved reply**: `hostedService` takes a `fetch`.

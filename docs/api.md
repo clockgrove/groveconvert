@@ -150,7 +150,7 @@ How each limit applies:
 - `maxZipEntries` and `maxInflatedBytes` are checked by scanning the zip directory before any parser runs. The scan also refuses encrypted entries and entry paths that contain `..`. Inflated size is measured, not taken from the headers.
 - `maxPages` is checked only when the page count is exact (`pagesExact`). A guess never refuses a file.
 - `maxAttachmentDepth` is not an error. An email at the limit keeps its attachments in `assets` but does not convert them, and gets one `max_attachment_depth` warning for each, naming the file in `asset`.
-- With `assets: true`, `maxBytes` also bounds each returned asset, and `maxInflatedBytes` bounds the bytes returned in total, document and children. An asset past either is not an error. It is left out of the map, stays listed in `document.assets`, and the document that lists it gets an `asset_over_limit` warning. The warning appears only when the caller asked for assets.
+- With `assets: true`, `maxBytes` also bounds each returned asset, and `maxInflatedBytes` bounds the bytes returned in total, document and children. An asset past either is not an error. It is left out of the map, stays listed in `document.assets`, and the document that lists it gets an `asset_over_limit` warning, whose `asset` is the id in that list. The warning appears only when the caller asked for assets.
 
 ## Isolation
 

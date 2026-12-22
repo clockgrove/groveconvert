@@ -144,7 +144,12 @@ function readMeta(b: Uint8Array): Meta | undefined {
         break;
       }
       case "iloc":
-        readLocations(v, box, version, meta);
+        try {
+          readLocations(v, box, version, meta);
+        } catch {
+          // Where the data lies is needed for the metadata only, not for the pictures' sizes.
+          meta.extents.clear();
+        }
         break;
       case "idat":
         meta.idat = box;
@@ -178,6 +183,8 @@ function readLocations(v: DataView, box: Box, version: number, meta: Meta): void
     at += size;
     return n;
   };
+  // Counted over the whole file: with every size 0, an extent takes no bytes, so the box's length is no limit.
+  let read = 0;
   for (let i = 0; i < count && i < MOST; i++) {
     const id = version < 2 ? v.getUint16(at) : v.getUint32(at);
     at += version < 2 ? 2 : 4;
@@ -189,7 +196,8 @@ function readLocations(v: DataView, box: Box, version: number, meta: Meta): void
     const extentCount = v.getUint16(at);
     at += 2;
     const extents = [];
-    for (let e = 0; e < extentCount && e < MOST; e++) {
+    for (let e = 0; e < extentCount; e++) {
+      if (++read > MOST) throw new RangeError("too many extents");
       number(indexSize);
       const offset = number(offsetSize);
       const length = number(lengthSize);
@@ -224,14 +232,19 @@ function propertiesOf(meta: Meta, id: number): Box[] {
   return (meta.associations.get(id) ?? []).flatMap((index) => meta.properties[index - 1] ?? []);
 }
 
-const isImage = (type: string): boolean => !["Exif", "mime", "uri "].includes(type);
+/** `tmap` is the recipe that makes an HDR rendition of a picture with its gain map, not a picture of its own. */
+const isImage = (type: string): boolean => !["Exif", "mime", "uri ", "tmap"].includes(type);
 
 function pictures(b: Uint8Array, meta: Meta): HeifPicture[] {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const covered = new Set<number>();
+  const recipes = new Set(meta.items.filter((i) => i.type === "tmap").map((i) => i.id));
   for (const ref of meta.refs) {
     if (ref.type === "thmb" || ref.type === "auxl") covered.add(ref.from);
-    if (ref.type === "dimg") for (const id of ref.to) covered.add(id);
+    if (ref.type === "dimg" && !recipes.has(ref.from)) {
+      // The main picture is shown even when another is made from it.
+      for (const id of ref.to) if (id !== meta.primary) covered.add(id);
+    }
   }
   const found: HeifPicture[] = [];
   for (const item of meta.items) {

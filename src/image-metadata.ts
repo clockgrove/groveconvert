@@ -58,9 +58,10 @@ const list = (value: unknown): string[] =>
 
 /** An Exif (`2024:03:14 09:30:00`) or XMP date; one without an offset is taken as UTC. */
 function date(value: unknown, offset?: unknown): string | undefined {
-  const m = /^(\d{4})[:-](\d\d)[:-](\d\d)[ T](\d\d:\d\d)(:\d\d(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)?/.exec(
-    text(value) ?? "",
-  );
+  const m =
+    /^(\d{4})[:-](\d\d)[:-](\d\d)[ T](\d\d:\d\d)(:\d\d(?:\.\d+)?)?(?:GMT|UTC)?(Z|[+-]\d\d:\d\d)?/.exec(
+      text(value) ?? "",
+    );
   if (!m) return undefined;
   const own = /^(?:Z|[+-]\d\d:\d\d)$/.exec(text(offset) ?? "")?.[0];
   return rfc3339(`${m[1]}-${m[2]}-${m[3]}T${m[4]}${m[5] ?? ":00"}${m[6] ?? own ?? ""}`);
@@ -97,10 +98,13 @@ export async function imageMetadata(
     // Each block is read whole: a HEIF item has no 64 KB segment limit as a JPEG's has.
     const blocks = heifMetadataBlocks(bytes);
     const { exif, xmp } = blocks ?? {};
-    tags = {
-      ...(exif ? await read(() => exifr.parse(exif, options)) : {}),
-      ...(xmp ? await read(() => exifr.sidecar(xmp, options, "xmp")) : {}),
-    };
+    tags = xmp ? await read(() => exifr.sidecar(xmp, options, "xmp")) : {};
+    // XMP can repeat some Exif tags in a block of the same name; the camera's own win, as they do in a JPEG.
+    for (const [name, own] of Object.entries(
+      exif ? await read(() => exifr.parse(exif, options)) : {},
+    )) {
+      tags[name] = { ...tags[name], ...own };
+    }
   } else {
     const data = mediaType === "image/webp" ? webpExif(bytes) : bytes;
     if (!data) return {};
@@ -114,8 +118,9 @@ export async function imageMetadata(
   const created =
     date(exif?.DateTimeOriginal, exif?.OffsetTimeOriginal) ??
     date(exif?.CreateDate, exif?.OffsetTimeDigitized) ??
-    date(xmp?.CreateDate);
-  const modified = date(xmp?.ModifyDate) ?? date(ifd0?.ModifyDate, exif?.OffsetTime);
+    date(xmp?.CreateDate, exif?.OffsetTimeDigitized);
+  const modified =
+    date(xmp?.ModifyDate, exif?.OffsetTime) ?? date(ifd0?.ModifyDate, exif?.OffsetTime);
 
   const properties: NonNullable<DocumentMetadata["properties"]> = {};
   const description = first(dc?.description, ifd0?.ImageDescription, iptc?.Caption);

@@ -232,7 +232,7 @@ It costs $0.20 for each hour of a recording ([ElevenLabs pricing](https://eleven
 
 A transcriber called with samples, such as the pieces from `audioChunks`, sends them as one WAV. A gap between two pieces is sent, and charged, as silence.
 
-`assemblyAiTranscriber` and `openRouterTranscriber` were built from each service's documentation and have not been tried against the live services. Their tests use replies copied from that documentation. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one instead of `elevenLabsTranscriber`, with its own `keyEnv`, and for OpenRouter a `model`. `estimate` sends nothing.
+`assemblyAiTranscriber` was built from the service's documentation and has not been tried against the live service. `openRouterTranscriber` has, with short recordings and nine models. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one instead of `elevenLabsTranscriber`, with its own `keyEnv`, and for OpenRouter a `model`. `estimate` sends nothing.
 
 **AssemblyAI.** [`assemblyAiTranscriber`](https://www.assemblyai.com/docs/speech-to-text/pre-recorded-audio) uploads the file, asks for the transcript and checks every 3 seconds until it is ready or `timeoutMs` (10 minutes by default) passes, which gives `service_failed` with `timeout`. Use a key in `ASSEMBLYAI_API_KEY`.
 
@@ -258,7 +258,7 @@ It takes a file of up to 2.2 GB. It costs $0.21 for each hour of a recording, an
 | `id`        | `"openrouter"` by default                                                                                                                                                                     |
 | `fetch`     | The `fetch` to send with; default the global one                                                                                                                                              |
 
-It takes a file of up to 25 MB. The price is `"unknown"`: OpenRouter states prices for a token, not for an hour. When a model gives text with no times, the transcript is one segment for the whole recording, with the warning `no_timestamps`. A 403 is a guardrail or a moderation flag, not a bad key, and gives `request_refused`.
+It takes a file of up to 25 MB. The price is `"unknown"`: OpenRouter states prices for a token, not for an hour. A request that a model refuses with a 400 is sent once more without times, unless you asked for `speakers`, since some models, such as `openai/gpt-4o-transcribe`, give none. When a model gives text with no times, the transcript is one segment for the whole recording, with the warning `no_timestamps`. A 403 is a guardrail or a moderation flag, not a bad key, and gives `request_refused`.
 
 For either of them, the script above needs only two lines changed. For AssemblyAI:
 
@@ -324,7 +324,7 @@ Pass it to `transcriptionConverter` as above to get documents. For another servi
 
 - **`auth`**, when the key does not go in `Authorization: Bearer`.
 - **`send`**: the address, the fields and how the reply names its words. Return times in seconds. Join the words with `speechSegments`, or return the service's own sentences as segments, each with `startS`, `endS`, plain `text` and, when known, `speaker`.
-- **Spaces.** `speechSegments` joins texts as they are. When the reply has words without spaces, put one before each: `` text: ` ${w.word}` ``.
+- **Spaces.** `speechSegments` joins texts as they are. When the reply has words without spaces, put one before each: `` text: ` ${w.word}` ``. Look at a real reply first: Whisper's words also lack the punctuation that its text has, and then the service's own segments are the better source.
 - **`price`**, from the service's own page, and the date you read it. Leave it out when the service does not charge by the hour, and `estimate` says `"unknown"`.
 - **`paid: false`**, for a service of your own that costs nothing. It still has to be named, because the file leaves the machine.
 

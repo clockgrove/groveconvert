@@ -39,11 +39,16 @@ function router(
 }
 
 test("a recording goes to OpenRouter as a form, and the diarized reply becomes segments", async () => {
-  const { transcriber, requests } = router(replies.diarized, {}, { speakers: true });
+  const { transcriber, requests } = router(
+    // The documentation cuts its list of words short, so its text is cut to them.
+    { ...replies.diarized, text: "Hello there." },
+    {},
+    { speakers: true },
+  );
   const { id, revision, paid, leavesMachine, retention } = transcriber;
   assert.deepEqual(
     [id, revision, paid, leavesMachine, retention],
-    ["openrouter", "1-openai/whisper-1-speakers", true, true, "provider-terms"],
+    ["openrouter", "2-openai/whisper-1-speakers", true, true, "provider-terms"],
   );
   const out = await transcribe({ bytes: wav }, { transcriber, language: "en-US" });
   assert.deepEqual(out, {
@@ -67,6 +72,7 @@ test("a recording goes to OpenRouter as a form, and the diarized reply becomes s
   });
   assert.deepEqual(form.getAll("timestamp_granularities[]"), ["segment", "word"]);
   assert.ok(file instanceof File);
+  assert.equal(file.name, "recording.wav");
   assert.deepEqual(new Uint8Array(await file.arrayBuffer()), wav);
 });
 
@@ -106,6 +112,80 @@ test("a reply with only text is one segment, with a warning", async () => {
     assert.deepEqual([e.code, e.details.reason], ["service_failed", "unavailable"]);
     return true;
   });
+});
+
+test("words are joined as the reply's text joins them", async () => {
+  const said = async (text: string | undefined, words: string[]) => {
+    const timed = words.map((word, i) => ({ word, start: i / 2, end: i / 2 + 0.4 }));
+    const { transcriber } = router({ text, words: timed, duration: 9 });
+    return (await transcribe({ bytes: wav }, { transcriber })).segments.map((s) => s.text);
+  };
+  assert.deepEqual(await said("今天天气很好。", ["今天", "天气", "很", "好", "。"]), [
+    "今天天气很好。",
+  ]);
+  assert.deepEqual(await said("Hello, world.", ["Hello", ",", " world", "."]), ["Hello, world."]);
+  // Whisper's words have no punctuation; the text does, and its sentences are the segments.
+  const whisper = `Well, I don't wish to see it any more," observed Phoebe. "It is like the portrait."`;
+  const bare = "Well I don't wish to see it any more observed Phoebe It is like the portrait";
+  assert.deepEqual(await said(whisper, bare.split(" ")), [
+    `Well, I don't wish to see it any more," observed Phoebe.`,
+    `"It is like the portrait."`,
+  ]);
+  // The text wins where a word differs, and nothing of it is lost.
+  assert.deepEqual(
+    await said("I paid 20 dollars, and left.", [
+      "I",
+      "paid",
+      "twenty",
+      "dollars",
+      "a",
+      "and",
+      "left",
+    ]),
+    ["I paid 20 dollars, and left."],
+  );
+  assert.deepEqual(await said(undefined, ["so", "it", "goes"]), ["so it goes"]);
+  assert.deepEqual(await said("quite another text", ["so", "it", "goes"]), ["so it goes"]);
+});
+
+test("a model that refuses times is asked again without them", async () => {
+  process.env[keyEnv] = key;
+  const refusal = { error: { code: 400, message: "not supported" } };
+  const run = (fetches: Response[], speakers = false) => {
+    const forms: Promise<FormData>[] = [];
+    const transcriber = openRouterTranscriber({
+      keyEnv,
+      model: "openai/gpt-4o-transcribe",
+      speakers,
+      fetch: async (url, request) => {
+        forms.push(new Request(url, request).formData());
+        return fetches.shift() as Response;
+      },
+    });
+    return { forms, out: transcribe({ bytes: wav }, { transcriber }) };
+  };
+  const no = () => Response.json(refusal, { status: 400 });
+  const { forms, out } = run([no(), Response.json(replies.basic)]);
+  const { segments, warnings, audioS } = await out;
+  assert.equal(audioS, 9.2);
+  assert.equal(segments[0]?.text, replies.basic.text);
+  assert.deepEqual(
+    warnings.map((w) => w.code),
+    ["no_timestamps"],
+  );
+  const second = await (forms[1] as Promise<FormData>);
+  assert.equal(second.get("response_format"), "json");
+  assert.equal(second.has("timestamp_granularities[]"), false);
+  // With no length in the reply, the recording's own header gives it.
+  const unsaid = await run([no(), Response.json({ text: "Hello." })]).out;
+  assert.deepEqual(unsaid.segments, [{ startS: 0, endS: 9, text: "Hello." }]);
+  // Refused twice, or asked for voices, which need times: the refusal stands.
+  const twice = run([no(), no()]);
+  await assert.rejects(twice.out, { code: "convert_failed" });
+  assert.equal(twice.forms.length, 2);
+  const voices = run([no()], true);
+  await assert.rejects(voices.out, { code: "convert_failed" });
+  assert.equal(voices.forms.length, 1);
 });
 
 test("the model is required, and retention is checked", () => {
