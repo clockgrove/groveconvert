@@ -1,6 +1,6 @@
 {
   "name": "@clockgrove/groveconvert",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Convert PDFs, Office files, spreadsheets, emails, web pages, captions and scans to Markdown with metadata and source anchors (page, slide, cell range, time), locally, with English OCR built in.",
   "license": "MIT",
   "repository": {
