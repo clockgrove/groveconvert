@@ -73,7 +73,7 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Images: what they show   | PNG, JPEG, WebP, GIF, and the pages of a PDF              | Hosted: `visionConverter`, with a model you choose | `{ page }`                                       |
 | Audio                    | WAV, MP3, M4A, FLAC, OGG, AAC and more                    | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
 | Video                    | MP4, MOV, WebM, MKV, AVI and more                         | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
-| Captions                 | WebVTT, SRT                                               | Local                                              | `{ startS, endS }`                               |
+| Captions                 | WebVTT, SRT, Podcasting 2.0 JSON transcripts              | Local                                              | `{ startS, endS }`                               |
 | Email and calendars      | EML, MSG, iCalendar                                       | Local                                              | `{ section }`; an attachment is a child document |
 | Web pages and text       | HTML, Markdown; plain text, code, JSON, XML, YAML         | Local                                              | `{ section }`, `{ fragment }`; none for text     |
 | Archives and mailboxes   | ZIP, TAR, GZIP, mbox                                      | Local                                              | Each file inside is a child document             |
@@ -251,7 +251,7 @@ Each entry in `segments` ties a range of `markdown` to the `anchors` it came fro
 
 ## Chunk for search, and cite
 
-`chunk(doc, { maxChars: 2000 })` splits a document and its attachments into pieces for a search index. Each piece keeps its `headings` and `anchors`, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes its place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has examples.
+`chunk(doc, { maxChars: 2000 })` splits a document and its attachments into pieces for a search index, or sizes them with your own token counter. Each piece keeps its `headings` and `anchors`, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes its place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has examples.
 
 ## Local or hosted
 
@@ -293,7 +293,7 @@ A hosted converter runs only when you name it. Choose by the job: a vision model
 
 ## Untrusted input
 
-Every conversion runs in its own worker thread. By default it is bounded to 100 MiB of input, 512 MiB after inflating a zip container, 10,000 pages, 60 seconds and a 1024 MiB heap; pass `limits` to change any bound for one call. Running out of memory or time ends the worker, not your process. Encrypted files, zip entries with `..` paths and SVGs that reference outside files are refused before any parser runs. Macros and scripts never run, and external references are never fetched. [docs/api.md](docs/api.md#limits) says how each limit applies.
+Every conversion runs in a worker thread. By default it is bounded to 100 MiB of input, 512 MiB after inflating a zip container, 10,000 pages, 60 seconds and a 1024 MiB heap; pass `limits` to change any bound for one call. Running out of memory or time ends the worker, not your process. Encrypted files, zip entries with `..` paths and SVGs that reference outside files are refused before any parser runs. Macros and scripts never run, and external references are never fetched. [docs/api.md](docs/api.md#limits) says how each limit applies.
 
 ## Agent skills
 

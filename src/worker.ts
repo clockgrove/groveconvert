@@ -4,7 +4,7 @@ import { defaultRegistry } from "./converters/index.ts";
 import { toErrorRecord } from "./errors.ts";
 import { useState } from "./native.ts";
 
-/** Runs the one call this worker is for; the caller then ends it. */
+/** Runs one call; the caller then ends this worker, or sends it another. */
 async function run(data: WorkerData): Promise<void> {
   useState(data.state);
   try {
@@ -29,4 +29,4 @@ async function run(data: WorkerData): Promise<void> {
   }
 }
 
-parentPort?.once("message", run);
+parentPort?.on("message", run);

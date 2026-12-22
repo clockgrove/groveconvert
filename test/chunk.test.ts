@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { type CanonicalDocument, chunk, cite, convert, outline } from "../src/index.ts";
+import {
+  type CanonicalDocument,
+  type ChunkPiece,
+  chunk,
+  cite,
+  convert,
+  outline,
+} from "../src/index.ts";
 
 const fixture = (file: string) => fs.readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
 const markdown = (text: string) => convert(new TextEncoder().encode(text), { name: "a.md" });
@@ -132,4 +139,106 @@ test("the chunker cites the rows a chunk of a sheet holds, and gives it the head
   const anchors = doc.anchors.map((a) => (a.sheet === undefined ? a : { ...a, range: "A1:Z99" }));
   for (const c of chunk({ ...doc, anchors }, { maxChars: 60 }))
     assert.equal(c.anchors[0]?.range, "A1:Z99");
+});
+
+/** Counts words the way a caller would: with what stands in front of the text, and two marks of its own. */
+const words = (p: ChunkPiece): number =>
+  2 + [...p.headings, p.header ?? "", p.plain].join(" ").split(/\s+/).filter(Boolean).length;
+const sentence = "The council met on Monday and kept the *old* ferry running. ";
+
+test("a chunk fits a limit in the caller's own unit, headings and table header included", async () => {
+  const table = Array.from({ length: 60 }, (_, i) => `| ${i} | R\\&D |`).join("\n");
+  const doc = await markdown(
+    `# Ferries\n\n${sentence.repeat(30)}\n\n## Costs by year\n\n| Year | Team |\n|-|-|\n${table}\n\nEnd.\n`,
+  );
+  const asked: number[] = [];
+  const chunks = chunk(doc, {
+    size: (p) => {
+      asked.push(p.text.length);
+      return words(p);
+    },
+    max: 40,
+  });
+  for (const c of chunks) {
+    assert.ok(words(c) <= 40, `${words(c)} words`);
+    assert.equal(c.text, doc.markdown.slice(c.start, c.end));
+  }
+  assert.ok(chunks.some((c) => c.header === "| Year | Team |" && c.plain.includes("R&D")));
+  assert.equal(chunks.map((c) => c.text).join(""), doc.markdown);
+  assert.ok(asked.length < chunks.length * 12, `${asked.length} calls for ${chunks.length} chunks`);
+  assert.ok(Math.max(...asked) < 1000, "a long text is not measured whole");
+});
+
+test("a long paragraph is cut at a sentence, then at a space, then inside a word", async () => {
+  const ends = async (text: string, maxChars: number) =>
+    chunk(await markdown(text), { maxChars }).map((c) => c.plain);
+  const cut = await ends(sentence.repeat(20), 200);
+  assert.ok(cut.length > 5);
+  for (const text of cut) assert.match(text, /^The .*\.$/s);
+  assert.deepEqual(await ends("one two three four", 11), ["one two", "three four"]);
+  assert.deepEqual(await ends("猫は眠る。犬は走る。", 7), ["猫は眠る。", "犬は走る。"]);
+  assert.deepEqual(await ends("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+  assert.deepEqual(await ends("😀😀😀", 3), ["😀", "😀", "😀"]);
+});
+
+test("neighbouring pieces of one long paragraph overlap by as much as is allowed", async () => {
+  const doc = await markdown(`${sentence.repeat(20)}\n\nAnother paragraph.\n\n${sentence}`);
+  const chunks = chunk(doc, { size: words, max: 40, overlap: 6 });
+  let overlaps = 0;
+  chunks.forEach((c, i) => {
+    assert.ok(words(c) <= 40);
+    const before = chunks[i - 1];
+    if (!before) return;
+    assert.ok(c.start <= before.end && c.end > before.end);
+    const repeated = doc.markdown.slice(c.start, before.end).trim();
+    if (repeated === "") return;
+    overlaps++;
+    assert.ok(repeated.split(/\s+/).length <= 6, repeated);
+    assert.match(doc.markdown[c.start - 1] as string, /\s/);
+  });
+  assert.ok(overlaps >= 4);
+  assert.ok(chunk(doc, { maxChars: 200 }).every((c, i, all) => c.start === (all[i - 1]?.end ?? 0)));
+});
+
+test("a limit that cannot be met, or is given twice, is refused", async () => {
+  const doc = await markdown(`# A heading of several words\n\n${sentence}`);
+  const refused = (options: Parameters<typeof chunk>[1], message: RegExp) =>
+    assert.throws(() => chunk(doc, options), { code: "invalid_input", message });
+  refused({ size: words, max: 3 }, /Not even one character fits/);
+  refused({ size: words, max: 30, maxChars: 100 }, /not both/);
+  refused({ size: words }, /go together/);
+  refused({ max: 30 }, /go together/);
+  refused({ size: () => Number.NaN, max: 30 }, /must return a number/);
+  refused({ overlap: -1 }, /overlap/);
+});
+
+test("a row of a long sheet can be cited, also after a cell of several lines", async () => {
+  const rows = Array.from({ length: 1000 }, (_, i) =>
+    i === 1 ? '1,"two\nlines",x' : `${i},item ${i},v${i}`,
+  );
+  const doc = await convert(Buffer.from(["id,name,value", ...rows].join("\n")), { name: "a.csv" });
+  assert.equal(doc.segments.length, 1);
+  const found = chunk(doc, { maxChars: 40 }).find((c) => c.plain.includes("item 700"));
+  assert.match(cite(found?.anchors ?? []), /^a!A702:C70[23]$/);
+  assert.equal(found?.header, "| id | name | value |");
+});
+
+test("a chunk of a caption file has the times of its own cues", async () => {
+  const time = (s: number) =>
+    `00:${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}.000`;
+  const cues = Array.from(
+    { length: 50 },
+    (_, i) => `${time(i * 2)} --> ${time(i * 2 + 2)}\nline ${i}\n`,
+  );
+  const doc = await convert(Buffer.from(`WEBVTT\n\n${cues.join("\n")}`), { name: "a.vtt" });
+  const chunks = chunk(doc, { maxChars: 60 });
+  assert.ok(chunks.length > 5);
+  for (const c of chunks) {
+    const lines = [...c.plain.matchAll(/line (\d+)/g)].map((m) => Number(m[1]));
+    assert.equal(Math.min(...c.anchors.map((a) => a.startS as number)), (lines[0] as number) * 2);
+    assert.equal(
+      Math.max(...c.anchors.map((a) => a.endS as number)),
+      (lines.at(-1) as number) * 2 + 2,
+    );
+  }
 });

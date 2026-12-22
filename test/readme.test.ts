@@ -53,13 +53,13 @@ function fencedBlocks(markdown: string): Block[] {
 
 const blocks = fencedBlocks(read("README.md"));
 const hosted = fencedBlocks(read("docs/hosted.md"));
-/** The recipes that convert a photo, a recording or a chart: their scripts, and what they print. */
-const mediaRecipes = fencedBlocks(read("docs/recipes.md")).filter(
+/** The recipes that show what they print: their scripts, and the output. */
+const recipes = fencedBlocks(read("docs/recipes.md")).filter(
   (b) =>
-    ["photo.mjs", "transcript.mjs", "figures.mjs"].includes(b.saveAs ?? "") &&
+    ["photo.mjs", "transcript.mjs", "figures.mjs", "tokens.mjs"].includes(b.saveAs ?? "") &&
     (b.lang === "js"
       ? b.body.includes('from "@clockgrove/groveconvert"')
-      : b.lang === "console" && b.body.startsWith(`$ node ${b.saveAs} `)),
+      : b.lang === "console" && b.body.startsWith(`$ node ${b.saveAs}`)),
 );
 /** The samples that print something, wherever they are shown. */
 const samples = [
@@ -67,7 +67,7 @@ const samples = [
   ...hosted,
   ...fencedBlocks(read("docs/api.md")),
   ...fencedBlocks(read("docs/media.md")),
-  ...mediaRecipes,
+  ...recipes,
 ];
 /** The samples that load a speech model run where one is installed, as in the release suite. */
 const models = process.env.GROVECONVERT_TEST_MODELS;

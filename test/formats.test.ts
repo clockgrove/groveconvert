@@ -97,7 +97,7 @@ const rows: Row[] = [
   {
     file: "csv/regions.csv",
     type: T.csv,
-    converter: "csv@2",
+    converter: "csv@3",
     slices: [
       [
         { sheet: "regions", range: "A1:B4" },
@@ -108,7 +108,7 @@ const rows: Row[] = [
   {
     file: "csv/regions.tsv",
     type: T.tsv,
-    converter: "csv@2",
+    converter: "csv@3",
     slices: [
       [
         { sheet: "regions", range: "A1:B3" },

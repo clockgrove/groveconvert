@@ -108,8 +108,83 @@ function isRolling(texts: string[]): boolean {
 /** Whether a text opens as WebVTT. */
 const isVtt = (text: string): boolean => /^\uFEFF?WEBVTT(?:\s|$)/.test(text);
 
+/** An entry of a Podcasting 2.0 JSON transcript that has its start and its text; the end is optional there. */
+interface TranscriptEntry {
+  speaker?: unknown;
+  startTime: number;
+  endTime?: unknown;
+  body: string;
+}
+
+const isEntry = (e: unknown): e is TranscriptEntry => {
+  const { startTime, body } = (e ?? {}) as Partial<TranscriptEntry>;
+  return (
+    typeof startTime === "number" &&
+    startTime >= 0 &&
+    typeof body === "string" &&
+    body.trim() !== ""
+  );
+};
+
+/** Longest silence inside a phrase, in seconds. */
+const PAUSE_S = 1;
+
+/** Joins entries of one word each into phrases: up to the end of a sentence, a pause or another speaker. */
+function phrases(cues: Cue[]): Cue[] {
+  const out: Cue[] = [];
+  for (const cue of cues) {
+    const last = out.at(-1);
+    const [said, before] = [cue.voices[0] as Voice, last?.voices[0]];
+    if (
+      last &&
+      before &&
+      before.speaker === said.speaker &&
+      cue.startS - last.endS <= PAUSE_S &&
+      !/[.!?\u2026]["'\u201d\u2019)]*$/.test(before.text)
+    ) {
+      before.text += ` ${said.text}`;
+      last.endS = Math.max(last.endS, cue.endS);
+    } else out.push(cue);
+  }
+  return out;
+}
+
+/** Reads a Podcasting 2.0 transcript, told by its shape; undefined for any other JSON or text. */
+export function readJsonTranscript(text: string): Captions | undefined {
+  if (!/^\uFEFF?\s*\{/.test(text) || !/"segments"/.test(text) || !/"startTime"/.test(text)) return;
+  let segments: unknown;
+  try {
+    ({ segments } = JSON.parse(text.replace(/^\uFEFF/, "")) as { segments?: unknown });
+  } catch {
+    return;
+  }
+  if (!Array.isArray(segments) || !segments.some(isEntry)) return;
+  const entries = segments.filter(isEntry);
+  const cues = entries.map(({ speaker, startTime, endTime, body }, i): Cue => {
+    const name = typeof speaker === "string" ? speaker.trim() : "";
+    const end = typeof endTime === "number" ? endTime : (entries[i + 1]?.startTime ?? startTime);
+    return {
+      startS: startTime,
+      endS: Math.max(startTime, end),
+      voices: [{ ...(name === "" ? {} : { speaker: name }), text: body.trim() }],
+    };
+  });
+  const words = entries.filter(({ body }) => !/\s/.test(body.trim())).length;
+  return {
+    cues: words * 2 > entries.length && entries.length > 1 ? phrases(cues) : cues,
+    cueCount: segments.length,
+    warnings: segments.flatMap((entry, i) =>
+      isEntry(entry)
+        ? []
+        : [{ code: "caption_parse_error", message: `segment ${i + 1}: no text or no start time` }],
+    ),
+  };
+}
+
 /** Reads captions. Throws `convert_failed` for text that is not captions; an empty file has no cues. */
 export async function readCaptions(text: string, type?: CaptionType): Promise<Captions> {
+  const transcript = type === undefined ? readJsonTranscript(text) : undefined;
+  if (transcript) return transcript;
   const { parseText } = await loadCaptions();
   const vtt = isVtt(text);
   const parsed = await parseText(text, {

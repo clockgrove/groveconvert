@@ -139,7 +139,7 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 **CSV, TSV** (`csv` converter):
 
 - One table, one anchor. `sheet` is the file name without its extension, or `Sheet1` when there is no `name` option.
-- The delimiter is detected for CSV and is a tab for TSV. Empty lines are left out of the table, but they count in `range` as they do in a spreadsheet.
+- The delimiter is a tab for TSV. For CSV it is the comma, semicolon, tab or bar that splits the first 200 rows most evenly, so `1,5;2` under `a;b` is two cells. Empty lines are left out of the table, but they count in `range` as they do in a spreadsheet.
 - **Warnings:** `csv_parse_error` with the row number, such as an unclosed quote.
 
 ## HTML
@@ -190,6 +190,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Plain segments:** when you want the cues rather than a document, use [`parseCaptions`](media.md#read-captions).
 - **Rolling captions:** automatic captions often show each line twice or more as it moves up the screen. When most cues repeat the end of the cue before, the repeated lines are left out, and so are cues with nothing new.
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
+- **JSON transcripts:** a podcast transcript in the [Podcasting 2.0 JSON format](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md), `{ "segments": [{ "speaker", "startTime", "endTime", "body" }] }`, converts the same way, one paragraph and anchor for each entry; entries of one word each are joined into phrases. An entry without an end lasts until the next one starts, and one without text or a start is skipped with `caption_parse_error`. The format is told by its shape, so its type stays `application/json` and the `text` converter reads it.
 - **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue. Text with no cue at all under a caption file's name fails with `convert_failed` and `reason: "not_captions"`.
 
 ## Plain text, source code, JSON, XML, YAML

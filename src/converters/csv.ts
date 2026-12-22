@@ -42,6 +42,32 @@ function sheetName(name: string | undefined): string {
   return stem === "" ? "Sheet1" : stem;
 }
 
+const sampled = 200;
+
+/**
+ * The delimiter that splits most of the first rows into the same number of columns. Between two that do so
+ * equally, a comma that only ever stands inside numbers is a decimal mark, and more columns beat fewer.
+ */
+function delimiterOf(text: string): string {
+  let best = { delimiter: ",", share: 0, width: 1 };
+  for (const delimiter of [",", ";", "\t", "|"]) {
+    if (!text.includes(delimiter)) continue;
+    const { data } = Papa.parse<string[]>(text, { delimiter, preview: sampled });
+    const rows = data.filter((row) => row.some((cell) => cell.trim() !== ""));
+    const widths = new Map<number, number>();
+    for (const row of rows) widths.set(row.length, (widths.get(row.length) ?? 0) + 1);
+    const [width, count] = [...widths].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0] ?? [1, 0];
+    if (width < 2) continue;
+    const share = count / rows.length;
+    const decimal =
+      best.delimiter === "," && best.width > 1 && !/(?:^|\D),|,(?!\d)/m.test(text.slice(0, 20_000));
+    if (share > best.share || (share === best.share && (decimal || width > best.width))) {
+      best = { delimiter, share, width };
+    }
+  }
+  return best.delimiter;
+}
+
 interface Parsed {
   /** The rows that hold something. */
   rows: string[][];
@@ -53,22 +79,20 @@ interface Parsed {
 
 function parse(input: ConverterInput): Parsed {
   const tsv = input.mediaType === TSV;
-  const result = Papa.parse<string[]>(decodeText(input.bytes, input.hints.encoding), {
-    delimiter: tsv ? "\t" : "",
-  });
-  const errors = result.errors.filter((e) => e.code !== "UndetectableDelimiter");
+  const text = decodeText(input.bytes, input.hints.encoding);
+  const result = Papa.parse<string[]>(text, { delimiter: tsv ? "\t" : delimiterOf(text) });
   const filled = (row: string[]): boolean => row.some((cell) => cell.trim() !== "");
   return {
     rows: result.data.filter(filled),
     first: result.data.findIndex(filled) + 1,
     last: result.data.findLastIndex(filled) + 1,
-    errors,
+    errors: result.errors,
   };
 }
 
 export const csvConverter: Converter = {
   id: "csv",
-  revision: "2",
+  revision: "3",
   accepts: [CSV, TSV],
   leavesMachine: false,
   paid: false,

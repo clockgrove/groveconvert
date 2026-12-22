@@ -67,7 +67,7 @@ These convert locally:
 | HTML                                 | `{ section }` and `{ fragment }`                |
 | Markdown                             | `{ section }`                                   |
 | EML, MSG                             | `{ section }`, attachments in `children`        |
-| WebVTT, SRT                          | `{ startS, endS }` in seconds                   |
+| WebVTT, SRT, podcast transcript JSON | `{ startS, endS }` in seconds                   |
 | Plain text, code, JSON, XML, YAML    | None: cite the file alone                       |
 | iCalendar                            | `{ section }`, one per event                    |
 | ZIP, TAR, GZIP, mbox                 | None on the text: read `children`, one per file |
@@ -98,14 +98,14 @@ Anything else, such as `.heic` or `.pages`, fails with `unsupported_media`.
 | Image and attachment bytes      | `assets: true`                                                                                                     |
 | Text in a legacy encoding       | `hints: { encoding: "windows-1252" }`                                                                              |
 | A web page's main text alone    | `converter: "article", hints: { url }`: no menus or footers, and links in full                                     |
-| Plain text, without Markdown    | `markdownToText(chunk.text)`; `htmlToText(html)` for a piece of HTML                                               |
+| Plain text, without Markdown    | `chunk.plain`, or `markdownToText(doc.markdown)`; `htmlToText(html)` for a piece of HTML                                               |
 | Which converter will run        | `await describe()`; `await available()` for what is missing on this machine                                        |
 
 ## Chunk, outline and cite
 
 Use the exported functions; do not write your own splitter, which would lose the source of each piece.
 
-- `chunk(doc, { maxChars })`: pieces for search or RAG, with `headings`, `anchors` and offsets, attachments included.
+- `chunk(doc, { maxChars })`, or `{ size, max }` to count tokens: pieces for search or RAG, with `headings`, `anchors` and offsets, attachments included.
 - `outline(doc)`: the headings with their ranges. For a long file, read the outline first, then only `doc.markdown.slice(entry.start, entry.end)`.
 - `cite(anchors)`: `page 4`, `Budget!A1:B3` or `00:01:05–00:02:10`. Captions and transcripts cite a time range; the anchors hold the exact seconds in `startS` and `endS`.
 

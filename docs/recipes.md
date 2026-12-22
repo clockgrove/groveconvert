@@ -372,7 +372,33 @@ Owls > Barn owl | Owls > Barn owl | "The barn owl has a heart-shaped face."
 [ '# Owls', '## Barn owl' ]
 ```
 
-Embed `headings`, then `header` when the chunk has one, then `text`; store `start`, `end` and `anchors` beside it. [api.md](api.md#chunks-outlines-and-citations) lists every field.
+Embed `headings`, then `header` when the chunk has one, then `text` or its plain text, `plain`; store `start`, `end` and `anchors` beside it. [api.md](api.md#chunks-outlines-and-citations) lists every field.
+
+### Chunk by tokens
+
+A model's limit is in tokens, and characters are a poor guess at them. Give `chunk` a function that counts, and the most it may count. Count the text as you will send it. This one counts words, to run without a tokenizer; put your model's in its place. Save it as `tokens.mjs`:
+
+```js
+import { chunk, convert } from "@clockgrove/groveconvert";
+
+const csv = ["city,ferries", "Oslo,12", '"Bergen, west",7', "Tromsø,3", "Bodø,5"].join("\n");
+const doc = await convert(Buffer.from(csv), { name: "ports.csv" });
+
+const written = (c) => [c.headings.at(-1), c.header, c.plain].filter(Boolean).join("\n");
+const countTokens = (text) => text.split(/\s+/).length;
+
+for (const c of chunk(doc, { size: (piece) => countTokens(written(piece)), max: 10 })) {
+  console.log(c.anchors[0].range, JSON.stringify(c.plain), countTokens(written(c)));
+}
+```
+
+```console
+$ node tokens.mjs
+A1:B4 "city\tferries\nOslo\t12\nBergen, west\t7\nTromsø\t3" 9
+A5:B5 "Bodø\t5" 7
+```
+
+A chunk of a sheet cites its own rows, so a smaller limit gives a closer citation. In a long paragraph, `overlap: 30` lets each chunk repeat up to 30 tokens of the one before it.
 
 ## Save a document's assets
 
