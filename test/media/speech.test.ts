@@ -12,7 +12,7 @@ import {
 } from "../../src/media.ts";
 import { speech } from "../support/media.ts";
 
-/** A folder with both models; the release suite's speech job fills it with `installSpeechModel`. */
+/** A folder with the models; the release suite's speech job fills it with `installSpeechModel`. */
 const modelsDir = process.env.GROVECONVERT_TEST_MODELS;
 const skip = modelsDir ? false : "set GROVECONVERT_TEST_MODELS to a folder with the speech models";
 const only = process.env.GROVECONVERT_TEST_MODEL;
@@ -35,7 +35,9 @@ for (const model of models) {
     const once = await transcribe({ path: speech }, { transcriber });
     console.log(JSON.stringify({ model, devices, segments: once.segments }));
     assert.deepEqual(words(once.segments.map((s) => s.text).join(" ")), said);
-    assert.equal(once.language, "en");
+    const { languages } = speechModels[model];
+    // A model for several languages that cannot tell which it heard leaves the language out.
+    assert.equal(once.language, languages === "many" || languages.length === 1 ? "en" : undefined);
     assert.ok(devices.length > 0);
 
     // The same words nine times over, so that they cross every window edge the model has.

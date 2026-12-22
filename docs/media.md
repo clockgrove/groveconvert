@@ -19,11 +19,11 @@
 
 The default install has none of these, so add only what your job uses:
 
-| For                      | Add                                                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Any file other than WAV  | [FFmpeg](https://ffmpeg.org), from your system's packages. Pass its full path as `ffmpeg`; it is never searched for |
-| Speech in English        | The Parakeet model: the package `sherpa-onnx-node`, and a 663 MB download by `installSpeechModel`                   |
-| Speech in most languages | The Whisper model: the package `@huggingface/transformers`, and a 2.99 GB download by `installSpeechModel`          |
+| For                                              | Add                                                                                                                 |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Any file other than WAV                          | [FFmpeg](https://ffmpeg.org), from your system's packages. Pass its full path as `ffmpeg`; it is never searched for |
+| Speech in English or 24 other European languages | The Parakeet model: the package `sherpa-onnx-node`, and a 673 MB download by `installSpeechModel`                   |
+| Speech in any other language                     | The Whisper model: the package `@huggingface/transformers`, and a 2.99 GB download by `installSpeechModel`          |
 
 Install one of the two packages. The examples take FFmpeg's path from a variable:
 
@@ -65,19 +65,28 @@ Times count from the start of the file. When a video's sound starts late, the se
 
 ## Speech models
 
-| `model`                               | Languages    | Download | Package                     | Licence of the model |
-| ------------------------------------- | ------------ | -------- | --------------------------- | -------------------- |
-| `whisper-large-v3-turbo`, the default | Most         | 2.99 GB  | `@huggingface/transformers` | MIT                  |
-| `parakeet-tdt-0.6b-v2`                | English only | 663 MB   | `sherpa-onnx-node`          | CC-BY-4.0            |
+| `model`                             | Languages                     | Download | Package                     | Licence of the model |
+| ----------------------------------- | ----------------------------- | -------- | --------------------------- | -------------------- |
+| `parakeet-tdt-0.6b-v3`, the default | 25 European, English included | 673 MB   | `sherpa-onnx-node`          | CC-BY-4.0            |
+| `whisper-large-v3-turbo`            | Most                          | 2.99 GB  | `@huggingface/transformers` | MIT                  |
 
-Measured on 8 minutes of read English from [LibriSpeech](https://www.openslr.org/12), on 4 CPU cores with no accelerator:
+Measured on 4 CPU cores with no accelerator:
 
-| `model`                  | Words wrong | Time  | Peak memory |
-| ------------------------ | ----------- | ----- | ----------- |
-| `whisper-large-v3-turbo` | 3.8%        | 383 s | 5.0 GB      |
-| `parakeet-tdt-0.6b-v2`   | 3.0%        | 42 s  | 1.5 GB      |
+| `model`                  | Words wrong in meetings | Words wrong in read English | Time for 8 minutes | Peak memory |
+| ------------------------ | ----------------------- | --------------------------- | ------------------ | ----------- |
+| `parakeet-tdt-0.6b-v3`   | 12.7%                   | 5.3%                        | 38 s               | 1.5 GB      |
+| `whisper-large-v3-turbo` | 15.4%                   | 3.8%                        | 399 s              | 5.0 GB      |
 
-For English on a CPU, choose Parakeet. Whisper sometimes leaves out capitals and punctuation, and it does not run on Intel Macs.
+The meetings are 5 minutes of [AMI](https://groups.inf.ed.ac.uk/ami/corpus/), and the reading is 8 minutes of [LibriSpeech](https://www.openslr.org/12).
+
+Choose by language:
+
+- **English:** the default, `parakeet-tdt-0.6b-v3`.
+- **Another European language:** the same model. It transcribes Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. It does not say which one it heard, so the result has a `language` only when you pass one.
+- **Any other language, such as Japanese or Arabic:** name `whisper-large-v3-turbo`, which detects the language. Parakeet writes wrong text for these. It warns with `language_unsupported` when it was unsure of most words, but it can miss one.
+- **The best accuracy, or speaker names:** a hosted service, which you add as [your own transcriber](#use-your-own-transcriber).
+
+Whisper sometimes leaves out capitals and punctuation, and it does not run on Intel Macs.
 
 - `installSpeechModel({ model, modelsDir, onProgress, signal })` downloads what is missing from Hugging Face. Each file is pinned to a commit and a SHA-256 hash, and one that does not match is deleted.
 - `loadTranscriber({ model, modelsDir, device, onDevice })` checks that the files are there and returns a transcriber. The model loads at its first use and stays in memory, so load one transcriber and use it for every file. With `device: "auto"`, the default, it tries the machine's accelerator and falls back to the CPU; `onDevice` says which one ran.
@@ -191,7 +200,7 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 | `input_refused`  | `output_too_large`, with `limit: "maxBytes"` | Raise `maxBytes`, or `maxInflatedBytes` for `convert`                      |
 | `input_refused`  | None, with `limit: "timeoutMs"`              | Raise `timeoutMs`                                                          |
 
-`transcribe` gives warnings rather than errors for two cases: `no_audio`, when a file has no sound and the transcript is empty, and `language_unsupported`, when the model does not know the language you passed.
+`transcribe` gives warnings rather than errors for two cases: `no_audio`, when a file has no sound and the transcript is empty, and `language_unsupported`, when the model does not know the language you passed, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 
 ## Public declarations
 
@@ -391,7 +400,7 @@ export interface SpeechModelFile {
   urls: readonly string[];
 }
 
-export type SpeechModelId = "whisper-large-v3-turbo" | "parakeet-tdt-0.6b-v2";
+export type SpeechModelId = "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
 
 export declare const defaultSpeechModel: SpeechModelId;
 

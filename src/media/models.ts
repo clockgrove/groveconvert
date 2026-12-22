@@ -11,7 +11,7 @@ import { loadParakeet, PARAKEET_JOIN } from "./parakeet.ts";
 import type { Transcriber } from "./transcript.ts";
 import { loadWhisper, WHISPER_JOIN } from "./whisper.ts";
 
-export type SpeechModelId = "whisper-large-v3-turbo" | "parakeet-tdt-0.6b-v2";
+export type SpeechModelId = "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
 
 export interface SpeechModelFile {
   folder: string;
@@ -35,7 +35,11 @@ export interface SpeechModel {
 }
 
 export interface ModelLocation {
-  /** Default: `defaultSpeechModel`. */
+  /**
+   * Default: `defaultSpeechModel`, Parakeet v3, for English and 24 other European languages. For any other
+   * language, such as Japanese or Arabic, name "whisper-large-v3-turbo": Parakeet writes wrong text for those,
+   * and may not warn. `speechModels[model].languages` lists what a model transcribes.
+   */
   model?: SpeechModelId;
   /** Folder that holds a folder for each model. */
   modelsDir: string;
@@ -65,22 +69,27 @@ function model(
   };
 }
 
+/** The languages that Parakeet v3's model card names. */
+const europe = "bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro sk sl es sv ru uk".split(
+  " ",
+);
+
 export const speechModels: Readonly<Record<SpeechModelId, SpeechModel>> = {
+  "parakeet-tdt-0.6b-v3": model(
+    "parakeet-tdt-0.6b-v3",
+    PARAKEET_JOIN,
+    { title: "Parakeet TDT 0.6B v3", licence: "CC-BY-4.0", languages: europe },
+    ["parakeet-tdt-0.6b-v3", "silero-vad"],
+  ),
   "whisper-large-v3-turbo": model(
     "whisper-large-v3-turbo",
     WHISPER_JOIN,
     { title: "Whisper large-v3 turbo", licence: "MIT", languages: "many" },
     ["whisper-large-v3-turbo"],
   ),
-  "parakeet-tdt-0.6b-v2": model(
-    "parakeet-tdt-0.6b-v2",
-    PARAKEET_JOIN,
-    { title: "Parakeet TDT 0.6B v2", licence: "CC-BY-4.0", languages: ["en"] },
-    ["parakeet-tdt-0.6b-v2", "silero-vad"],
-  ),
 };
 
-export const defaultSpeechModel: SpeechModelId = "whisper-large-v3-turbo";
+export const defaultSpeechModel: SpeechModelId = "parakeet-tdt-0.6b-v3";
 
 function find({ model = defaultSpeechModel, modelsDir }: ModelLocation): SpeechModel {
   if (typeof modelsDir !== "string" || modelsDir === "") {
@@ -221,12 +230,14 @@ export async function loadTranscriber(
       { reason: "model_missing", model: chosen.id, missing },
     );
   }
-  const load = chosen.id === "whisper-large-v3-turbo" ? loadWhisper : loadParakeet;
-  return load({
+  const where = {
     modelsDir: resolve(modelsDir),
     device,
     ...(onDevice ? { onDevice } : {}),
     id: chosen.id,
     revision: chosen.revision,
-  });
+  };
+  return chosen.languages === "many"
+    ? loadWhisper(where)
+    : loadParakeet({ ...where, languages: chosen.languages });
 }

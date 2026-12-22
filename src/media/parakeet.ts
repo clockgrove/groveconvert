@@ -20,11 +20,21 @@ export const PARAKEET_JOIN = "1";
 const VAD_WINDOW = 512;
 /** Longer speech is cut at its shortest pause. */
 const MAX_SPEECH_S = 20;
+/**
+ * Below this mean log probability, the speech is most likely in a language that the model does not know. Over
+ * a recording, noisy meetings and calls in English measured -0.08 at worst, and Korean, Turkish, Vietnamese,
+ * Japanese, Chinese, Arabic and Hindi -0.49 at best.
+ */
+const UNSURE = -0.3;
+/** Fewer tokens than this say too little to judge by. */
+const ENOUGH_TOKENS = 10;
 
 export interface Decoded {
   tokens: string[];
   timestamps: number[];
   durations?: number[];
+  /** The log probability of each token: how sure the model was. */
+  ys_log_probs?: number[];
 }
 
 export interface SpeechSpan {
@@ -73,13 +83,16 @@ export function sentences(r: Decoded, span: { startS: number; endS: number }): T
   return segments;
 }
 
-export async function loadParakeet(options: LoadOptions): Promise<Transcriber> {
+/** `languages`: the codes that the model transcribes. */
+export type ParakeetOptions = LoadOptions & { languages: readonly string[] };
+
+export async function loadParakeet(options: ParakeetOptions): Promise<Transcriber> {
   return parakeetTranscriber(options, sherpaEngine(options));
 }
 
-/** Parakeet, English only: Silero finds the speech, and each stretch of it is decoded whole. */
+/** Parakeet: Silero finds the speech, and each stretch of it is decoded whole. */
 export function parakeetTranscriber(
-  { id, revision }: Pick<LoadOptions, "id" | "revision">,
+  { id, revision, languages }: Pick<ParakeetOptions, "id" | "revision" | "languages">,
   engine: SherpaEngine,
 ): Transcriber {
   return {
@@ -90,14 +103,17 @@ export function parakeetTranscriber(
     async transcribe(audio, { language, signal, onProgress } = {}) {
       const segments: TranscriptSegment[] = [];
       const warnings: TranscriptWarning[] = [];
-      if (language !== undefined && !/^en(?:[-_]|$)/i.test(language)) {
+      const asked = language?.toLowerCase().split(/[-_]/)[0];
+      if (asked !== undefined && !languages.includes(asked)) {
         warnings.push({
           code: "language_unsupported",
-          message: `${id} transcribes English only, so speech in "${language}" is not read right.`,
+          message: `${id} transcribes only ${languages.join(", ")}, so speech in "${language}" is not read right.`,
         });
       }
       let run: { startS: number; finder: SpeechFinder; samples: number } | undefined;
       let audioS = 0;
+      let tokens = 0;
+      let sureness = 0;
       const decode = async (spans: SpeechSpan[]) => {
         if (!run) return;
         const lengthS = run.samples / SPEECH_RATE;
@@ -105,7 +121,12 @@ export function parakeetTranscriber(
           signal?.throwIfAborted();
           const startS = run.startS + Math.min(start / SPEECH_RATE, lengthS);
           const endS = run.startS + Math.min((start + samples.length) / SPEECH_RATE, lengthS);
-          segments.push(...sentences(await engine.decode(samples), { startS, endS }));
+          const decoded = await engine.decode(samples);
+          for (const p of decoded.ys_log_probs ?? []) {
+            sureness += p;
+            tokens++;
+          }
+          segments.push(...sentences(decoded, { startS, endS }));
         }
       };
       for await (const { samples, starts } of speechPieces(audio, signal)) {
@@ -121,7 +142,16 @@ export function parakeetTranscriber(
       }
       if (run) await decode(run.finder.end());
       onProgress?.({ audioS });
-      return { segments, language: "en", audioS, warnings };
+      if (warnings.length === 0 && tokens >= ENOUGH_TOKENS && sureness / tokens < UNSURE) {
+        warnings.push({
+          code: "language_unsupported",
+          message: `${id} was unsure of most words, so the speech is probably not in a language it transcribes (${languages.join(", ")}) and the text is probably wrong.`,
+        });
+      }
+      // The model does not say which language it heard.
+      const spoken =
+        languages.length === 1 ? languages[0] : warnings.length === 0 ? asked : undefined;
+      return { segments, ...(spoken ? { language: spoken } : {}), audioS, warnings };
     },
   };
 }

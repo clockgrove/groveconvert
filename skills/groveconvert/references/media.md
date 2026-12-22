@@ -14,12 +14,14 @@ Three things are not in the default install. Tell the user the download size bef
 1. **FFmpeg**, for every type but uncompressed WAV. Find it with `command -v ffmpeg`, or ask the user to install it, and pass its full path. The package never searches for it.
 2. **A speech model's package.** Install one:
 
-| Model                                 | Languages    | Package                                         | Download | Choose it for                     |
-| ------------------------------------- | ------------ | ----------------------------------------------- | -------- | --------------------------------- |
-| `parakeet-tdt-0.6b-v2`                | English only | `npm install sherpa-onnx-node@2.0.4`            | 663 MB   | English, above all without a GPU  |
-| `whisper-large-v3-turbo`, the default | Most         | `npm install @huggingface/transformers@4.3.2`   | 2.99 GB  | Any other language; needs 5 GB of memory |
+| Model                               | Languages                     | Package                                       | Download | Choose it for                            |
+| ----------------------------------- | ----------------------------- | --------------------------------------------- | -------- | ---------------------------------------- |
+| `parakeet-tdt-0.6b-v3`, the default | 25 European, English included | `npm install sherpa-onnx-node@2.0.4`          | 673 MB   | English and other European languages     |
+| `whisper-large-v3-turbo`            | Most                          | `npm install @huggingface/transformers@4.3.2` | 2.99 GB  | Any other language; needs 5 GB of memory |
 
 3. **The model's files**, which `installSpeechModel` downloads once into the folder you choose. Keep that folder out of Git.
+
+**Know the language before you choose.** The default is meant for English and also covers Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. For any other language, such as Japanese or Arabic, name Whisper: `{ model: "whisper-large-v3-turbo", modelsDir: "models" }`. Parakeet writes wrong text for those languages and may not warn, so ask the user when you are not sure. It does not report the language it heard: pass `language` when you know it.
 
 ## Transcribe to a document
 
@@ -33,7 +35,7 @@ import {
   transcriptionConverter,
 } from "@clockgrove/groveconvert/media";
 
-const speech = { model: "parakeet-tdt-0.6b-v2", modelsDir: "models" };
+const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
 await installSpeechModel(speech); // does nothing when the files are there
 const transcriber = await loadTranscriber(speech); // load once, use for every file
 const recordings = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
@@ -52,27 +54,27 @@ Each segment is a paragraph with a `{ startS, endS }` anchor. Everything else, s
 
 ## Other jobs
 
-| Job                                     | Function                                                                             |
-| --------------------------------------- | ------------------------------------------------------------------------------------ |
-| Words and times only, as for subtitles  | `transcribe({ path }, { transcriber, ffmpeg })` returns `segments` with plain `text` |
-| Captions as plain text                  | `parseCaptions(text)`                                                                |
-| Samples, to trim, analyse or resample   | `decodeAudio`, or `audioChunks` for a long file; `encodeWav` writes them             |
-| Pictures from a video                   | `videoFrames`, or `frames: { everyS: 10 }` on the converter with `assets: true`      |
-| Length, codecs and picture size         | `probeMedia`                                                                         |
+| Job                                    | Function                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| Words and times only, as for subtitles | `transcribe({ path }, { transcriber, ffmpeg })` returns `segments` with plain `text` |
+| Captions as plain text                 | `parseCaptions(text)`                                                                |
+| Samples, to trim, analyse or resample  | `decodeAudio`, or `audioChunks` for a long file; `encodeWav` writes them             |
+| Pictures from a video                  | `videoFrames`, or `frames: { everyS: 10 }` on the converter with `assets: true`      |
+| Length, codecs and picture size        | `probeMedia`                                                                         |
 
 A frame is a picture; nothing here says what it shows. For that, use the `groveconvert-hosted` skill. Full reference: https://github.com/clockgrove/groveconvert/blob/main/docs/media.md
 
 ## When it fails
 
-| `code` and `details.reason`                         | Do                                                                             |
-| --------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `converter_missing` for an audio or video type      | Pass `transcriptionConverter` in `converters`, as above                        |
-| `unavailable`: `ffmpeg_missing`, `ffmpeg_not_started` | Pass FFmpeg's full path                                                      |
-| `unavailable`: `model_missing`                      | Call `installSpeechModel` with the same `model` and `modelsDir`                |
-| `unavailable`: `package_missing`                    | Install the model's package, above                                             |
-| `unavailable`: `platform_unsupported`               | Use the other model                                                            |
-| `unavailable`: `download_failed`                    | Try again; check that huggingface.co can be reached                            |
-| `convert_failed`: `decode_failed`                   | The file is damaged. Report it                                                 |
-| `input_refused` with `limit: "timeoutMs"`           | Raise `limits.timeoutMs`                                                       |
+| `code` and `details.reason`                           | Do                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------- |
+| `converter_missing` for an audio or video type        | Pass `transcriptionConverter` in `converters`, as above         |
+| `unavailable`: `ffmpeg_missing`, `ffmpeg_not_started` | Pass FFmpeg's full path                                         |
+| `unavailable`: `model_missing`                        | Call `installSpeechModel` with the same `model` and `modelsDir` |
+| `unavailable`: `package_missing`                      | Install the model's package, above                              |
+| `unavailable`: `platform_unsupported`                 | Use the other model                                             |
+| `unavailable`: `download_failed`                      | Try again; check that huggingface.co can be reached             |
+| `convert_failed`: `decode_failed`                     | The file is damaged. Report it                                  |
+| `input_refused` with `limit: "timeoutMs"`             | Raise `limits.timeoutMs`                                        |
 
-An empty transcript with the warning `no_audio` means the file has no sound. The warning `language_unsupported` means the model does not know the language you passed: use Whisper.
+An empty transcript with the warning `no_audio` means the file has no sound. The warning `language_unsupported` means the model does not know the language you passed, or was unsure of most words: discard the text and use Whisper.

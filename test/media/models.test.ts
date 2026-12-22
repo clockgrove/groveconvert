@@ -33,7 +33,7 @@ test("every model file is pinned to a commit, a hash and a size", () => {
 });
 
 test("a missing model is named, and one with its files loads without its package", async () => {
-  const model = "parakeet-tdt-0.6b-v2";
+  const model = "parakeet-tdt-0.6b-v3";
   const where = { model, modelsDir: join(dir, "models") } as const;
   await assert.rejects(loadTranscriber(where), (e: { code: string; details: object }) => {
     assert.equal(e.code, "unavailable");

@@ -94,6 +94,10 @@ export FFMPEG=$(command -v ffmpeg)   # reads every type but WAV; install it from
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fixtures/speech/phoebe.wav
 ```
 
+**Speech is taken to be English unless you choose another model.** The default, Parakeet v3, is meant for English and also transcribes 24 other European languages: Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. For any other language, such as Japanese or Arabic, install `@huggingface/transformers@4.3.2` and name Whisper, a 2.99 GB download: `const speech = { model: "whisper-large-v3-turbo", modelsDir: "models" };`.
+
+Without that, Parakeet writes wrong text for those languages. It usually adds the warning `language_unsupported`, but it can miss one, so check `warnings` and do not rely on it.
+
 Save this as `transcribe.mjs`. It turns a recording into the same document as any other file, so `chunk`, `cite` and your search code need no change:
 
 ```js
@@ -105,8 +109,8 @@ import {
   transcriptionConverter,
 } from "@clockgrove/groveconvert/media";
 
-const speech = { model: "parakeet-tdt-0.6b-v2", modelsDir: "models" };
-await installSpeechModel(speech); // downloads 663 MB the first time, then does nothing
+const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
+await installSpeechModel(speech); // downloads 673 MB the first time, then does nothing
 const transcriber = await loadTranscriber(speech);
 const recordings = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
 
@@ -133,7 +137,7 @@ When you want only the words and their times, `transcribe` skips the document. S
 ```js
 import { installSpeechModel, loadTranscriber, transcribe } from "@clockgrove/groveconvert/media";
 
-const speech = { model: "parakeet-tdt-0.6b-v2", modelsDir: "models" };
+const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
 await installSpeechModel(speech);
 const transcriber = await loadTranscriber(speech);
 const source = { path: process.argv[2] };
@@ -148,15 +152,15 @@ for (const [i, s] of segments.entries()) {
 ```console
 $ node subtitles.mjs phoebe.wav
 1
-00:00:00,518 --> 00:00:04,198
+00:00:00,518 --> 00:00:04,278
 Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.
 
 2
-00:00:05,062 --> 00:00:07,142
+00:00:05,062 --> 00:00:07,222
 It is certainly very like the old portrait.
 ```
 
-For most other languages, use Whisper: install `@huggingface/transformers@4.3.2` instead and leave out `model`. [docs/media.md](docs/media.md) compares the two models, and shows how to trim silence, take frames from a video and plug in your own speech service. To send recordings to the cloud instead, [Azure Content Understanding](docs/hosted.md#audio-and-video) takes WAV, MP3 and MP4.
+[docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own speech service. To send recordings to the cloud instead, [Azure Content Understanding](docs/hosted.md#audio-and-video) takes WAV, MP3 and MP4.
 
 ## Example, start to finish
 
@@ -168,7 +172,7 @@ curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fi
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
 ```
 
-No install scripts and no native build. The default install is about 116.9 MB in 137 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+No install scripts and no native build. The default install is about 117.4 MB in 138 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
 
 ### Find a word and cite it
 

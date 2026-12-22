@@ -184,7 +184,7 @@ test("Parakeet places each stretch of speech, over pieces and gaps", async () =>
     },
     decode: async () => ({ tokens: [" Hi", "."], timestamps: [0, 0.2], durations: [0.2, 0.1] }),
   };
-  const transcriber = parakeetTranscriber(about, engine);
+  const transcriber = parakeetTranscriber({ ...about, languages: ["en"] }, engine);
   const out = await transcriber.transcribe([sound(2, 5), sound(1, 7), sound(1, 20)]);
   assert.deepEqual(
     out.segments.map((s) => [Number(s.startS.toFixed(3)), Number(s.endS.toFixed(3)), s.text]),
@@ -202,6 +202,41 @@ test("Parakeet places each stretch of speech, over pieces and gaps", async () =>
     ["language_unsupported"],
   );
   assert.deepEqual((await transcriber.transcribe(sound(1), { language: "en-GB" })).warnings, []);
+
+  const several = parakeetTranscriber({ ...about, languages: ["en", "fr"] }, engine);
+  for (const [language, expected, warned] of [
+    [undefined, undefined, 0],
+    ["fr-CA", "fr", 0],
+    ["ja", undefined, 1],
+  ] as const) {
+    const said = await several.transcribe(sound(1), language ? { language } : {});
+    assert.deepEqual([said.language, said.warnings.length], [expected, warned]);
+  }
+});
+
+test("Parakeet warns when it is unsure of most words", async () => {
+  const heard = async (sure: number, count: number) => {
+    const engine: SherpaEngine = {
+      finder: async () => ({
+        push: () => [],
+        end: () => [{ start: 0, samples: new Float32Array(16000) }],
+      }),
+      decode: async () => ({
+        tokens: Array(count).fill(" a"),
+        timestamps: Array(count).fill(0),
+        ys_log_probs: Array(count).fill(sure),
+      }),
+    };
+    const { warnings, segments } = await parakeetTranscriber(
+      { ...about, languages: ["en"] },
+      engine,
+    ).transcribe(sound(1));
+    assert.equal(segments.length, 1);
+    return warnings.map((w) => w.code);
+  };
+  assert.deepEqual(await heard(-0.5, 20), ["language_unsupported"]);
+  assert.deepEqual(await heard(-0.18, 20), []);
+  assert.deepEqual(await heard(-0.5, 4), []);
 });
 
 test("transcribe hands the file to a service that takes files, and decodes for others", async () => {
