@@ -17,5 +17,6 @@ Converts files to canonical markdown and metadata for search and agents. Publish
 - The default install is the full local baseline, one engine per job, with permissive licences: no install scripts, no native build (prebuilt binaries from a dependency, such as LiteParse's, are allowed), no GPL or AGPL code. External tools (Pandoc, LibreOffice, MarkItDown, Docling) run as separate programs with a fixed argv, never a shell.
 - A converter that sends content off the machine runs only when the caller names it, with its key from a named environment variable.
 - Input is untrusted: limits on bytes, pages and inflated size; no macros, scripts or external references; conversion runs with a timeout.
+- A feature offered through one AI gateway is offered through all three: Vercel, OpenRouter and Cloudflare.
 - Every issue goes through `pendulum file-issue` with a native type, one priority label and `--labels pendulum:objective,pendulum:draft`; only a very small fix goes without those two. Every pull request closes an issue (`Fixes #N`).
 - Docs state what holds now. A change to the API, a converter's output, the types or the schema updates the matching doc, the skills in `skills/` and their examples in the same pull request.
