@@ -28,7 +28,7 @@ const wav = (size: number) =>
     ...[[2, 0, 16, 0], "data", le32(size), zeros(10)],
   );
 
-test("every type FFmpeg writes is named as detectMediaType names it", { skip }, async () => {
+test("every type FFmpeg writes is named as detectMediaType names it", { skip }, async (t) => {
   const sound = ["-f", "lavfi", "-i", "sine=duration=2"];
   const picture = ["-f", "lavfi", "-i", "color=size=64x48:duration=2:rate=10"];
   const files: [string, string, ...string[]][] = [
@@ -56,7 +56,17 @@ test("every type FFmpeg writes is named as detectMediaType names it", { skip }, 
   ];
   const timed = /\.(?:wav|m4a|mp4|mov|3gp)$/;
   for (const [name, expected, ...args] of files) {
-    const file = new Uint8Array(readFileSync(make(name, ...args)));
+    let path: string;
+    try {
+      path = make(name, ...args);
+    } catch (e) {
+      // Homebrew's FFmpeg leaves out some encoders. Linux and Windows make every file.
+      const said = String((e as { stderr?: unknown }).stderr);
+      if (process.platform !== "darwin" || !/encoder/i.test(said)) throw e;
+      t.diagnostic(`${name}: this FFmpeg has no encoder for it`);
+      continue;
+    }
+    const file = new Uint8Array(readFileSync(path));
     const header = readHeader(file);
     assert.equal(header?.mediaType, expected || (await detectMediaType(file)), name);
     assert.equal(header?.mediaType, await detectMediaType(file), name);

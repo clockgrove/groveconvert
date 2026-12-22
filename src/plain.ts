@@ -16,21 +16,32 @@ export function parseMarkdown(markdown: string): Root {
 
 const reference = /&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});/y;
 
+/** What a backslash can escape. */
+const punctuation = /[!-/:-@[-`{-~]/;
+
 /** Writes text piece by piece, with the place in the Markdown that each character came from. */
 class Writer {
   text = "";
   /** Offset in the Markdown of each character of `text`; it never goes down. */
   readonly from: number[] = [];
   #between = "";
-  readonly #markdown: string;
+  readonly markdown: string;
 
   constructor(markdown: string) {
-    this.#markdown = markdown;
+    this.markdown = markdown;
   }
 
   /** Asks for `separator` before the next text, unless a longer one is due or nothing is written yet. */
   separate(separator: string): void {
     if (this.text !== "" && separator.length > this.#between.length) this.#between = separator;
+  }
+
+  /** Where the text of a code block starts: under the line of its fence, when it has one. */
+  afterFence(start: number, end: number): number {
+    const fence = /[`~$]{2,}[^\n]*\n/y;
+    fence.lastIndex = start;
+    const line = fence.exec(this.markdown)?.[0].length ?? 0;
+    return Math.min(start + line, end);
   }
 
   #put(text: string, at: number): void {
@@ -39,34 +50,60 @@ class Writer {
     this.text += text;
   }
 
-  /** Writes what a node shows, which its Markdown holds with escapes, references and marks in between. */
-  write(value: string, start: number, end: number): void {
-    if (value === "") return;
-    this.#put(this.#between, start);
+  /** Writes text whose characters came from the places in `from`. */
+  append(text: string, from: readonly number[]): void {
+    if (text === "") return;
+    this.#put(this.#between, from[0] as number);
     this.#between = "";
+    for (let i = 0; i < text.length; i++) this.#put(text[i] as string, from[i] as number);
+  }
+
+  /**
+   * Writes what a node shows, which its Markdown holds with escapes, references and marks in between.
+   * `flowing` text has a space for each run of spaces and line ends; `code` holds no references.
+   */
+  write(value: string, start: number, end: number, as?: "flowing" | "code"): void {
+    const flowing = as === "flowing";
+    let text = "";
+    const from: number[] = [];
     let at = start;
     for (let i = 0; i < value.length; ) {
-      let length = 1;
-      let next = at + 1;
-      while (at < end) {
-        const c = this.#markdown[at];
-        reference.lastIndex = at;
-        const written = c === "&" ? reference.exec(this.#markdown)?.[0] : undefined;
+      const found = this.#find(value, i, at, end, as === "code");
+      const shown = value.slice(i, i + (found?.shown ?? 1));
+      if (found) at = found.at;
+      if (!flowing || !/\s/.test(shown)) {
+        text += shown;
+        for (let k = 0; k < shown.length; k++) from.push(at);
+      } else if (!/\s/.test(value[i - 1] ?? "")) {
+        text += " ";
+        from.push(at);
+      }
+      if (found) at += found.written;
+      i += shown.length;
+    }
+    this.append(text, from);
+  }
+
+  /** The next place from `at` on that shows what `value` has at `i`; undefined when there is none before `end`. */
+  #find(value: string, i: number, at: number, end: number, code: boolean) {
+    for (let place = at; place < end; place++) {
+      const c = this.markdown[place];
+      if (!code && c === "\\" && punctuation.test(this.markdown[place + 1] ?? "")) {
+        if (this.markdown[place + 1] === value[i]) return { at: place, shown: 1, written: 2 };
+        place++;
+        continue;
+      }
+      if (!code && c === "&") {
+        reference.lastIndex = place;
+        const written = reference.exec(this.markdown)?.[0];
         const shown = written && decodeReferences(written);
         if (written && shown && value.startsWith(shown, i)) {
-          length = shown.length;
-          next = at + written.length;
-          break;
+          return { at: place, shown: shown.length, written: written.length };
         }
-        next = at + 1;
-        if (c === value[i]) break;
-        at++;
       }
-      // A line that ends inside a paragraph is written as a space, by the caller.
-      this.#put(value.slice(i, i + length), Math.min(at, end));
-      i += length;
-      at = Math.min(next, end);
+      if (c === value[i]) return { at: place, shown: 1, written: 1 };
     }
+    return undefined;
   }
 }
 
@@ -89,7 +126,7 @@ function show(node: Nodes, out: Writer): void {
   };
   switch (node.type) {
     case "text":
-      out.write(node.value.replace(/[ \t\r\n]+/g, " "), start, end);
+      out.write(node.value, start, end, "flowing");
       return;
     case "break":
       out.write("\n", end, end);
@@ -107,12 +144,7 @@ function show(node: Nodes, out: Writer): void {
       return;
     case "code":
     case "math":
-      // The code starts under the line of its fence.
-      out.write(
-        node.value,
-        start + (node.position && node.position.end.line > node.position.start.line ? 3 : 0),
-        end,
-      );
+      out.write(node.value, out.afterFence(start, end), end, "code");
       return;
     case "table":
       showTable(node, out);
@@ -127,16 +159,25 @@ function show(node: Nodes, out: Writer): void {
       each(node.children, "\n\n");
       return;
     default:
-      if ("value" in node) out.write(node.value, start, end);
+      if ("value" in node) out.write(node.value, start, end, "code");
       else if ("children" in node) for (const child of node.children) show(child, out);
   }
 }
 
-const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
-
-/** The text of a cell, on one line. */
-const cellText = (cell: TableCell): string =>
-  oneLine(textOf({ type: "paragraph", children: cell.children }));
+/** The text of a cell, on one line, with the places it came from. */
+function readCell(cell: TableCell, markdown: string): { text: string; from: number[] } {
+  const inside = new Writer(markdown);
+  for (const child of cell.children) show(child, inside);
+  let text = "";
+  const from: number[] = [];
+  for (let i = 0; i < inside.text.length; i++) {
+    const space = /\s/.test(inside.text[i] as string);
+    if (space && (text === "" || text.endsWith(" "))) continue;
+    text += space ? " " : inside.text[i];
+    from.push(inside.from[i] as number);
+  }
+  return { text: text.trimEnd(), from };
+}
 
 /** A longer cell in the first row is a sentence or a title, not the name of a column. */
 const LONGEST_NAME = 80;
@@ -148,7 +189,7 @@ const LONGEST_NAME = 80;
  */
 function showTable(table: Table, out: Writer): void {
   const lines = table.children.map((row) =>
-    row.children.map((cell) => ({ text: cellText(cell), at: span(cell) })),
+    row.children.map((cell) => ({ ...readCell(cell, out.markdown), start: span(cell)[0] })),
   );
   const [header = [], ...rows] = lines;
   const names = header.map(({ text }) =>
@@ -163,12 +204,13 @@ function showTable(table: Table, out: Writer): void {
   const line = (cells: typeof header, named: boolean) => {
     out.separate("\n");
     let first = true;
-    cells.forEach(({ text, at: [start, end] }, i) => {
+    cells.forEach(({ text, from, start }, i) => {
       if (text === "") return;
-      if (!first) out.write(separator, start, start);
+      if (!first) out.append(separator, Array(separator.length).fill(start));
       first = false;
-      if (named && names[i]) out.write(`${names[i]}: `, start, start);
-      out.write(text, start, end);
+      if (named && names[i])
+        out.append(`${names[i]}: `, Array((names[i]?.length ?? 0) + 2).fill(start));
+      out.append(text, from);
     });
   };
   if (lost) line(header, false);
