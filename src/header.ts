@@ -1,3 +1,4 @@
+import { heifType } from "./heif.ts";
 import { imageSize } from "./image-size.ts";
 
 /** What a file's header says, without decoding anything. */
@@ -88,7 +89,9 @@ export function identify(b: Uint8Array): { mediaType: string; holds: Holds } | u
   if (latin1(b, 4, 4) === "ftyp") {
     const brand = latin1(b, 8, 4);
     if (/^M4[AB] /.test(brand)) return is("audio", "audio/mp4");
-    // HEIC and AVIF pictures use the same container.
+    const still = heifType(b);
+    if (still) return is("image", still);
+    // AVIF pictures and HEIC sequences use the same container.
     if (/^(?:hei|hev|mif|msf|avif|avis|jxl)/.test(brand)) return is("other", "image/heif");
     if (brand === "qt  ") return is("either", "video/quicktime");
     return is("either", brand.startsWith("3g") ? "video/3gpp" : "video/mp4");

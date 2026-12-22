@@ -170,7 +170,7 @@ at-5.0s.png shown until 8.0 s
 readHeader(await readFile("phoebe.wav")); // { mediaType: "audio/wav", durationS: 7.435 }
 ```
 
-- **Images:** `width` and `height` for PNG, JPEG, GIF, WebP, BMP and TIFF.
+- **Images:** `width` and `height` for PNG, JPEG, GIF, WebP, BMP, TIFF, HEIC and HEIF (`image/heic`, `image/heif`); a HEIC or HEIF size is the one shown, after a 90 or 270 degree turn.
 - **Audio and video:** the type of WAV, MP3, AAC, FLAC, Ogg, AIFF, CAF, AMR, MP4, M4A, MOV, 3GP, WebM, Matroska, AVI, Windows Media, FLV and MPEG. A Matroska, WebM, MP4, MOV or 3GP file that holds only sound has the type of video, because its start names the container only. `durationS` for WAV, MP4, M4A, MOV and 3GP, when the header has it.
 - **Anything else:** `undefined`.
 

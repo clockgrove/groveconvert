@@ -68,7 +68,7 @@ $ node photo.mjs statement-scan.jpg
 - **Place:** an image is page 1, and `bbox` is `[x0, y0, x1, y1]` in points from the top left. Use it to draw a box around a search hit.
 - **Check the warnings.** `needs_ocr` means no text was found, as in a photo of a landscape. `ocr_low_confidence` means most of the text is likely wrong, as with a language the OCR data does not cover; pass [`ocr`](api.md#ocr) for other languages. `text_missing` means a few words on the page are not in the text, such as a label inside a chart.
 - **A camera photo** also gets metadata from its Exif, IPTC and XMP data: when it was taken, the author, the camera and a description. The place it was taken is left out. [formats.md](formats.md#pdf-and-images-with-liteparse) lists the fields.
-- **Types:** PNG, JPEG, TIFF, WebP, BMP, GIF and SVG. A phone's HEIC photo fails with `unsupported_media`; save it as JPEG first.
+- **Types:** PNG, JPEG, TIFF, WebP, BMP, GIF, SVG, and HEIC and HEIF. A phone's HEIC photo converts like a JPEG once the optional decoder is installed, `npm install libheif-js@1.23.7`; without it the call fails with `unavailable`.
 
 ## Transcribe a recording with timestamps
 

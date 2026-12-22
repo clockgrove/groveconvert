@@ -1126,6 +1126,40 @@
       }
     },
     {
+      "id": "image-heic",
+      "name": "testHEIF.heic",
+      "mediaType": "image/heic",
+      "url": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-image-module/src/test/resources/test-documents/testHEIF.heic",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "4e5f21ca074c4c981c0f9d94786263fc374dd8412a643355a01bed62fad43d80",
+      "size": 13706,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "image-heif-collection",
+      "name": "heic-collection.heic",
+      "mediaType": "image/heif",
+      "url": "https://raw.githubusercontent.com/MikeKovarik/exifr/6cbf6e921688faf7723e1f2e0b9e672d1f0aa21c/test/fixtures/heic-collection.heic",
+      "source": "exifr test fixtures",
+      "license": "MIT",
+      "sha256": "b4f8d0380e88e7d93b315e351ade5ae4ff349876d5b2b09aec6903ffd2f687ae",
+      "size": 458669,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "text": false,
+        "phrases": [],
+        "anchors": ["page"]
+      }
+    },
+    {
       "id": "image-tiff",
       "name": "testTIFF.tif",
       "mediaType": "image/tiff",

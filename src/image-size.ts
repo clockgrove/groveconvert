@@ -1,4 +1,5 @@
 import { type Limits } from "./limits.ts";
+import { heifCodedSize, heifSize } from "./heif.ts";
 import { refuse } from "./errors.ts";
 import { tiffDirectories } from "./tiff.ts";
 
@@ -30,6 +31,9 @@ export function imageSize(bytes: Uint8Array, mediaType: string): [number, number
         return jpegSize(v);
       case "image/tiff":
         return tiffSize(v, bytes);
+      case "image/heic":
+      case "image/heif":
+        return heifSize(bytes);
       default:
         return undefined;
     }
@@ -108,7 +112,11 @@ export function imagePageArea(bytes: Uint8Array, mediaType: string): number {
 
 /** Refuses an image that would take more than half of `maxMemoryMb` once decoded, however small its file is. */
 export function refuseHugeImage(bytes: Uint8Array, mediaType: string, limits: Limits): void {
-  const size = imageSize(bytes, mediaType);
+  // A HEIF picture is decoded whole and cropped after, so the guard takes its coded size.
+  const size =
+    mediaType === "image/heic" || mediaType === "image/heif"
+      ? heifCodedSize(bytes)
+      : imageSize(bytes, mediaType);
   if (!size) return;
   const [width, height] = size;
   const needed = Math.ceil((width * height * DECODED * 2) / (1024 * 1024));

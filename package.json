@@ -91,6 +91,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "context.dev": "3.44.1",
+    "libheif-js": "1.23.7",
     "reductoai": "0.22.0",
     "sherpa-onnx-node": "2.0.4",
     "typescript": "7.0.2",
@@ -138,6 +139,7 @@
     "@mistralai/mistralai": "^4.2.0",
     "ai": "^7.1.15",
     "context.dev": "^3.44.1",
+    "libheif-js": "^1.23.7",
     "reductoai": "^0.22.0",
     "sherpa-onnx-node": "^2.0.4"
   },
@@ -164,6 +166,9 @@
       "optional": true
     },
     "context.dev": {
+      "optional": true
+    },
+    "libheif-js": {
       "optional": true
     },
     "@huggingface/transformers": {

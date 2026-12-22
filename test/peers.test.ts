@@ -16,6 +16,7 @@ import {
   contextPeer,
   loadPeer,
   googlePeer,
+  heifPeer,
   textractPeer,
   mistralPeer,
   reductoPeer,
@@ -131,6 +132,7 @@ test("peer ranges equal package.json peerDependencies, all optional", () => {
     openaiCompatiblePeer,
     transformersPeer,
     sherpaPeer,
+    heifPeer,
   ];
   for (const p of optional) {
     assert.equal(p.version, `^${pkg.devDependencies[p.name]}`);

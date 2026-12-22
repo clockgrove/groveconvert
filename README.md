@@ -69,7 +69,7 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Documents                | PDF with text or scanned; DOC, DOCX, DOCM, ODT, RTF, EPUB | Local                                              | `{ page, bbox }` for PDF, else `{ section }`     |
 | Slides                   | PPT, PPTX, PPTM, ODP                                      | Local                                              | `{ slide }`; `{ section }` for PPT               |
 | Spreadsheets             | XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV                      | Local                                              | `{ sheet, range }`                               |
-| Images: the text in them | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG                      | Local, by OCR                                      | `{ page, bbox }`                                 |
+| Images: the text in them | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG, HEIC, HEIF          | Local, by OCR; HEIC needs `libheif-js`             | `{ page, bbox }`                                 |
 | Images: what they show   | PNG, JPEG, WebP, GIF, and the pages of a PDF              | Hosted: `visionConverter`, with a model you choose | `{ page }`                                       |
 | Audio                    | WAV, MP3, M4A, FLAC, OGG, AAC and more                    | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
 | Video                    | MP4, MOV, WebM, MKV, AVI and more                         | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
@@ -78,9 +78,9 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Web pages and text       | HTML, Markdown; plain text, code, JSON, XML, YAML         | Local                                              | `{ section }`, `{ fragment }`; none for text     |
 | Archives and mailboxes   | ZIP, TAR, GZIP, mbox                                      | Local                                              | Each file inside is a child document             |
 
-**Local** rows need no key and no network, and the command and the MCP server convert all of them but audio and video. **Hosted** rows upload the file and run only from code, when you pass the converter and name it. Other types, such as HEIC, fail with `unsupported_media`; AVIF converts only through hosted Mistral OCR. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
+**Local** rows need no key and no network, and the command and the MCP server convert all of them but audio and video. **Hosted** rows upload the file and run only from code, when you pass the converter and name it. Other types fail with `unsupported_media`; AVIF converts only through hosted Mistral OCR. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
 
-**Scans, screenshots and photos.** PDFs and images go to LiteParse, which runs Tesseract OCR in English with no option, no extra package and no download. Each block of text gets its position on the page, and a photo's Exif, IPTC and XMP data becomes metadata. For another language, pass a folder of Tesseract data: `ocr: { tessdataPath: "/path", language: "eng+deu" }`. A page that still has no text gets a `needs_ocr` warning. [docs/api.md](docs/api.md#ocr) has the details.
+**Scans, screenshots and photos.** PDFs and images go to LiteParse, which runs Tesseract OCR in English with no option, no extra package and no download. Each block of text gets its position on the page, and a photo's Exif, IPTC and XMP data becomes metadata. A HEIC photo converts the same way once `libheif-js@1.23.7` is installed; without it the call fails with `unavailable` and says how to install it. For another language, pass a folder of Tesseract data: `ocr: { tessdataPath: "/path", language: "eng+deu" }`. A page that still has no text gets a `needs_ocr` warning. [docs/api.md](docs/api.md#ocr) has the details.
 
 **Pictures, charts and figures.** OCR reads text; it does not say what a picture shows. `visionConverter` sends each image or PDF page to a vision model and returns the text plus one short line that describes each figure. [docs/recipes.md](docs/recipes.md#describe-charts-figures-and-photos) has the code.
 
@@ -174,7 +174,11 @@ curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fi
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
 ```
 
-No install scripts and no native build. The default install is about 113.4 MB in 135 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+No install scripts and no native build. The default install is about 113.4 MB in 135 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data. HEIC photos, an iPhone's default, need one more package, left out of the default install because its licence (LGPL-3.0) is not permissive and it adds 9.1 MB:
+
+```sh
+npm install libheif-js@1.23.7
+```
 
 ### Find a word and cite it
 

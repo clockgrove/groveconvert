@@ -61,6 +61,7 @@ These convert locally:
 | ------------------------------------ | ----------------------------------------------- |
 | PDF, scanned or with text            | `{ page, bbox }`                                |
 | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR              |
+| HEIC, HEIF (needs `npm install libheif-js@1.23.7`) | `{ page, bbox }`, text read by OCR |
 | DOC, DOCX, DOCM, ODT, RTF, EPUB      | `{ section }`, such as `Results > North`        |
 | PPT, PPTX, PPTM, ODP                 | `{ slide }`; for PPT `{ section }`              |
 | XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV | `{ sheet, range }`                              |
@@ -84,7 +85,7 @@ These need a converter that you pass in code. Without one, audio, video and AVIF
 
 Do not answer "what is in this photo" or "what does this chart show" from local OCR output: it holds only the text found in the image. Tell the user that a description needs a hosted service, and use the `groveconvert-hosted` skill once they choose one.
 
-Anything else, such as `.heic` or `.pages`, fails with `unsupported_media`.
+HEIC and HEIF photos convert after `npm install libheif-js@1.23.7`; without it they fail with `unavailable`. A file with several pictures converts its main one, with `pictures_skipped`. Anything else, such as `.pages` or a HEIF sequence, fails with `unsupported_media`.
 
 ## Options worth knowing
 

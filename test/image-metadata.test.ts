@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { imageMetadata } from "../src/image-metadata.ts";
 import { convert } from "../src/index.ts";
+import { buildHeif, heifCoded } from "./support/heif.ts";
 
 const fixture = (file: string) => readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
 
@@ -97,6 +98,66 @@ test("a photo's Exif gives its date, author, description and camera, and never i
 
   const local = await imageMetadata(jpeg(block(false)), "image/jpeg");
   assert.equal(local.created, "2024-03-14T09:30:00Z");
+});
+
+const xmpPacket = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Barn at dusk</rdf:li></rdf:Alt></dc:title><dc:creator><rdf:Seq><rdf:li>Grace Hopper</rdf:li></rdf:Seq></dc:creator><dc:subject><rdf:Bag><rdf:li>farm</rdf:li><rdf:li>dusk</rdf:li></rdf:Bag></dc:subject><dc:rights><rdf:Alt><rdf:li xml:lang="x-default">CC BY 4.0</rdf:li></rdf:Alt></dc:rights></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+
+const segment = (marker: string, body: Buffer) => {
+  const length = Buffer.alloc(2);
+  length.writeUInt16BE(body.length + marker.length + 2);
+  return Buffer.concat([Buffer.from([0xff, 0xe1]), length, Buffer.from(marker, "latin1"), body]);
+};
+
+const coded = heifCoded(fixture("heif/report.heic"));
+
+test("a HEIC gives the same metadata as a JPEG with the same Exif and XMP", async () => {
+  const exif = block(true);
+  const xmp = Buffer.from(xmpPacket);
+  const asJpeg = Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    segment("Exif\0\0", exif),
+    segment("http://ns.adobe.com/xap/1.0/\0", xmp),
+    Buffer.alloc(200),
+  ]);
+  const expected = await imageMetadata(asJpeg, "image/jpeg");
+  assert.equal(expected.title, "Barn at dusk");
+  assert.deepEqual(expected.authors, ["Grace Hopper"]);
+  assert.deepEqual(expected.properties?.keywords, ["farm", "dusk"]);
+  assert.equal(expected.properties?.copyright, "CC BY 4.0");
+  assert.equal(expected.properties?.hasLocation, true);
+
+  const heic = buildHeif([coded], { exif, xmp: xmpPacket });
+  assert.deepEqual(await imageMetadata(heic, "image/heic"), expected);
+  const heif = buildHeif([coded], { exif, xmp: xmpPacket, brand: "mif1" });
+  assert.deepEqual(await imageMetadata(heif, "image/heif"), expected);
+});
+
+test("a HEIC with only Exif or only XMP gives what each holds", async () => {
+  const exifOnly = await imageMetadata(buildHeif([coded], { exif: block(true) }), "image/heic");
+  assert.equal(exifOnly.created, "2024-03-14T09:30:00+02:00");
+  assert.equal(exifOnly.title, undefined);
+  const xmpOnly = await imageMetadata(buildHeif([coded], { xmp: xmpPacket }), "image/heic");
+  assert.equal(xmpOnly.title, "Barn at dusk");
+  assert.equal(xmpOnly.created, undefined);
+});
+
+test("a HEIC whose XMP is longer than a JPEG segment keeps it", async () => {
+  const padded = xmpPacket.replace("<?xpacket end", `${" ".repeat(70000)}<?xpacket end`);
+  const metadata = await imageMetadata(
+    buildHeif([coded], { exif: block(true), xmp: padded }),
+    "image/heic",
+  );
+  assert.equal(metadata.title, "Barn at dusk");
+  assert.deepEqual(metadata.authors, ["Grace Hopper"]);
+  assert.equal(metadata.created, "2024-03-14T09:30:00+02:00");
+});
+
+test("a HEIC with no metadata, or a cut one, gives none", async () => {
+  assert.deepEqual(await imageMetadata(fixture("heif/report.heic"), "image/heic"), {});
+  assert.deepEqual(await imageMetadata(buildHeif([coded]), "image/heic"), {});
+  const whole = buildHeif([coded], { exif: block(true), xmp: xmpPacket });
+  for (let n = 0; n < whole.length; n += 97)
+    await imageMetadata(whole.subarray(0, n), "image/heic");
 });
 
 test("damaged or missing photo metadata gives none", async () => {
