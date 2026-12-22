@@ -274,6 +274,27 @@ export function heifSize(bytes: Uint8Array): [number, number] | undefined {
   return primary && [primary.width, primary.height];
 }
 
+/** The primary picture's width and height as the decoder makes it: libheif decodes the whole coded picture (`ispe`) before it crops, so this is the coded size when it is larger than the shown one, and the shown size otherwise. */
+export function heifCodedSize(bytes: Uint8Array): [number, number] | undefined {
+  try {
+    const meta = readMeta(bytes);
+    if (!meta) return undefined;
+    const shown = pictures(bytes, meta).find((p) => p.primary);
+    if (!shown) return undefined;
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let coded: [number, number] = [shown.width, shown.height];
+    for (const property of propertiesOf(meta, shown.id)) {
+      if (property.type !== "ispe" || property.end - property.start < 12) continue;
+      const width = v.getUint32(property.start + 4);
+      const height = v.getUint32(property.start + 8);
+      if (width * height > coded[0] * coded[1]) coded = [width, height];
+    }
+    return coded;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The bytes of an item, from file offsets or the `idat` box; never more than the file's own length. */
 function itemData(b: Uint8Array, meta: Meta, id: number): Uint8Array | undefined {
   const parts: Uint8Array[] = [];

@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { heifMetadataBlocks, heifPictures, heifSize, heifType } from "../src/heif.ts";
+import {
+  heifCodedSize,
+  heifMetadataBlocks,
+  heifPictures,
+  heifSize,
+  heifType,
+} from "../src/heif.ts";
+import { refuseHugeImage } from "../src/image-size.ts";
+import { resolveLimits } from "../src/limits.ts";
 import { buildHeif, heifCoded } from "./support/heif.ts";
 
 const fixture = (file: string) =>
@@ -120,4 +128,27 @@ test("bytes cut anywhere, or garbled, give nothing and never an error", () => {
   }
   assert.equal(heifPictures(new Uint8Array(0)), undefined);
   assert.equal(heifPictures(Buffer.from("not a picture at all")), undefined);
+});
+
+test("the memory guard takes the coded size of a picture cropped small, as the decoder does", () => {
+  const clap = new Uint8Array(32);
+  const view = new DataView(clap.buffer);
+  for (const [at, n] of [
+    [0, 8],
+    [4, 1],
+    [8, 8],
+    [12, 1],
+    [20, 1],
+    [28, 1],
+  ] as const) {
+    view.setUint32(at, n);
+  }
+  const cropped = buildHeif([{ ...coded, clap }]);
+  assert.deepEqual(heifSize(cropped), [8, 8]);
+  assert.deepEqual(heifCodedSize(cropped), [1280, 400]);
+  assert.throws(
+    () => refuseHugeImage(cropped, "image/heic", resolveLimits({ maxMemoryMb: 1 })),
+    /1280 x 400/,
+  );
+  assert.deepEqual(heifCodedSize(upright), [1280, 400]);
 });
