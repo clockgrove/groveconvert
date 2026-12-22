@@ -59,10 +59,6 @@ The Markdown comes inside one JSON document. This is all of it:
     "version": "1.2.0",
     "converter": "xlsx@3",
     "leavesMachine": false
-  },
-  "source": {
-    "sha256": "80c3a0833920726ee8adb355d074ded784c7705048ed4748907fbdb6f79fc4d7",
-    "byteLength": 3081
   }
 }
 ```
@@ -150,7 +146,7 @@ Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only
 
 ## The document
 
-`convert` returns one JSON object with eight fields:
+`convert` returns one JSON object with seven fields:
 
 | Field      | Holds                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
@@ -161,7 +157,6 @@ Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only
 | `assets`   | Embedded files and page images, listed by byte length and sha256. The bytes come back with `assets: true`. |
 | `warnings` | What was skipped or guessed, each with a `code` and a `message`.                                           |
 | `producer` | The package, the converter and its revision, whether content left the machine, and any retention terms.    |
-| `source`   | The sha256 and size of the file that was converted.                                                        |
 
 An email also carries `children`: one full document per attachment.
 

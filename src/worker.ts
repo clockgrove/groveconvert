@@ -2,9 +2,11 @@ import { parentPort } from "node:worker_threads";
 import { type AssetStore, type WorkerData, runEstimate, runPipeline } from "./convert.ts";
 import { defaultRegistry } from "./converters/index.ts";
 import { toErrorRecord } from "./errors.ts";
+import { useState } from "./native.ts";
 
 /** Runs the one call this worker is for; the caller then ends it. */
 async function run(data: WorkerData): Promise<void> {
+  useState(data.state);
   try {
     const options = { ...data, registry: defaultRegistry() };
     if (data.task === "convertAssets") {

@@ -87,8 +87,6 @@ Use the exported functions; do not write your own splitter, which would lose the
 - `outline(doc)`: the headings with their ranges. For a long file, read the outline first, then only `doc.markdown.slice(entry.start, entry.end)`.
 - `cite(anchors)`: `page 4`, `Budget!A1:B3` or `00:01:05–00:02:10`.
 
-`doc.source.sha256` identifies the file, so skip a file whose hash is already stored.
-
 ## Files that must not leave the machine
 
 The defaults never open a network connection. GroveConvert also has converters for cloud OCR, layout and vision services, which upload the file. Never switch to one on your own because a local result is poor: say what the local result lacks and let the user decide. Once they choose one, use the `groveconvert-hosted` skill. `doc.producer.leavesMachine` records which kind ran.

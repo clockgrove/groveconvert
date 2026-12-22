@@ -68,7 +68,6 @@ export type {
   Segment,
   SheetAnchor,
   SlideAnchor,
-  Source,
   TimeAnchor,
   Warning,
 } from "./document.ts";

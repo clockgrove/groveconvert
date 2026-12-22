@@ -45,7 +45,7 @@ Each chunk is `{ path, start, end, text, headings, kinds, anchors, header? }`:
 
 `chunk(doc, { maxChars: 1200 })` sets the size; the default is 2000. `maxChars` counts characters. For a token budget, pick it from the embedding model's limit: about four characters a token for English prose, fewer for tables, code and many other languages.
 
-Store with each chunk: the file's own id, `path`, `start`, `end`, `text`, `headings`, `anchors`, `doc.producer` and `doc.source.sha256`. A chunk with no anchors, such as text before the first heading, still belongs in the index; cite the file alone.
+Store with each chunk: the file's own id, `path`, `start`, `end`, `text`, `headings`, `anchors` and `doc.producer`. A chunk with no anchors, such as text before the first heading, still belongs in the index; cite the file alone.
 
 When a long table is split, a later chunk has its column names in `header`. Put that line in front of the text you embed or show, or the rows lose their meaning, and keep `text` as it is so its offsets stay true. If the combined text has a hard limit, pass a smaller `maxChars` to leave room.
 

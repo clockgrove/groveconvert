@@ -107,13 +107,6 @@ export interface Warning {
  */
 export type Retention = "zero" | "provider-terms";
 
-/** The file a document was converted from. */
-export interface Source {
-  /** SHA-256 of its bytes, as 64 lowercase hex characters. */
-  sha256: string;
-  byteLength: number;
-}
-
 /** Tool that produced the document. */
 export interface Producer {
   name: string;
@@ -135,8 +128,6 @@ export interface CanonicalDocument {
   assets: Asset[];
   warnings: Warning[];
   producer: Producer;
-  /** Set by `convert`; identifies the exact input. */
-  source?: Source;
   /** Documents embedded in the source, such as email attachments. */
   children?: CanonicalDocument[];
 }

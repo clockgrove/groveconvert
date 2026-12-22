@@ -14,6 +14,7 @@ import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
 import { detectMediaType } from "./detect.ts";
+import { end, newState } from "./native.ts";
 import { countSelected, formatPages, type PageRanges, parsePages, selectPages } from "./pages.ts";
 import type { Registry } from "./registry.ts";
 import { toCanonical } from "./serialize.ts";
@@ -278,7 +279,7 @@ export async function runPipeline(
     if (language && !result.metadata?.language) {
       result.metadata = { ...result.metadata, language };
     }
-    const document = toCanonical(result, mediaType, {
+    return toCanonical(result, mediaType, {
       name: "@clockgrove/groveconvert",
       version: version(),
       converter: `${converter.id}@${converter.revision}`,
@@ -286,11 +287,6 @@ export async function runPipeline(
       // A hosted converter that declares no terms made no zero-retention request.
       ...(converter.leavesMachine ? { retention: converter.retention ?? "provider-terms" } : {}),
     });
-    document.source = {
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      byteLength: bytes.byteLength,
-    };
-    return document;
   } catch (e) {
     throw failed(e, converter, mediaType);
   }
@@ -327,6 +323,8 @@ type WorkerReply = { ok: true; result: unknown } | { ok: false; error: ErrorReco
 
 export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints" | "signal"> {
   task: Task;
+  /** See `native.ts`. */
+  state: SharedArrayBuffer;
   hints?: Hints;
   bytes: Uint8Array;
 }
@@ -401,8 +399,10 @@ function runInWorker<T>(
   options: ConvertOptions,
   limits: Limits,
 ): Promise<T> {
+  const state = newState();
   const workerData: WorkerData = {
     task,
+    state,
     bytes,
     name: options.name,
     hints: options.hints,
@@ -422,7 +422,7 @@ function runInWorker<T>(
       clearTimeout(timer);
       clearInterval(watch);
       signal?.removeEventListener("abort", cancel);
-      void worker.terminate();
+      end(worker, state);
       fn();
     };
     const cancel = () => finish(() => reject(signal?.reason));

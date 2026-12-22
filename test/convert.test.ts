@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { test } from "node:test";
@@ -241,17 +240,6 @@ test("hints.language fills metadata.language when the file names none", async ()
   const html = new TextEncoder().encode('<html lang="fr"><body><p>x</p></body></html>');
   const named = await convert(html, { name: "x.html", hints: { language: "de" } });
   assert.equal(named.metadata.language, "fr");
-});
-
-test("source holds the hash and size of the bytes, on attachments too", async () => {
-  const bytes = await readFile(fixture("email/note.eml"));
-  const doc = await convert(bytes, { name: "note.eml" });
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  assert.deepEqual(doc.source, { sha256, byteLength: bytes.byteLength });
-  assert.ok(doc.children?.length);
-  for (const child of doc.children ?? []) {
-    assert.ok(doc.assets.some((a) => a.sha256 === child.source?.sha256));
-  }
 });
 
 test("signal cancels a call in the worker, in the calling thread, and before it starts", async () => {
