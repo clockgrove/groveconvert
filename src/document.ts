@@ -3,15 +3,7 @@ export type BoundingBox = [x0: number, y0: number, x1: number, y1: number];
 
 /** Every key that names an anchor's kind or its location. */
 type AnchorKey =
-  | "page"
-  | "bbox"
-  | "section"
-  | "startS"
-  | "endS"
-  | "sheet"
-  | "range"
-  | "slide"
-  | "fragment";
+  "page" | "bbox" | "section" | "startS" | "endS" | "sheet" | "range" | "slide" | "fragment";
 
 /** `T` with every other kind's keys marked absent, so an anchor is exactly one kind. */
 type Exclusive<T> = T & { [K in Exclude<AnchorKey, keyof T>]?: never };
@@ -60,12 +52,7 @@ export type FragmentAnchor = Exclusive<{
 
 /** Any anchor kind. */
 export type Anchor =
-  | PageAnchor
-  | SectionAnchor
-  | TimeAnchor
-  | SheetAnchor
-  | SlideAnchor
-  | FragmentAnchor;
+  PageAnchor | SectionAnchor | TimeAnchor | SheetAnchor | SlideAnchor | FragmentAnchor;
 
 /** Metadata describing the source document. */
 export interface DocumentMetadata {

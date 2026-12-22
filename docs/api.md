@@ -491,10 +491,7 @@ export interface ConvertAssetsOptions extends ConvertOptions {
 }
 
 export type ConvertInput =
-  | Uint8Array
-  | ArrayBuffer
-  | ReadableStream<Uint8Array>
-  | AsyncIterable<Uint8Array>;
+  Uint8Array | ArrayBuffer | ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>;
 
 export interface ConvertOptions {
   name?: string;
@@ -799,12 +796,7 @@ export declare const priceTable: readonly PriceEntry[];
 
 ```ts
 export type Anchor =
-  | PageAnchor
-  | SectionAnchor
-  | TimeAnchor
-  | SheetAnchor
-  | SlideAnchor
-  | FragmentAnchor;
+  PageAnchor | SectionAnchor | TimeAnchor | SheetAnchor | SlideAnchor | FragmentAnchor;
 
 export interface Asset {
   id: string;
