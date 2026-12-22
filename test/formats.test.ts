@@ -147,7 +147,7 @@ const rows: Row[] = [
   {
     file: "pdf/report.pdf",
     type: T.pdf,
-    converter: "pdf@2",
+    converter: "pdf@3",
     slices: [
       [{ page: 1 }, "## Quarterly report\n\n## Revenue grew steadily across all regions."],
       [{ page: 2 }, "Costs stayed flat while headcount held steady."],

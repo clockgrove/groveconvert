@@ -24,6 +24,7 @@ import { unescapeXml } from "../xml.ts";
 import { inPages } from "../pages.ts";
 import { scanZip, zipEntryNames } from "../zip.ts";
 import { a1Column } from "./csv.ts";
+import { coreMetadata, rfc3339, tagTexts } from "../ooxml-metadata.ts";
 import {
   markDrawing,
   prepareOffice,
@@ -86,21 +87,6 @@ export function load(): Promise<Anydoc> {
     throw error;
   });
   return loading;
-}
-
-function tagTexts(xml: string, name: string): string[] {
-  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "g");
-  return [...xml.matchAll(re)].map((m) => unescapeXml((m[1] ?? "").trim())).filter((t) => t !== "");
-}
-
-/** RFC 3339 from the date forms found in package metadata, or undefined. */
-function rfc3339(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  if (/^\d{4}-\d\d-\d\d$/.test(value)) return `${value}T00:00:00Z`;
-  const m = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)(Z|[+-]\d\d:\d\d)?$/.exec(value);
-  if (!m) return undefined;
-  const out = `${m[1]}${m[2] ?? "Z"}`;
-  return Number.isNaN(Date.parse(out)) ? undefined : out;
 }
 
 const isLegacy = (mediaType: string) => [DOC, PPT, XLS].includes(mediaType);
@@ -344,16 +330,7 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
       parts["word/document.xml"] ?? "",
     );
     const core = parts["docProps/core.xml"] ?? "";
-    const title = tagTexts(core, "dc:title")[0];
-    if (title) md.title = title;
-    const creators = tagTexts(core, "dc:creator");
-    if (creators.length > 0) md.authors = creators;
-    const language = tagTexts(core, "dc:language")[0];
-    if (language) md.language = language;
-    const created = rfc3339(tagTexts(core, "dcterms:created")[0]);
-    if (created) md.created = created;
-    const modified = rfc3339(tagTexts(core, "dcterms:modified")[0]);
-    if (modified) md.modified = modified;
+    Object.assign(md, coreMetadata(core));
     const app = parts["docProps/app.xml"] ?? "";
     const count = Number(
       tagTexts(app, mediaType === DOCX || mediaType === DOCM ? "Pages" : "Slides")[0],

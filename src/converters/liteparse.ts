@@ -10,13 +10,14 @@ import type {
   PageComplexity,
 } from "../liteparse-types.ts";
 import { loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
+import { imageMetadata } from "../image-metadata.ts";
 import { fittingDpi, imagePageArea, refuseHugeImage } from "../image-size.ts";
 import { inPages, targetPages } from "../pages.ts";
 import { svgExternalReference } from "../svg.ts";
 import { bundledTessdata } from "../tessdata.ts";
 import { tiffDirectories, tiffStartingAt } from "../tiff.ts";
 import { MIN_OCR_CONFIDENCE, mapLiteParse, ocrQuality } from "./liteparse-map.ts";
-import { activeNames } from "./pdf.ts";
+import { activeNames, pdfInfo } from "./pdf.ts";
 
 const accepts = [
   "application/pdf",
@@ -310,6 +311,16 @@ export function liteparseConverterWith(
       } catch (cause) {
         throw fail(cause, "converted");
       }
+      const own =
+        input.mediaType === "application/pdf"
+          ? await pdfInfo(input.bytes)
+          : await imageMetadata(input.bytes, input.mediaType);
+      const properties = { ...own.properties, ...result.metadata?.properties };
+      result.metadata = {
+        ...own,
+        ...result.metadata,
+        ...(Object.keys(properties).length > 0 ? { properties } : {}),
+      };
       if (input.mediaType === "application/pdf") {
         const active = activeNames(input.bytes);
         if (active.length > 0) {
