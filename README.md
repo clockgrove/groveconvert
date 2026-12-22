@@ -340,6 +340,20 @@ Node 26 or later. The package is ESM.
 | [docs/cli.md](docs/cli.md)         | Use the `groveconvert` command and the MCP server.                                             |
 | [docs/recipes.md](docs/recipes.md) | Handle errors, convert streams, validate output, cite a hit, add your own converter.           |
 
+## Built on
+
+GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading:
+
+- [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex: PDF layout and images, with [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR.
+- [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl: Office files, and the `pdf` converter.
+- [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com): XLSX and CSV.
+- [unified](https://unifiedjs.com)'s mdast and hast tools: Markdown and HTML.
+- [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader): email.
+- [media-captions](https://github.com/vidstack/media-captions): captions.
+- [exifr](https://www.npmjs.com/package/exifr): photo metadata.
+
+[docs/formats.md](docs/formats.md) lists the engine and licence for each format.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
