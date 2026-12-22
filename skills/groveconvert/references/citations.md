@@ -35,20 +35,38 @@ for (const c of chunk(doc)) {
 }
 ```
 
-Each chunk is `{ path, start, end, text, headings, kinds, anchors, header? }`:
+Each chunk is `{ path, start, end, text, plain, headings, kinds, anchors, header? }`:
 
 - It never crosses a page, slide or sheet, and starts at a heading where it can.
 - `path` says which attachment it is in: `[]` is the file itself, `[0]` its first child.
 - `headings` are the titles above it. Put them in front of the text you embed, since "It rose 4%" means little alone.
 - `kinds` names the blocks in it, such as `table`, for filters.
-- `text` is Markdown, so `R&D` is written `R\&D`. For keyword search or a snippet, index `markdownToText(text)` beside it.
+- `text` is Markdown, so `R&D` is written `R\&D`. `plain` is the same without marks and escapes: use it for keyword search and snippets.
 - For a sheet, `anchors` cite the chunk's own rows.
 
-`chunk(doc, { maxChars: 1200 })` sets the size; the default is 2000. `maxChars` counts characters. For a token budget, pick it from the embedding model's limit: about four characters a token for English prose, fewer for tables, code and many other languages.
+`chunk(doc, { maxChars: 1200 })` sets the size in characters; the default is 2000. For a token budget, pass the model's own counter instead of guessing from characters:
+
+```js
+// token-chunks.mjs
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { chunk, convert } from "@clockgrove/groveconvert";
+
+const file = process.argv[2] ?? "report.pdf";
+const doc = await convert(await readFile(file), { name: path.basename(file) });
+const countTokens = (text) => Math.ceil(Buffer.byteLength(text) / 3); // put your tokenizer here
+const written = (c) => [...c.headings, c.header, c.plain].filter(Boolean).join("\n");
+const size = (c) => countTokens(written(c));
+for (const c of chunk(doc, { size, max: 256, overlap: 30 })) {
+  console.log(size(c), JSON.stringify(written(c).slice(0, 60)));
+}
+```
+
+`size` must be synchronous, and must count the text exactly as you will send it, headings included. `overlap` applies only inside a long paragraph.
 
 Store with each chunk: the file's own id, `path`, `start`, `end`, `text`, `headings`, `anchors` and `doc.producer`. A chunk with no anchors, such as text before the first heading, still belongs in the index; cite the file alone.
 
-When a long table is split, a later chunk has its column names in `header`. Put that line in front of the text you embed or show, or the rows lose their meaning, and keep `text` as it is so its offsets stay true. If the combined text has a hard limit, pass a smaller `maxChars` to leave room.
+When a long table is split, a later chunk has its column names in `header`. Put that line in front of the text you embed or show, or the rows lose their meaning, and keep `text` as it is so its offsets stay true. If the combined text has a hard limit, count all of it in `size`.
 
 ## Find the source of one match
 

@@ -120,6 +120,7 @@ test("the skills cover every error code, warning code, limit and optional peer",
 test("the local examples run and use no network", () => {
   assert.match(run("convert.mjs").stdout, /\w/);
   assert.match(run("index-file.mjs").stdout, /^page 1/m);
+  assert.match(run("token-chunks.mjs").stdout, /^\d+ "/);
   run("save-assets.mjs");
   assert.ok(fs.readdirSync(path.join(dir, "assets")).length > 0);
   assert.match(run("csv-verbatim.mjs").stdout, /apple,1\.20[\s\S]*csv-verbatim@1/);

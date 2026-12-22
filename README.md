@@ -251,7 +251,7 @@ Each entry in `segments` ties a range of `markdown` to the `anchors` it came fro
 
 ## Chunk for search, and cite
 
-`chunk(doc, { maxChars: 2000 })` splits a document and its attachments into pieces for a search index. Each piece keeps its `headings` and `anchors`, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes its place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has examples.
+`chunk(doc, { maxChars: 2000 })` splits a document and its attachments into pieces for a search index, or sizes them with your own token counter. Each piece keeps its `headings` and `anchors`, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes its place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has examples.
 
 ## Local or hosted
 

@@ -1,7 +1,7 @@
-import type { Heading, Nodes } from "mdast";
+import type { Heading, Nodes, Root } from "mdast";
 import type { Anchor, CanonicalDocument } from "./document.ts";
 import { ConvertError } from "./errors.ts";
-import { parseMarkdown, textOf } from "./plain.ts";
+import { type PlainText, parseMarkdown, plainTextOf, textOf } from "./plain.ts";
 
 /** What a top-level block of the Markdown is. */
 export type BlockKind = "heading" | "paragraph" | "list" | "table" | "code" | "quote" | "other";
@@ -21,29 +21,41 @@ export interface OutlineEntry {
   anchors: Anchor[];
 }
 
+/** What `size` measures: a chunk without its place in the source. */
+export interface ChunkPiece {
+  /** The attachment it is in, as indexes into `children`; empty for the document itself. */
+  path: number[];
+  /** Its Markdown: `markdown.slice(start, end)`. */
+  text: string;
+  /** Its plain text, without the marks and escapes of Markdown. */
+  plain: string;
+  /** Titles of the headings its first block stands under, outermost first. */
+  headings: string[];
+  /** The header row, as Markdown, of a table this chunk continues. */
+  header?: string;
+}
+
 export interface ChunkOptions {
-  /** Most characters (UTF-16 code units) in one chunk. Default 2000. */
+  /** Most characters (UTF-16 code units) of Markdown in one chunk. Default 2000. For another unit, give `size` and `max`. */
   maxChars?: number;
+  /** The size of a piece in a unit of your own, such as a model's tokens, with whatever you add to its text counted in. */
+  size?: (piece: ChunkPiece) => number;
+  /** Largest `size` of a chunk; needed with `size`. */
+  max?: number;
+  /** Most that a chunk may repeat of the one before it when both are of one long paragraph, in the same unit. Default 0. */
+  overlap?: number;
 }
 
 /** A piece of a document with the places it came from. */
-export interface Chunk {
-  /** The attachment it is in, as indexes into `children`; empty for the document itself. */
-  path: number[];
+export interface Chunk extends ChunkPiece {
   /** Offset into that document's `markdown`, inclusive. */
   start: number;
   /** Offset into that document's `markdown`, exclusive. */
   end: number;
-  /** `markdown.slice(start, end)`. */
-  text: string;
-  /** Titles of the headings its first block stands under, outermost first. */
-  headings: string[];
   /** The kinds of block in it. */
   kinds: BlockKind[];
   /** Where it is in the source; a sheet's range is narrowed to the chunk's rows when they are known. */
   anchors: Anchor[];
-  /** The header row of a table this chunk continues. */
-  header?: string;
 }
 
 interface Block {
@@ -62,8 +74,8 @@ const kinds: Partial<Record<Nodes["type"], BlockKind>> = {
   blockquote: "quote",
 };
 
-function blocksOf(markdown: string): Block[] {
-  return parseMarkdown(markdown).children.map((node) => ({
+function blocksOf(tree: Root): Block[] {
+  return tree.children.map((node) => ({
     kind: kinds[node.type] ?? "other",
     start: node.position?.start.offset ?? 0,
     end: node.position?.end.offset ?? 0,
@@ -104,7 +116,7 @@ function outlineOf(document: CanonicalDocument, blocks: Block[]): OutlineEntry[]
 
 /** The headings of a document in order, each with the range of its section. */
 export function outline(document: CanonicalDocument): OutlineEntry[] {
-  return outlineOf(document, blocksOf(document.markdown));
+  return outlineOf(document, blocksOf(parseMarkdown(document.markdown)));
 }
 
 interface SheetTable {
@@ -120,8 +132,9 @@ interface SheetTable {
  */
 function sheetTable(document: CanonicalDocument, anchor: Anchor): SheetTable | undefined {
   const range = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(anchor.range ?? "");
+  if (!range) return undefined;
   const [segment, ...more] = document.segments.filter((s) => s.anchors.includes(anchor.id));
-  if (!range || !segment || more.length > 0) return undefined;
+  if (!segment || more.length > 0) return undefined;
   const rows = rowsIn(document.markdown, segment.start, segment.end);
   const [, left = "", first, right = "", last] = range;
   if (rows.length !== Number(last) - Number(first) + 1) return undefined;
@@ -140,12 +153,37 @@ function rowsIn(markdown: string, from: number, to: number): SheetTable["rows"] 
   return rows;
 }
 
+interface Range {
+  start: number;
+  end: number;
+}
+
+/** Index of the first of `ranges`, which are in order and apart, that ends after `at`. */
+function firstAfter(ranges: readonly Range[], at: number): number {
+  let low = 0;
+  let high = ranges.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((ranges[middle] as Range).end <= at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Those of `ranges` that share a character with `start` to `end`. */
+function within<T extends Range>(ranges: readonly T[], start: number, end: number): T[] {
+  const first = firstAfter(ranges, start);
+  let last = first;
+  while (last < ranges.length && (ranges[last] as T).start < end) last++;
+  return ranges.slice(first, last);
+}
+
 function narrow(anchor: Anchor, table: SheetTable | undefined, start: number, end: number): Anchor {
-  const inside = (r: { start: number; end: number }) => r.end > start && r.start < end;
-  const from = table?.rows.findIndex(inside) ?? -1;
-  if (!table || from < 0) return anchor;
-  const to = table.rows.findLastIndex(inside);
-  const range = `${table.left}${table.first + from}:${table.right}${table.first + to}`;
+  if (!table) return anchor;
+  const count = within(table.rows, start, end).length;
+  if (count === 0) return anchor;
+  const from = table.first + firstAfter(table.rows, start);
+  const range = `${table.left}${from}:${table.right}${from + count - 1}`;
   return { ...anchor, range } as Anchor;
 }
 
@@ -155,125 +193,321 @@ function placeOf(anchors: Anchor[]): string | undefined {
   return a && String(a.page ?? a.slide ?? a.sheet);
 }
 
-interface Piece {
-  start: number;
-  end: number;
-  anchors: string[];
+/** A run of the Markdown with one set of anchors, cut at headings too. */
+interface Unit extends Range {
+  place: string | undefined;
 }
 
-/** Every range of the Markdown in order, cut at segments and headings, none over `maxChars`. */
-function* pieces(document: CanonicalDocument, blocks: Block[], maxChars: number): Generator<Piece> {
-  const { markdown, segments } = document;
-  const heads = blocks.filter((b) => b.heading).map((b) => b.start);
-  function* cut(start: number, end: number, anchors: string[]): Generator<Piece> {
-    let from = start;
-    for (const at of [...heads.filter((h) => h > start && h < end), end]) {
-      yield* split(markdown, from, at, anchors, maxChars);
-      from = at;
+function unitsOf(document: CanonicalDocument, headings: OutlineEntry[]): Unit[] {
+  const byId = new Map(document.anchors.map((a) => [a.id, a]));
+  const units: Unit[] = [];
+  let next = 0;
+  const add = (from: number, end: number, ids: string[]) => {
+    const place = placeOf(ids.flatMap((id) => byId.get(id) ?? []));
+    let start = from;
+    while (start < end) {
+      while (next < headings.length && (headings[next] as OutlineEntry).start <= start) next++;
+      const to = Math.min(end, headings[next]?.start ?? end);
+      units.push({ start, end: to, place });
+      start = to;
     }
-  }
+  };
   let at = 0;
-  for (const s of segments) {
-    if (s.start > at) yield* cut(at, s.start, []);
-    yield* cut(Math.max(at, s.start), s.end, s.anchors);
+  for (const s of document.segments) {
+    add(at, s.start, []);
+    add(Math.max(at, s.start), s.end, s.anchors);
     at = Math.max(at, s.end);
   }
-  yield* cut(at, markdown.length, []);
+  add(at, document.markdown.length, []);
+  return units;
 }
 
-/** Cuts a long range at a line break, else a space, so a table row or word stays whole. */
-function* split(
-  markdown: string,
-  from: number,
-  end: number,
-  anchors: string[],
-  maxChars: number,
-): Generator<Piece> {
-  let start = from;
-  while (end - start > maxChars) {
-    const window = markdown.slice(start, start + maxChars);
-    const cut = Math.max(window.lastIndexOf("\n"), 0) || Math.max(window.lastIndexOf(" "), 0);
-    let next = start + (cut ? cut + 1 : maxChars);
-    // Never between the halves of a surrogate pair.
-    if (!cut && maxChars > 1 && /[\uD800-\uDBFF]/.test(markdown[next - 1] ?? "")) next--;
-    yield { start, end: next, anchors };
-    start = next;
+interface Limits {
+  size: (piece: ChunkPiece) => number;
+  max: number;
+  overlap: number;
+}
+
+const invalid = (option: string, message: string) =>
+  new ConvertError("invalid_input", message, { option });
+
+function limitsOf({ maxChars, size, max, overlap = 0 }: ChunkOptions): Limits {
+  if (maxChars !== undefined && (size !== undefined || max !== undefined)) {
+    throw invalid("maxChars", "Give maxChars, or size with max, not both");
   }
-  if (end > start) yield { start, end, anchors };
+  if (maxChars !== undefined && (!Number.isInteger(maxChars) || maxChars < 1)) {
+    throw invalid("maxChars", "maxChars must be a positive integer");
+  }
+  if ((size === undefined) !== (max === undefined)) {
+    throw invalid(size ? "max" : "size", "size and max go together");
+  }
+  if (max !== undefined && !(max > 0)) throw invalid("max", "max must be above 0");
+  if (!(overlap >= 0)) throw invalid("overlap", "overlap must be 0 or more");
+  if (size && max !== undefined) return { size, max, overlap };
+  return { size: (piece) => piece.text.length, max: maxChars ?? 2000, overlap };
 }
 
 /**
  * Splits a document, and the documents attached to it, into chunks for search that keep their sources.
  * A chunk never crosses a page, slide or sheet, starts at a heading when the one before it is at
- * least half full, and never passes `maxChars`.
+ * least half full, and is never larger than the limit.
  */
 export function chunk(document: CanonicalDocument, options: ChunkOptions = {}): Chunk[] {
-  const { maxChars = 2000 } = options;
-  if (!Number.isInteger(maxChars) || maxChars < 1) {
-    throw new ConvertError("invalid_input", "maxChars must be a positive integer", {
-      option: "maxChars",
-    });
-  }
-  return chunksOf(document, maxChars, []);
+  return chunksOf(document, limitsOf(options), []);
 }
 
-function chunksOf(document: CanonicalDocument, maxChars: number, path: number[]): Chunk[] {
-  const { markdown } = document;
-  const blocks = blocksOf(markdown);
-  const headings = outlineOf(document, blocks);
-  const isHeading = new Set(headings.map((h) => h.start));
-  const tables = blocks
-    .filter((b) => b.kind === "table")
-    .map((b) => ({ ...b, rows: rowsIn(markdown, b.start, b.end) }));
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
+function chunksOf(document: CanonicalDocument, limits: Limits, path: number[]): Chunk[] {
+  const { markdown, segments } = document;
+  const tree = parseMarkdown(markdown);
+  const chunks = new Chunker(document, tree, limits, path).run();
   const byId = new Map(document.anchors.map((a) => [a.id, a]));
   const sheets = new Map(document.anchors.map((a) => [a.id, sheetTable(document, a)]));
-  const chunks: Chunk[] = [];
-
-  const add = (start: number, end: number, ids: Set<string>): void => {
-    const text = markdown.slice(start, end);
-    if (text.trim() === "") return;
-    const first = start + (text.length - text.trimStart().length);
-    const inside = blocks.filter((b) => b.end > start && b.start < end);
-    // The last heading at or before the first block is the innermost one.
-    const under = headings.findLast((h) => h.start <= first && first < h.end);
-    const continued = tables.find((t) => t.start < first && first < t.end);
-    const header = continued?.rows[0];
-    chunks.push({
-      path,
+  const blocks = blocksOf(tree);
+  return [
+    ...chunks.map(({ start, end, ...piece }) => ({
+      ...piece,
       start,
       end,
-      text,
-      headings: under?.path ?? [],
-      kinds: [...new Set(inside.map((b) => b.kind))],
-      anchors: [...ids].flatMap((id) => {
-        const anchor = byId.get(id);
-        return anchor ? [narrow(anchor, sheets.get(id), start, end)] : [];
-      }),
-      ...(header && header.end <= start ? { header: header.line } : {}),
-    });
-  };
+      kinds: [...new Set(within(blocks, start, end).map((b) => b.kind))],
+      anchors: [...new Set(within(segments, start, end).flatMap((s) => s.anchors))].flatMap(
+        (id) => {
+          const anchor = byId.get(id);
+          return anchor ? [narrow(anchor, sheets.get(id), start, end)] : [];
+        },
+      ),
+    })),
+    ...(document.children ?? []).flatMap((child, i) => chunksOf(child, limits, [...path, i])),
+  ];
+}
 
-  let open: { start: number; end: number; ids: Set<string>; place: string | undefined } | undefined;
-  for (const piece of pieces(document, blocks, maxChars)) {
-    const place = placeOf(piece.anchors.flatMap((id) => byId.get(id) ?? []));
-    if (open) {
-      const moved = open.place !== undefined && place !== undefined && place !== open.place;
-      const section = isHeading.has(piece.start) && open.end - open.start >= maxChars / 2;
-      if (moved || section || piece.end - open.start > maxChars) {
-        add(open.start, open.end, open.ids);
-        open = undefined;
+/** Cuts one document into pieces. */
+class Chunker {
+  readonly #markdown: string;
+  readonly #plain: PlainText;
+  readonly #blocks: Block[];
+  readonly #headings: OutlineEntry[];
+  readonly #units: Unit[];
+  readonly #limits: Limits;
+  readonly #path: number[];
+  /** First rows of the tables, by where the table starts. */
+  readonly #headers = new Map<number, SheetTable["rows"][number] | undefined>();
+  /** Characters of Markdown to one of `size`, as last measured, for the next guess. */
+  #ratio: number;
+
+  constructor(document: CanonicalDocument, tree: Root, limits: Limits, path: number[]) {
+    this.#markdown = document.markdown;
+    this.#plain = plainTextOf(tree, document.markdown);
+    this.#blocks = blocksOf(tree);
+    this.#headings = outlineOf(document, this.#blocks);
+    this.#units = unitsOf(document, this.#headings);
+    this.#limits = limits;
+    this.#path = path;
+    this.#ratio = 1;
+  }
+
+  run(): (ChunkPiece & Range)[] {
+    const out: (ChunkPiece & Range)[] = [];
+    let start = 0;
+    while (start < this.#markdown.length) {
+      const last = out.at(-1);
+      let from = start;
+      let end: number;
+      if (last && last.end === start && this.#limits.overlap > 0) {
+        [from, end] = this.#overlapping(last.start, start);
+      } else end = this.#endOf(start);
+      if (this.#markdown.slice(start, end).trim() !== "") {
+        out.push({ ...this.#piece(from, end), start: from, end });
+      }
+      start = end;
+    }
+    return out;
+  }
+
+  #piece(start: number, end: number): ChunkPiece {
+    const text = this.#markdown.slice(start, end);
+    const first = start + (text.length - text.trimStart().length);
+    const header = this.#headerAt(first);
+    return {
+      path: this.#path,
+      text,
+      plain: this.#plain(start, end),
+      // The last heading at or before the first block is the innermost one.
+      headings: this.#headings[this.#headingsTo(first) - 1]?.path ?? [],
+      ...(header && header.end <= start ? { header: header.line } : {}),
+    };
+  }
+
+  /** How many headings start at or before `at`. */
+  #headingsTo(at: number): number {
+    let low = 0;
+    let high = this.#headings.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((this.#headings[middle] as OutlineEntry).start <= at) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  /** The first row of the table that `at` is inside of. */
+  #headerAt(at: number): SheetTable["rows"][number] | undefined {
+    const block = this.#blockAt(at);
+    if (block?.kind !== "table" || block.start >= at) return undefined;
+    if (!this.#headers.has(block.start)) {
+      this.#headers.set(block.start, rowsIn(this.#markdown, block.start, block.end)[0]);
+    }
+    return this.#headers.get(block.start);
+  }
+
+  #blockAt(at: number): Block | undefined {
+    const block = this.#blocks[firstAfter(this.#blocks, at)];
+    return block && block.start <= at ? block : undefined;
+  }
+
+  #size(start: number, end: number): number {
+    const size = this.#limits.size(this.#piece(start, end));
+    if (typeof size !== "number" || Number.isNaN(size)) {
+      throw invalid("size", "size must return a number");
+    }
+    if (size > 0) this.#ratio = (end - start) / size;
+    return size;
+  }
+
+  /** `at`, or a place beside it that is not between the halves of a surrogate pair. */
+  #whole(at: number, after: number): number {
+    if (!/[\uD800-\uDBFF]/.test(this.#markdown[at - 1] ?? "")) return at;
+    return at - 1 > after ? at - 1 : Math.min(at + 1, this.#markdown.length);
+  }
+
+  /** About how far a piece from `start` can go and still fit: at most `limit`, and never too far. */
+  #reach(start: number, limit: number): number {
+    const { max } = this.#limits;
+    let fits = start;
+    let fitsSize = 0;
+    let over: number | undefined;
+    let overSize = 0;
+    let guess = start + Math.max(1, Math.floor(max * this.#ratio));
+    for (;;) {
+      const end = this.#whole(Math.min(Math.max(guess, fits + 1), limit), fits);
+      if (over !== undefined && end >= over) break;
+      const size = this.#size(start, end);
+      if (size <= max) {
+        fits = end;
+        fitsSize = size;
+        if (end >= limit || size >= max * 0.98) break;
+      } else {
+        over = end;
+        overSize = size;
+      }
+      if (over === undefined) {
+        // Grow by what was measured, in steps, so that a small limit never costs the size of a long text.
+        const grown = (end - start) * Math.min(4, max / Math.max(size, max / 4));
+        guess = start + Math.ceil(grown);
+      } else if (fits === start) {
+        guess = start + Math.floor((over - start) * Math.min(0.9, max / overSize));
+      } else {
+        // Close enough: a cut at a word or a sentence gives up more than this.
+        if (over - fits <= Math.max(1, (fits - start) * 0.02)) break;
+        const part = (max - fitsSize) / (overSize - fitsSize);
+        guess = fits + Math.floor((over - fits) * Math.min(0.9, Math.max(0.1, part)));
       }
     }
-    open ??= { start: piece.start, end: piece.end, ids: new Set(), place };
-    open.end = piece.end;
-    open.place ??= place;
-    for (const id of piece.anchors) open.ids.add(id);
+    if (fits === start) {
+      throw invalid(
+        "max",
+        "Not even one character fits in the limit, with the headings and table header it stands under",
+      );
+    }
+    return fits;
   }
-  if (open) add(open.start, open.end, open.ids);
-  (document.children ?? []).forEach((child, i) => {
-    chunks.push(...chunksOf(child, maxChars, [...path, i]));
-  });
-  return chunks;
+
+  /** Where the piece that starts at `start` ends. */
+  #endOf(start: number): number {
+    const { max } = this.#limits;
+    const first = firstAfter(this.#units, start);
+    // The end of the page, slide or sheet.
+    let last = first;
+    let place = this.#units[first]?.place;
+    while (last + 1 < this.#units.length) {
+      const next = this.#units[last + 1]?.place;
+      if (place !== undefined && next !== undefined && next !== place) break;
+      place ??= next;
+      last++;
+    }
+    const limit = this.#units[last]?.end ?? this.#markdown.length;
+    const far = this.#reach(start, limit);
+
+    let end = this.#fullHeading(start, far);
+    if (end === undefined) {
+      if (far === limit) return limit;
+      const unit = this.#units[firstAfter(this.#units, far) - 1];
+      end = unit && unit.end > start ? unit.end : this.#cut(start, far);
+    }
+    // A shorter piece is hardly ever larger, but `size` is the caller's.
+    while (end > start && end < far && this.#size(start, end) > max)
+      end = this.#cut(start, end - 1);
+    return end > start ? end : far;
+  }
+
+  /** The first heading before `far` that leaves the piece from `start` at least half full. */
+  #fullHeading(start: number, far: number): number | undefined {
+    let low = this.#headingsTo(start);
+    const all = this.#headingsTo(far - 1);
+    let high = all;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const at = (this.#headings[middle] as OutlineEntry).start;
+      if (this.#size(start, at) >= this.#limits.max / 2) high = middle;
+      else low = middle + 1;
+    }
+    return low < all ? this.#headings[low]?.start : undefined;
+  }
+
+  /** The best place to cut in a run that is too long, after `start` and at most at `far`. */
+  #cut(start: number, far: number): number {
+    if (far <= start + 1) return far;
+    const text = this.#markdown.slice(start, far);
+    const next = firstAfter(this.#blocks, far);
+    const block =
+      (this.#blocks[next]?.start ?? far + 1) <= far ? this.#blocks[next] : this.#blocks[next - 1];
+    if (block && block.start > start && block.start - start >= (far - start) / 2)
+      return block.start;
+    const inside = this.#blockAt(far - 1);
+    const line = text.lastIndexOf("\n") + 1;
+    // A row, an item and a line of code stay whole.
+    if (line > 0 && inside && /^(?:table|list|code)$/.test(inside.kind)) return start + line;
+    const ahead = this.#markdown.slice(start, far + 40);
+    let sentence = 0;
+    for (const { index } of sentences.segment(ahead)) if (index <= far - start) sentence = index;
+    if (sentence > 0) return start + sentence;
+    const space = text.lastIndexOf(" ") + 1;
+    return space > 0 ? start + space : far;
+  }
+
+  /** The next piece after a cut at `at`, with as many words from before the cut as `overlap` allows. */
+  #overlapping(previous: number, at: number): [start: number, end: number] {
+    const none = (): [number, number] => [at, this.#endOf(at)];
+    const block = this.#blockAt(at);
+    if (block?.kind !== "paragraph" || block.start >= at) return none();
+    const lowest = Math.max(previous + 1, block.start);
+    let words = Math.floor(this.#limits.overlap * this.#ratio);
+    while (words > 0) {
+      const from = Math.max(lowest, at - words);
+      const word = this.#markdown.slice(from - 1, at).search(/\s\S/);
+      if (word < 0) break;
+      const start = from + word;
+      if (start >= at) break;
+      const end = this.#endOf(start);
+      if (end > at) {
+        const repeated = this.#size(start, end) - this.#size(at, end);
+        if (repeated <= this.#limits.overlap) return [start, end];
+      }
+      words = Math.floor((at - start) * 0.7);
+    }
+    return none();
+  }
 }
 
 /** Where anchors point, for a person: `page 4`, `Budget!A1:B3`, `00:01:05–00:02:10`. Empty for no anchors. */
