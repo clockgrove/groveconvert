@@ -1,10 +1,10 @@
 import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
-import { identify } from "../header.ts";
+import { identify, readHeader } from "../header.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
 import { languageCode, languageTag } from "./language.ts";
-import { serviceTranscriber, spacedAsIn, speechSegments, type SpokenWord } from "./service.ts";
+import { partsOf, serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber, TranscriptSegment, TranscriptWarning } from "./transcript.ts";
 
 export interface OpenRouterTranscriberOptions {
@@ -44,11 +44,15 @@ const extensions: Record<string, string> = {
   "video/x-matroska": "mkv",
 };
 
-/** A name that says the format and nothing about the caller's file. */
-async function nameFor(file: Blob): Promise<string> {
+/** The length its header gives, and a name that says the format and nothing about the caller's file. */
+async function look(file: Blob): Promise<{ name: string; durationS?: number }> {
   const start = new Uint8Array(await file.slice(0, 65_536).arrayBuffer());
   const extension = extensions[identify(start)?.mediaType ?? ""];
-  return extension ? `recording.${extension}` : "recording";
+  const durationS = readHeader(start)?.durationS;
+  return {
+    name: extension ? `recording.${extension}` : "recording",
+    ...(durationS === undefined ? {} : { durationS }),
+  };
 }
 
 type Who = string | number | null;
@@ -120,7 +124,7 @@ export function openRouterTranscriber(options: OpenRouterTranscriberOptions): Tr
     async send(file, { language, signal, timeoutMs = 600_000, onProgress }) {
       const end = Date.now() + timeoutMs;
       const spoken = languageCode(language);
-      const name = await nameFor(file);
+      const { name, durationS } = await look(file);
       const ask = async (times: boolean) => {
         const form = new FormData();
         form.set("model", model);
@@ -167,17 +171,21 @@ export function openRouterTranscriber(options: OpenRouterTranscriberOptions): Tr
       };
       const warnings: TranscriptWarning[] = [];
       let segments: TranscriptSegment[];
-      const known = reply.duration ?? reply.usage?.seconds;
+      const known = reply.duration ?? reply.usage?.seconds ?? durationS;
       let endS = 0;
       if (hasWords) {
         const words: SpokenWord[] = [];
-        const spaced = spacedAsIn(reply.text);
-        for (const w of reply.words ?? []) {
+        const said = reply.words ?? [];
+        const parts = partsOf(
+          reply.text,
+          said.map((w) => w.word),
+        );
+        for (const [i, w] of said.entries()) {
           if (w.type === "audio_event") continue;
           endS = Math.max(endS, w.end);
           const speaker = nameOf(w.speaker ?? w.speaker_label);
           words.push({
-            text: spaced(w.word),
+            text: parts[i] ?? "",
             startS: w.start,
             endS: w.end,
             ...(speaker ? { speaker } : {}),

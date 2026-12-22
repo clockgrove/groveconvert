@@ -60,6 +60,7 @@ const word = (text: string, start: number, end: number, speaker: string | null) 
 });
 const completed = (words: unknown[], extra = {}) => ({
   ...replies.documented,
+  text: null,
   words,
   audio_duration: 9,
   ...extra,
@@ -76,7 +77,9 @@ test("Chinese words are joined without spaces, as in the reply's text", async ()
 });
 
 test("a recording is uploaded, submitted, read back and made into sentences with times", async () => {
-  const { transcriber, requests, bodies } = assembly([replies.documented]);
+  // The documentation cuts its list of words short, so its text is cut to them.
+  const said = replies.documented.words.map((w: { text: string }) => w.text).join(" ");
+  const { transcriber, requests, bodies } = assembly([{ ...replies.documented, text: said }]);
   const { id, revision, paid, leavesMachine, retention } = transcriber;
   assert.deepEqual(
     [id, revision, paid, leavesMachine, retention],

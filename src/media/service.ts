@@ -108,26 +108,65 @@ export interface SpokenWord {
   speaker?: string;
 }
 
-/** How far past the last word the next one is looked for in the transcript's text. */
-const LOOK_AHEAD = 200;
+/** How far past the last word the next one is looked for, and the most that this grows to after words that were not found. */
+const LOOK_AHEAD = 40;
+const LOOK_MOST = 2000;
+/** A letter or a digit of a script that puts spaces between words. */
+const spacedLetter =
+  /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}]/u;
+
+/** Where a word next stands in the text: straight after the last one, or a little later as a whole word. */
+function find(text: string, word: string, from: number, ahead: number): number {
+  const near = text.slice(from, from + ahead + word.length + 1);
+  for (let at = near.indexOf(word); at >= 0; at = near.indexOf(word, at + 1)) {
+    if (at === 0) return from;
+    const inWord =
+      spacedLetter.test(near[at - 1] as string) && spacedLetter.test(word[0] as string);
+    const after = near[at + word.length] ?? "";
+    const goesOn = spacedLetter.test(after) && spacedLetter.test(word.at(-1) as string);
+    if (!inWord && !goesOn) return from + at;
+  }
+  return -1;
+}
 
 /**
- * For a service that gives words without the spaces between them: gives each word, in order, what stands before
- * it in the transcript's text, so that Chinese gets no spaces and English does. A word the text does not have gets one space.
+ * For a service that gives the transcript's text and, apart from it, a list of timed words, which may lack the
+ * punctuation and the spaces. Returns the part of the text that goes with each word; together they are the whole text.
+ * When there is no text, or it is not made of these words, the words come back with a space before each.
  */
-export function spacedAsIn(text: string | null | undefined): (word: string) => string {
-  const written = text ?? "";
+export function partsOf(text: string | null | undefined, words: readonly string[]): string[] {
+  const written = (text ?? "").trim();
+  const parts: string[] = words.map(() => "");
   let at = 0;
-  return (word) => {
-    const said = word.trim();
-    const near = written.slice(at, at + LOOK_AHEAD + said.length);
-    const gap = said === "" ? -1 : near.indexOf(said);
-    if (gap < 0) return ` ${said}`;
-    at += gap + said.length;
-    // Text that no word accounts for is left out, and only its space is kept.
-    const between = near.slice(0, gap);
-    return `${/\s/.test(between) ? " " : ""}${said}`;
+  let last = -1;
+  let found = 0;
+  let missed = 0;
+  /** Up to the first space goes with the word before; the rest starts the next part. */
+  const between = (until: number): string => {
+    const gap = written.slice(at, until);
+    if (last < 0) return gap;
+    const space = gap.search(/\s/);
+    const cut = space < 0 ? gap.length : space;
+    parts[last] += gap.slice(0, cut);
+    return gap.slice(cut);
   };
+  for (const [i, given] of words.entries()) {
+    const word = given.trim();
+    if (word === "") continue;
+    const start = find(written, word, at, Math.min(LOOK_MOST, LOOK_AHEAD + 2 * missed));
+    if (start < 0) {
+      missed += word.length + 1;
+      continue;
+    }
+    parts[i] = between(start) + word;
+    at = start + word.length;
+    last = i;
+    found++;
+    missed = 0;
+  }
+  if (found * 2 < words.length || last < 0) return words.map((word) => ` ${word.trim()}`);
+  parts[last] += written.slice(at);
+  return parts;
 }
 
 /** A pause this long ends a segment, whether or not a sentence does. */

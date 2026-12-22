@@ -162,7 +162,7 @@ It is certainly very like the old portrait.
 
 [docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own model.
 
-**In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. `assemblyAiTranscriber` needs only a key too, and `openRouterTranscriber` needs a key and a model you choose. Both were built from each service's documentation and not yet tried against the live service. In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
+**In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. `assemblyAiTranscriber` needs only a key too, and `openRouterTranscriber` needs a key and a model you choose. AssemblyAI was built from its documentation and not yet tried against the live service. In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
 
 ## Example, start to finish
 

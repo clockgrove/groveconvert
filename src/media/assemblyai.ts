@@ -4,7 +4,7 @@ import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
 import { languageTag } from "./language.ts";
-import { serviceTranscriber, spacedAsIn, speechSegments, type SpokenWord } from "./service.ts";
+import { partsOf, serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber } from "./transcript.ts";
 
 export interface AssemblyAiTranscriberOptions {
@@ -164,15 +164,18 @@ export function assemblyAiTranscriber(options: AssemblyAiTranscriberOptions): Tr
       if (!Array.isArray(reply.words)) throw unavailable();
       const names = new Map<string, string>();
       const words: SpokenWord[] = [];
-      const spaced = spacedAsIn(reply.text);
+      const parts = partsOf(
+        reply.text,
+        reply.words.map((word) => word.text),
+      );
       let endS = 0;
-      for (const word of reply.words) {
+      for (const [i, word] of reply.words.entries()) {
         const startS = word.start / 1000;
         endS = Math.max(startS, word.end / 1000);
         const who = word.speaker;
         if (who && !names.has(who)) names.set(who, `Speaker ${names.size + 1}`);
         const speaker = who ? names.get(who) : undefined;
-        words.push({ text: spaced(word.text), startS, endS, ...(speaker ? { speaker } : {}) });
+        words.push({ text: parts[i] ?? "", startS, endS, ...(speaker ? { speaker } : {}) });
       }
       const segments = speechSegments(words);
       // With one voice, a name tells nothing apart.

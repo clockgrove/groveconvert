@@ -39,7 +39,12 @@ function router(
 }
 
 test("a recording goes to OpenRouter as a form, and the diarized reply becomes segments", async () => {
-  const { transcriber, requests } = router(replies.diarized, {}, { speakers: true });
+  const { transcriber, requests } = router(
+    // The documentation cuts its list of words short, so its text is cut to them.
+    { ...replies.diarized, text: "Hello there." },
+    {},
+    { speakers: true },
+  );
   const { id, revision, paid, leavesMachine, retention } = transcriber;
   assert.deepEqual(
     [id, revision, paid, leavesMachine, retention],
@@ -119,9 +124,28 @@ test("words are joined as the reply's text joins them", async () => {
     "今天天气很好。",
   ]);
   assert.deepEqual(await said("Hello, world.", ["Hello", ",", " world", "."]), ["Hello, world."]);
-  // A word that the text lacks still comes through, and so does every word when there is no text.
-  assert.deepEqual(await said("so it goes", ["so", "um", "it", "goes"]), ["so um it goes"]);
+  // Whisper's words have no punctuation; the text does, and its sentences are the segments.
+  const whisper = `Well, I don't wish to see it any more," observed Phoebe. "It is like the portrait."`;
+  const bare = "Well I don't wish to see it any more observed Phoebe It is like the portrait";
+  assert.deepEqual(await said(whisper, bare.split(" ")), [
+    `Well, I don't wish to see it any more," observed Phoebe.`,
+    `"It is like the portrait."`,
+  ]);
+  // The text wins where a word differs, and nothing of it is lost.
+  assert.deepEqual(
+    await said("I paid 20 dollars, and left.", [
+      "I",
+      "paid",
+      "twenty",
+      "dollars",
+      "a",
+      "and",
+      "left",
+    ]),
+    ["I paid 20 dollars, and left."],
+  );
   assert.deepEqual(await said(undefined, ["so", "it", "goes"]), ["so it goes"]);
+  assert.deepEqual(await said("quite another text", ["so", "it", "goes"]), ["so it goes"]);
 });
 
 test("a model that refuses times is asked again without them", async () => {
@@ -142,7 +166,8 @@ test("a model that refuses times is asked again without them", async () => {
   };
   const no = () => Response.json(refusal, { status: 400 });
   const { forms, out } = run([no(), Response.json(replies.basic)]);
-  const { segments, warnings } = await out;
+  const { segments, warnings, audioS } = await out;
+  assert.equal(audioS, 9.2);
   assert.equal(segments[0]?.text, replies.basic.text);
   assert.deepEqual(
     warnings.map((w) => w.code),
@@ -151,6 +176,9 @@ test("a model that refuses times is asked again without them", async () => {
   const second = await (forms[1] as Promise<FormData>);
   assert.equal(second.get("response_format"), "json");
   assert.equal(second.has("timestamp_granularities[]"), false);
+  // With no length in the reply, the recording's own header gives it.
+  const unsaid = await run([no(), Response.json({ text: "Hello." })]).out;
+  assert.deepEqual(unsaid.segments, [{ startS: 0, endS: 9, text: "Hello." }]);
   // Refused twice, or asked for voices, which need times: the refusal stands.
   const twice = run([no(), no()]);
   await assert.rejects(twice.out, { code: "convert_failed" });
