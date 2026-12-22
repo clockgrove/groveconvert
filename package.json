@@ -1,6 +1,6 @@
 {
   "name": "@clockgrove/groveconvert",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Convert documents, images, audio and video to Markdown with metadata and source anchors (page, slide, cell range, time). PDFs, Office files, email, web pages, captions and image OCR run locally, and so does speech to text for audio and video with a model you add; picture descriptions use a hosted service you name.",
   "keywords": [
     "pdf",
@@ -119,8 +119,10 @@
     "media-captions": "0.0.18",
     "micromark-extension-frontmatter": "2.0.0",
     "micromark-extension-gfm": "3.0.0",
-    "micromark-extension-math": "3.1.0",
+    "micromark-factory-space": "2.1.0",
+    "micromark-util-character": "2.1.1",
     "micromark-util-decode-numeric-character-reference": "2.0.2",
+    "micromark-util-types": "2.0.3",
     "papaparse": "5.7.2",
     "postal-mime": "4.2.1",
     "read-excel-file": "9.3.29",

@@ -1,5 +1,5 @@
 import { frontmatter } from "micromark-extension-frontmatter";
-import { math } from "micromark-extension-math";
+import { math } from "../math-syntax.ts";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";

@@ -47,3 +47,15 @@ test("LiteParse and its English OCR data are exact dependencies", () => {
   assert.equal(root.dependencies?.["@llamaindex/liteparse"], "2.26.0");
   assert.equal(root.dependencies?.["@tesseract.js-data/eng"], "1.0.0");
 });
+
+test("no dependency resolves katex, so an install of the package has none for npm audit to flag", () => {
+  const lock = readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8");
+  assert.doesNotMatch(lock, /^\s+'?katex@/m, "pnpm-lock.yaml resolves a katex package");
+  assert.doesNotMatch(lock, /^\s+katex:/m, "pnpm-lock.yaml lists katex as a dependency");
+  const workspace = readFileSync(new URL("../pnpm-workspace.yaml", import.meta.url), "utf8");
+  assert.doesNotMatch(
+    workspace,
+    /^overrides:/m,
+    "an override hides from this repo what an installer gets",
+  );
+});

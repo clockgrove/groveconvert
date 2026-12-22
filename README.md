@@ -174,7 +174,7 @@ curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fi
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
 ```
 
-No install scripts and no native build. The default install is about 117.6 MB in 139 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data. HEIC photos, an iPhone's default, need one more package, left out of the default install because its licence (LGPL-3.0) is not permissive and it adds 9.1 MB:
+No install scripts and no native build. The default install is about 113.4 MB in 135 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data. HEIC photos, an iPhone's default, need one more package, left out of the default install because its licence (LGPL-3.0) is not permissive and it adds 9.1 MB:
 
 ```sh
 npm install libheif-js@1.23.7
@@ -246,7 +246,7 @@ npx groveconvert budget.xlsx --json
   "warnings": [],
   "producer": {
     "name": "@clockgrove/groveconvert",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "converter": "xlsx@3",
     "leavesMachine": false
   }
