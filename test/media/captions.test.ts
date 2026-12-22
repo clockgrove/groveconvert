@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { convert } from "../../src/index.ts";
 import { parseCaptions } from "../../src/media.ts";
+import { randomFrom } from "../support/random.ts";
 
 const cue = (from: number, to: number, text: string) =>
   `00:00:0${from}.000 --> 00:00:0${to}.000\n${text}\n\n`;
@@ -65,4 +66,56 @@ test("text that is not captions fails, and an empty file does not", async () => 
   const bytes = new TextEncoder().encode("Dear all,\n\nNo captions here.\n");
   await assert.rejects(convert(bytes, { name: "a.srt" }), { code: "convert_failed" });
   assert.equal((await convert(new Uint8Array(0), { name: "a.srt" })).markdown, "");
+});
+
+test("random captions give the times, the speakers and the text they were made from", async () => {
+  const words = [
+    "alpha",
+    "beta.",
+    "日本語。",
+    "😀",
+    "a < b",
+    "5 > 4",
+    "R&D",
+    "*x*",
+    "--",
+    "it's",
+    "42",
+  ];
+  const escaped = (text: string) =>
+    text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const stamp = (ms: number, mark: string) =>
+    new Date(ms).toISOString().slice(11, 23).replace(".", mark);
+  for (let seed = 1; seed <= 300; seed++) {
+    const { random, upTo, pick, several } = randomFrom(seed);
+    let at = 0;
+    const cues = Array.from({ length: upTo(15) }, (_, i) => {
+      const from = at + upTo(pick([900, 9000, 900_000]));
+      at = from + upTo(9000);
+      const text = `${i} ${several(2, () => several(6, () => pick(words), " "), "\n")}`;
+      const speaker = random() < 0.3 ? pick(["Ann", "Bo & Co", "Dr. Lee"]) : undefined;
+      return { from, to: at, text, speaker };
+    });
+    for (const type of ["vtt", "srt"] as const) {
+      const vtt = type === "vtt";
+      const blocks = cues.map(({ from, to, text, speaker }, i) => {
+        const id = vtt ? pick(["", `id${i}\n`]) : `${i + 1}\n`;
+        const mark = vtt ? "." : ",";
+        const settings = vtt ? pick(["", " align:start line:0"]) : "";
+        const voice = vtt && speaker ? `<v ${escaped(speaker)}>` : "";
+        return `${id}${stamp(from, mark)} --> ${stamp(to, mark)}${settings}\n${voice}${escaped(text)}`;
+      });
+      const file = [...(vtt ? ["WEBVTT", "NOTE a note"] : []), ...blocks].join("\n\n");
+      const { segments, warnings } = await parseCaptions(
+        `${file}\n`.replaceAll("\n", pick(["\n", "\r\n"])),
+        { type },
+      );
+      assert.deepEqual(warnings, []);
+      const made = cues.map(({ from, to, text, speaker }) => ({
+        ...{ startS: from / 1000, endS: to / 1000, text },
+        ...(vtt && speaker ? { speaker } : {}),
+      }));
+      assert.deepEqual(segments, made, `${type}, seed ${seed}`);
+    }
+  }
 });

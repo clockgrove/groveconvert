@@ -101,7 +101,7 @@ Long recordings are not cut at fixed times. Whisper hears 30 seconds at once, an
 
 ## Read captions
 
-`parseCaptions(text, { type })` reads WebVTT, SRT or a Podcasting 2.0 JSON transcript; `type` is only needed to insist on `"vtt"` or `"srt"`. Each segment is plain text: character references such as `&#39;` are decoded, tags are removed, a WebVTT voice becomes `speaker`, and the repeated lines of rolling captions appear once. Text that is not captions fails with `not_captions`.
+`parseCaptions(text, { type })` reads WebVTT, SRT or a Podcasting 2.0 JSON transcript; `type` is only needed to insist on `"vtt"` or `"srt"`. Times are in seconds; those of WebVTT and SRT are to the millisecond, so `00:00:01.582` is `1.582`. Each segment is plain text: character references such as `&#39;` are decoded, tags are removed, a WebVTT voice becomes `speaker`, and the repeated lines of rolling captions appear once. Text that is not captions fails with `not_captions`.
 
 ## Decode audio
 
@@ -166,7 +166,7 @@ readHeader(await readFile("phoebe.wav")); // { mediaType: "audio/wav", durationS
 ```
 
 - **Images:** `width` and `height` for PNG, JPEG, GIF, WebP, BMP and TIFF.
-- **Audio and video:** the type of WAV, MP3, AAC, FLAC, Ogg, AIFF, CAF, AMR, MP4, M4A, MOV, 3GP, WebM, Matroska, AVI, Windows Media, FLV and MPEG. `durationS` for WAV, MP4, M4A, MOV and 3GP, when the header has it.
+- **Audio and video:** the type of WAV, MP3, AAC, FLAC, Ogg, AIFF, CAF, AMR, MP4, M4A, MOV, 3GP, WebM, Matroska, AVI, Windows Media, FLV and MPEG. A Matroska, WebM, MP4, MOV or 3GP file that holds only sound has the type of video, because its start names the container only. `durationS` for WAV, MP4, M4A, MOV and 3GP, when the header has it.
 - **Anything else:** `undefined`.
 
 The names are those of [`detectMediaType`](api.md#detection), which covers documents too. The first bytes of a large file are enough for its type; an MP4 can keep its length at its end, so pass the whole file for that. For the length of any type, and the codecs, use `probeMedia`.

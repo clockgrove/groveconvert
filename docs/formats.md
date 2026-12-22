@@ -186,7 +186,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 
 ## Captions: WebVTT, SRT
 
-- **Anchors:** `{ startS, endS }` in seconds, one per cue. Each cue becomes a paragraph; line breaks inside a cue are kept. Character references such as `&#39;` are decoded, and a WebVTT voice puts the speaker in front of what they say.
+- **Anchors:** `{ startS, endS }` in seconds, to the millisecond as the file gives them, one per cue. Each cue becomes a paragraph; line breaks inside a cue are kept. Character references such as `&#39;` are decoded, and a WebVTT voice puts the speaker in front of what they say.
 - **Plain segments:** when you want the cues rather than a document, use [`parseCaptions`](media.md#read-captions).
 - **Rolling captions:** automatic captions often show each line twice or more as it moves up the screen. When most cues repeat the end of the cue before, the repeated lines are left out, and so are cues with nothing new.
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.

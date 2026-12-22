@@ -41,7 +41,7 @@ Each chunk is `{ path, start, end, text, plain, headings, kinds, anchors, header
 - `path` says which attachment it is in: `[]` is the file itself, `[0]` its first child.
 - `headings` are the titles above it. Put them in front of the text you embed, since "It rose 4%" means little alone.
 - `kinds` names the blocks in it, such as `table`, for filters.
-- `text` is Markdown, so `R&D` is written `R\&D`. `plain` is the same without marks and escapes, with each row of a table as `column: value` pairs: use it for search and snippets. The values stand alone when the first row is data or a title and so names no columns. A paragraph or cell with over 4,000 marks such as `*` keeps them, so that a hostile file cannot make `chunk` slow.
+- `text` is Markdown, so `R&D` is written `R\&D`. `plain` is the same without marks and escapes, with each row of a table as `column: value` pairs: use it for search and snippets. The values stand alone when the first row is data or a title and so names no columns, and a line with the names alone comes first when a column has no values. A paragraph or cell with over 4,000 marks such as `*` keeps them, so that a hostile file cannot make `chunk` slow.
 - For a sheet, `anchors` cite the chunk's own rows.
 
 `chunk(doc, { maxChars: 1200 })` sets the size in characters; the default is 2000. For a token budget, pass the model's own counter instead of guessing from characters:

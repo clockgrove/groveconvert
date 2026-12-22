@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chunk, convert, htmlToText, markdownToText } from "../src/index.ts";
 import { parseMarkdown, plainTextOf } from "../src/plain.ts";
+import { randomFrom } from "./support/random.ts";
 
 test("Markdown becomes the text a reader sees", () => {
   const cases: [string, string][] = [
@@ -287,15 +288,7 @@ test("a paragraph with too many marks keeps them all, and its place", () => {
 
 /** Pieces of Markdown with the text a reader sees in each, so that nothing under test says what to expect. */
 function randomPieces(seed: number) {
-  let state = seed;
-  const random = () => {
-    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
-    return state / 0x7fffffff;
-  };
-  const upTo = (n: number) => 1 + Math.floor(random() * n);
-  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
-  const several = (n: number, make: () => string, by: string) =>
-    Array.from({ length: upTo(n) }, make).join(by);
+  const { upTo, pick, several } = randomFrom(seed);
   const words = ["alpha", "beta.", "délta", "日本語。", "😀", "one-two", "x".repeat(40), "7"];
   const text = () => several(12, () => pick(words), " ");
   /** A row of marks as in logs and banners, up to a few hundred long. */
@@ -347,5 +340,37 @@ test("no character is lost from random documents, whole or in chunks", () => {
     };
     const chunks = chunk(document, { maxChars: [20, 130, 700, 2000][seed % 4] as number });
     assert.equal(solid(chunks.map((c) => c.plain).join("")), seen, `chunks, seed ${seed}`);
+  }
+});
+
+test("every value of a random table is under its own column's name", async () => {
+  const words = [
+    ...["alpha", "beta.", "日本語。", "😀", "a|b", "*x*", "_y_", "<b>", "R&D", "&amp;", "[1]"],
+    ...["`c`", "\\", "$5", "~z~", "# h", "- i", "1.", "https://a.example/?a=1&b=2"],
+  ];
+  for (let seed = 1; seed <= 150; seed++) {
+    const { random, upTo, pick, several } = randomFrom(seed);
+    const names = ["City", "Boats", "Notes", "Owner"].slice(0, 1 + upTo(3));
+    const cell = () => (random() < 0.15 ? "" : several(4, () => pick(words), " "));
+    const rows = Array.from({ length: upTo(12) }, () => names.map(cell));
+    const seen = rows
+      .map((row) => row.flatMap((v, i) => (v === "" ? [] : [`${names[i]}: ${v}`])).join("; "))
+      .filter((line) => line !== "");
+    // A column with no values is named in a line of its own.
+    if (names.some((_, i) => rows.every((row) => row[i] === ""))) seen.unshift(names.join("; "));
+
+    const html = (tag: string) => (row: string[]) =>
+      `<tr>${row.map((v) => `<${tag}>${v.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</${tag}>`).join("")}</tr>`;
+    const files = {
+      "a.html": `<table>${html("th")(names)}${rows.map(html("td")).join("")}</table>`,
+      "a.csv": [names, ...rows].map((row) => row.map((v) => `"${v}"`).join(",")).join("\n"),
+    };
+    for (const [name, text] of Object.entries(files)) {
+      const document = await convert(Buffer.from(text), { name });
+      const lines = markdownToText(document.markdown).split("\n");
+      assert.deepEqual(lines, seen, `${name}, seed ${seed}`);
+      const whole = chunk(document, { maxChars: 100_000 }).map((c) => c.plain);
+      assert.deepEqual(whole, [seen.join("\n")], `chunk of ${name}, seed ${seed}`);
+    }
   }
 });
