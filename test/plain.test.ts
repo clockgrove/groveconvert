@@ -18,9 +18,17 @@ test("Markdown becomes the text a reader sees", () => {
     ["$x^2$ is a square", "x^2 is a square"],
     ["| a | b |\n|-|-|\n| c \\| d | |\n| | *e* |", "a: c | d\nb: e"],
     ["Said[^1].\n\n[^1]: By her.", "Said.\n\nBy her."],
+    ["Press <kbd>K</kbd>, not `<b>`.<!-- why -->", "Press K, not <b>."],
     ["", ""],
   ];
   for (const [markdown, text] of cases) assert.equal(markdownToText(markdown), text, markdown);
+});
+
+test("a block of raw HTML keeps its text once converted", async () => {
+  const markdown = '# Tool\n\n<div align="center">\n  <b>Fast</b> owls\n</div>\n';
+  assert.equal(markdownToText(markdown), "Tool");
+  const document = await convert(Buffer.from(markdown), { name: "README.md" });
+  assert.equal(markdownToText(document.markdown), "Tool\n\nFast owls");
 });
 
 test("each row of a table names its columns, and no word of the header is lost", async () => {
