@@ -56,7 +56,9 @@ const hosted = fencedBlocks(read("docs/hosted.md"));
 /** The recipes that show what they print: their scripts, and the output. */
 const recipes = fencedBlocks(read("docs/recipes.md")).filter(
   (b) =>
-    ["photo.mjs", "transcript.mjs", "figures.mjs", "tokens.mjs"].includes(b.saveAs ?? "") &&
+    ["photo.mjs", "transcript.mjs", "figures.mjs", "chunks.mjs", "tokens.mjs"].includes(
+      b.saveAs ?? "",
+    ) &&
     (b.lang === "js"
       ? b.body.includes('from "@clockgrove/groveconvert"')
       : b.lang === "console" && b.body.startsWith(`$ node ${b.saveAs}`)),
@@ -285,7 +287,7 @@ test("every sample runs and prints what is shown", () => {
     if (models) fs.symlinkSync(path.resolve(models), path.join(dir, "models"), "junction");
 
     const runs = samples.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 13);
+    assert.equal(runs.length, 14);
     for (const block of runs) {
       const [first, ...output] = block.body.trimEnd().split("\n");
       const command = /^\$ (.+)$/.exec(first as string)?.[1];

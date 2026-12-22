@@ -345,7 +345,7 @@ Each chunk holds:
 
 `htmlToText(html)` does the same for a piece of HTML that is not a file, such as a feed's description. It leaves out scripts, styles and hidden parts, never throws, and treats a line break in the source as a space, as a browser does.
 
-`chunk`, `outline`, `markdownToText` and `htmlToText` run in the calling thread, with no time limit. The time they take grows in step with the length of the text, whatever is in it, so a hostile file cannot stop a server with a small input. For that, a paragraph or cell with over 4,000 marks such as `*` and `[` is read as plain characters. For a very large file, call them in a worker. `chunk` also calls your `size`, whose time is yours.
+`chunk`, `outline`, `markdownToText` and `htmlToText` run in the calling thread, with no time limit. The time they take grows in step with the length of the text, whatever is in it, so a hostile file cannot stop a server with a small input. For that, a paragraph or cell with over 4,000 marks such as `*` and `[` is read as plain characters, and so are quotes and lists more than 100 deep. For a very large file, call them in a worker. `chunk` also calls your `size`, whose time is yours.
 
 `cite(anchors)` writes anchors for a person: `page 4`, `slide 2`, `Budget!A1:B3`, `00:01:05–00:02:10` or a section's name; it is empty for no anchors.
 

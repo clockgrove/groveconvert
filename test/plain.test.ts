@@ -239,6 +239,16 @@ test("the time to read text grows with its length, whatever is in it", () => {
   }
 });
 
+test("lines of marks in code stay, and each heading's marks are counted alone", () => {
+  for (const line of ["-".repeat(120), ">".repeat(120), "* ".repeat(120).trim(), "+-".repeat(80)]) {
+    assert.equal(markdownToText(`\`\`\`\nstart\n${line}\nend\n\`\`\`\n`), `start\n${line}\nend`);
+    const listed = `- a\n\n  \`\`\`\n  ${line}\n  \`\`\`\n`;
+    assert.equal(markdownToText(listed), `a\n${line}`);
+  }
+  assert.equal(markdownToText(`a\n\n${"-".repeat(120)}\n\nb`), "a\n\nb");
+  assert.match(markdownToText("# *a*\n".repeat(3000)), /^(?:a\n+)+a$/);
+});
+
 test("a paragraph with too many marks keeps them all, and its place", () => {
   const crowded = "**bo_ld** [x](y) ~~a~~ `c` $m$ ".repeat(700);
   const markdown = `A *b* c.\n\n${crowded}\n\n- **d** e\n`;
