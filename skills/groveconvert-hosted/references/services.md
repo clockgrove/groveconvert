@@ -127,6 +127,25 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - Only `retention: "provider-terms"`. It has no way to keep nothing, so `"zero"` fails at construction with `invalid_input`.
 - A balance below zero is `over_quota`; a file the service finds too large is `input_refused` with `reason: "too_large"`.
 
+## Deepgram
+
+No package to install. For audio and video. Built from the documentation and not tried against the live service.
+
+```js
+// deepgram.mjs
+import { deepgramTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
+
+const transcriber = deepgramTranscriber({ keyEnv: "DEEPGRAM_API_KEY" });
+export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+```
+
+- Its id is `transcription`: pass `converter: "transcription"` with it.
+- Sends the file as it is in one request. With no language passed it sends `detect_language=true`, since Deepgram otherwise takes every recording for English.
+- Takes a file of up to 2 GB; a larger one is `input_refused` with `reason: "too_large"` before anything is sent. After 10 minutes of processing Deepgram answers 504, which is `service_failed` with `reason: "timeout"`.
+- Costs $0.258 for each hour for `nova-3` and `nova-3-general`, read 2026-12-22; any other model, and `retention: "zero"`, is `"unknown"`.
+- `retention` defaults to `"provider-terms"`: Deepgram may keep requests for its Model Improvement Program. `"zero"` sends `mip_opt_out=true` and Deepgram keeps nothing. Any other value fails at construction with `invalid_input`. Do not switch the terms without asking.
+- A bad key is `credential_rejected`; no credits is `over_quota`; a model the project may not use, or corrupt audio, is `convert_failed` with `reason: "request_refused"`. Deepgram's `err_code` is in `details.serviceCode`.
+
 ## OpenRouter transcription
 
 No package to install. For audio and video.
