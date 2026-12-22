@@ -57,11 +57,11 @@ Each segment is a paragraph with a `{ startS, endS }` anchor. Everything else, s
 | Job                                                                     | Function                                                                             |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Words and times only, as for subtitles                                  | `transcribe({ path }, { transcriber, ffmpeg })` returns `segments` with plain `text` |
-| Captions as plain text                                                  | `parseCaptions(text)`                                                                |
+| Captions as plain text                                                  | `parseCaptions(text)`; times are seconds to the millisecond, such as `1.582` |
 | Samples, to trim, analyse or resample                                   | `decodeAudio`, or `audioChunks` for a long file; `encodeWav` writes them             |
 | Pictures from a video                                                   | `videoFrames`, or `frames: { everyS: 10 }` on the converter with `assets: true`      |
 | Length, codecs and picture size                                         | `probeMedia`                                                                         |
-| A file's type, an image's size, a WAV's or MP4's length, without FFmpeg | `readHeader(bytes)`                                                                  |
+| A file's type, an image's size, a WAV's or MP4's length, without FFmpeg | `readHeader(bytes)`; an MP4, WebM or Matroska file of sound only has the type of video |
 
 A frame is a picture; nothing here says what it shows. For that, use the `groveconvert-hosted` skill. Full reference: https://github.com/clockgrove/groveconvert/blob/main/docs/media.md
 

@@ -101,7 +101,7 @@ Long recordings are not cut at fixed times. Whisper hears 30 seconds at once, an
 
 ## Read captions
 
-`parseCaptions(text, { type })` reads WebVTT, SRT or a Podcasting 2.0 JSON transcript; `type` is only needed to insist on `"vtt"` or `"srt"`. Each segment is plain text: character references such as `&#39;` are decoded, tags are removed, a WebVTT voice becomes `speaker`, and the repeated lines of rolling captions appear once. Text that is not captions fails with `not_captions`.
+`parseCaptions(text, { type })` reads WebVTT, SRT or a Podcasting 2.0 JSON transcript; `type` is only needed to insist on `"vtt"` or `"srt"`. Times are in seconds; those of WebVTT and SRT are to the millisecond, so `00:00:01.582` is `1.582`. Each segment is plain text: character references such as `&#39;` are decoded, tags are removed, a WebVTT voice becomes `speaker`, and the repeated lines of rolling captions appear once. Text that is not captions fails with `not_captions`.
 
 ## Decode audio
 
