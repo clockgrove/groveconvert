@@ -1,0 +1,287 @@
+{
+  "_source": "Replies recorded from the live gateway on 2026-12-22, without providerMetadata.",
+  "deepgram": {
+    "text": "Well, I don't wish to see it anymore, observed Phoebe, turning away her eyes. It is certainly very like the old portrait.",
+    "segments": [
+      {
+        "text": "well",
+        "startSecond": 0.39999998,
+        "endSecond": 0.79999995
+      },
+      {
+        "text": "i",
+        "startSecond": 0.79999995,
+        "endSecond": 0.96
+      },
+      {
+        "text": "don't",
+        "startSecond": 0.96,
+        "endSecond": 1.12
+      },
+      {
+        "text": "wish",
+        "startSecond": 1.12,
+        "endSecond": 1.36
+      },
+      {
+        "text": "to",
+        "startSecond": 1.36,
+        "endSecond": 1.4399999
+      },
+      {
+        "text": "see",
+        "startSecond": 1.4399999,
+        "endSecond": 1.5999999
+      },
+      {
+        "text": "it",
+        "startSecond": 1.5999999,
+        "endSecond": 1.76
+      },
+      {
+        "text": "anymore",
+        "startSecond": 1.76,
+        "endSecond": 2.24
+      },
+      {
+        "text": "observed",
+        "startSecond": 2.24,
+        "endSecond": 2.56
+      },
+      {
+        "text": "phoebe",
+        "startSecond": 2.56,
+        "endSecond": 3.36
+      },
+      {
+        "text": "turning",
+        "startSecond": 3.36,
+        "endSecond": 3.6799998
+      },
+      {
+        "text": "away",
+        "startSecond": 3.6799998,
+        "endSecond": 3.9199998
+      },
+      {
+        "text": "her",
+        "startSecond": 3.9199998,
+        "endSecond": 4.16
+      },
+      {
+        "text": "eyes",
+        "startSecond": 4.16,
+        "endSecond": 4.8
+      },
+      {
+        "text": "it",
+        "startSecond": 5.04,
+        "endSecond": 5.2
+      },
+      {
+        "text": "is",
+        "startSecond": 5.2,
+        "endSecond": 5.3599997
+      },
+      {
+        "text": "certainly",
+        "startSecond": 5.3599997,
+        "endSecond": 5.7599998
+      },
+      {
+        "text": "very",
+        "startSecond": 5.7599998,
+        "endSecond": 6.08
+      },
+      {
+        "text": "like",
+        "startSecond": 6.08,
+        "endSecond": 6.24
+      },
+      {
+        "text": "the",
+        "startSecond": 6.24,
+        "endSecond": 6.3999996
+      },
+      {
+        "text": "old",
+        "startSecond": 6.3999996,
+        "endSecond": 6.64
+      },
+      {
+        "text": "portrait",
+        "startSecond": 6.64,
+        "endSecond": 7.12
+      }
+    ],
+    "language": "en",
+    "durationInSeconds": 7.435,
+    "warnings": []
+  },
+  "assemblyai": {
+    "text": "Well, I don't wish to see it anymore, observed Phoebe, turning away her eyes. It is certainly very like the old portrait.",
+    "segments": [
+      {
+        "text": "Well,",
+        "startSecond": 0.53,
+        "endSecond": 0.776
+      },
+      {
+        "text": "I",
+        "startSecond": 0.776,
+        "endSecond": 0.84
+      },
+      {
+        "text": "don't",
+        "startSecond": 0.84,
+        "endSecond": 1.11
+      },
+      {
+        "text": "wish",
+        "startSecond": 1.11,
+        "endSecond": 1.29
+      },
+      {
+        "text": "to",
+        "startSecond": 1.3,
+        "endSecond": 1.42
+      },
+      {
+        "text": "see",
+        "startSecond": 1.46,
+        "endSecond": 1.556
+      },
+      {
+        "text": "it",
+        "startSecond": 1.556,
+        "endSecond": 1.644
+      },
+      {
+        "text": "anymore,",
+        "startSecond": 1.67,
+        "endSecond": 2.091
+      },
+      {
+        "text": "observed",
+        "startSecond": 2.091,
+        "endSecond": 2.527
+      },
+      {
+        "text": "Phoebe,",
+        "startSecond": 2.65,
+        "endSecond": 2.96
+      },
+      {
+        "text": "turning",
+        "startSecond": 3.35,
+        "endSecond": 3.661
+      },
+      {
+        "text": "away",
+        "startSecond": 3.661,
+        "endSecond": 3.905
+      },
+      {
+        "text": "her",
+        "startSecond": 3.905,
+        "endSecond": 4.093
+      },
+      {
+        "text": "eyes.",
+        "startSecond": 4.093,
+        "endSecond": 4.38
+      },
+      {
+        "text": "It",
+        "startSecond": 5.02,
+        "endSecond": 5.111
+      },
+      {
+        "text": "is",
+        "startSecond": 5.111,
+        "endSecond": 5.25
+      },
+      {
+        "text": "certainly",
+        "startSecond": 5.25,
+        "endSecond": 5.787
+      },
+      {
+        "text": "very",
+        "startSecond": 5.82,
+        "endSecond": 6.03
+      },
+      {
+        "text": "like",
+        "startSecond": 6.03,
+        "endSecond": 6.23
+      },
+      {
+        "text": "the",
+        "startSecond": 6.29,
+        "endSecond": 6.39
+      },
+      {
+        "text": "old",
+        "startSecond": 6.39,
+        "endSecond": 6.55
+      },
+      {
+        "text": "portrait.",
+        "startSecond": 6.6,
+        "endSecond": 7.01
+      }
+    ],
+    "language": "en",
+    "durationInSeconds": 8,
+    "warnings": []
+  },
+  "assemblyaiChinese": {
+    "text": "开放时间早上九点至下午五点。",
+    "segments": [
+      {
+        "text": "开放",
+        "startSecond": 0,
+        "endSecond": 1.28
+      },
+      {
+        "text": "时间",
+        "startSecond": 1.28,
+        "endSecond": 1.74
+      },
+      {
+        "text": "早上",
+        "startSecond": 1.74,
+        "endSecond": 2.6
+      },
+      {
+        "text": "九点",
+        "startSecond": 2.6,
+        "endSecond": 3.3
+      },
+      {
+        "text": "至",
+        "startSecond": 3.3,
+        "endSecond": 3.9
+      },
+      {
+        "text": "下午",
+        "startSecond": 3.9,
+        "endSecond": 4.56
+      },
+      {
+        "text": "五点。",
+        "startSecond": 4.56,
+        "endSecond": 5.3
+      }
+    ],
+    "language": "zh",
+    "durationInSeconds": 6,
+    "warnings": []
+  },
+  "gemini": {
+    "text": "Well, I don't wish to see it anymore, observed Phoebe, turning away her eyes. It is certainly very like the old portrait.",
+    "segments": [],
+    "warnings": []
+  }
+}

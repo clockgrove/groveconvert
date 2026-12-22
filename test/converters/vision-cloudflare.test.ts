@@ -100,7 +100,7 @@ const make = (over: Record<string, unknown>, f: typeof fetch) =>
   visionConverter({
     route: "cloudflare-ai-gateway",
     accountId: ACCOUNT,
-    model: "openai/gpt-5-mini",
+    model: "@cf/google/gemma-4-26b-a4b-it",
     keyEnv: envName(),
     fetch: f,
     ...over,
@@ -114,7 +114,7 @@ async function viaRoute(route: VisionRoute, bytes: Uint8Array, replies: string[]
   const c = visionConverter({
     route,
     ...(route === "cloudflare-ai-gateway" ? { accountId: ACCOUNT } : {}),
-    model: "openai/gpt-5-mini",
+    model: "@cf/google/gemma-4-26b-a4b-it",
     keyEnv: envName(),
     fetch: r.fetch,
     liteparse: fakeLiteParse(),
@@ -134,7 +134,7 @@ test("cloudflare-ai-gateway gives the same output as openrouter for an image", a
     `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/v1/chat/completions`,
   );
   assert.equal(call.headers.get("authorization"), `Bearer ${KEY}`);
-  assert.equal(call.body.model, "openai/gpt-5-mini");
+  assert.equal(call.body.model, "@cf/google/gemma-4-26b-a4b-it");
   assert.equal(call.body.provider, undefined);
   assert.equal(call.body.providerOptions, undefined);
 });
@@ -159,7 +159,7 @@ test("same output needs a valid accountId on cloudflare, and accountId is refuse
         visionConverter({
           route: "cloudflare-ai-gateway",
           accountId,
-          model: "m",
+          model: "@cf/m",
           keyEnv: envName(),
           fetch: f,
         }),
@@ -176,7 +176,7 @@ test("same output needs a valid accountId on cloudflare, and accountId is refuse
         visionConverter({
           route,
           accountId: ACCOUNT,
-          model: "m",
+          model: "@cf/m",
           keyEnv: envName(),
           fetch: f,
         }),
@@ -193,54 +193,46 @@ test("same output: the account id is not part of the converter options", () => {
   const c = make({}, replay(["x"]).fetch);
   assert.deepEqual(c.options, {
     route: "cloudflare-ai-gateway",
-    model: "openai/gpt-5-mini",
+    model: "@cf/google/gemma-4-26b-a4b-it",
     retention: "zero",
   });
 });
 
-test("zero data retention is the default and asks Cloudflare for it", async () => {
+test("zero data retention is the default, for the models Cloudflare hosts itself", async () => {
   for (const over of [{}, { retention: "zero" }]) {
     const r = replay(["ok"]);
     const c = make(over, r.fetch);
     assert.equal(c.retention, "zero");
     const doc = await run(c, png);
     assert.equal(doc.producer.retention, "zero");
-    assert.equal(r.calls[0]!.headers.get("cf-aig-zdr"), "true");
     assert.equal(r.calls[0]!.headers.get("cf-aig-skip-cache"), "true");
   }
 });
 
-test("zero data retention refuses with no_zdr_host when Cloudflare cannot promise it", async () => {
-  const r = replay(
-    [],
-    () =>
-      new Response(
-        JSON.stringify({
-          success: false,
-          errors: [
-            { code: 2016, message: "No provider supports Zero Data Retention for this model" },
-          ],
-        }),
-        { status: 400, headers: { "content-type": "application/json" } },
-      ),
-  );
-  await assert.rejects(
-    run(make({}, r.fetch), png),
-    (e: unknown) =>
-      e instanceof ConvertError &&
-      e.code === "unavailable" &&
-      e.details?.reason === "no_zdr_host" &&
-      e.message.includes("provider-terms"),
-  );
+test("zero data retention is refused, before any request, for another maker's model", async () => {
+  const model = "google/gemini-3.5-flash";
+  const r = replay(["ok"]);
+  for (const over of [{ model }, { model, retention: "zero" }]) {
+    assert.throws(
+      () => make(over, r.fetch),
+      (e: unknown) =>
+        e instanceof ConvertError &&
+        e.code === "invalid_input" &&
+        e.details?.option === "retention" &&
+        e.message.includes("provider-terms"),
+    );
+  }
+  assert.equal(r.calls.length, 0);
+  const doc = await run(make({ model, retention: "provider-terms" }, r.fetch), png);
+  assert.equal(doc.producer.retention, "provider-terms");
 });
 
-test('zero data retention "provider-terms" sends neither ZDR header and converts', async () => {
+test('zero data retention "provider-terms" does not skip the cache, and converts', async () => {
   const r = replay(["ok"]);
   const c = make({ retention: "provider-terms" }, r.fetch);
   const doc = await run(c, png);
   assert.equal(c.retention, "provider-terms");
   assert.equal(doc.producer.retention, "provider-terms");
-  assert.equal(r.calls[0]!.headers.get("cf-aig-zdr"), null);
   assert.equal(r.calls[0]!.headers.get("cf-aig-skip-cache"), null);
 });
 
