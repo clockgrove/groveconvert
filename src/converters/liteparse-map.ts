@@ -275,25 +275,35 @@ function readLines(words: Word[]): string {
     .join(" ");
 }
 
+/** The words of a paragraph that OCR read whole; undefined for a block with any other text in it. */
+function ocrWords(block: LayoutBlock, page: LiteParsePage): Word[] | undefined {
+  if (block.kind !== "paragraph" || !block.bbox) return undefined;
+  const words: Word[] = [];
+  for (const i of block.textItemIndices ?? []) {
+    const { text, x, y, width, height, confidence } = page.textItems?.[i] ?? { text: "" };
+    if (text.trim() === "") continue;
+    if (confidence === undefined || x === undefined || y === undefined || !width || !height) {
+      return undefined;
+    }
+    words.push({ text, x, y, width, height });
+  }
+  return words.length > 0 ? words : undefined;
+}
+
 /**
  * The blocks of a page, with paragraphs put back together that OCR's uneven word gaps made
  * LiteParse take for columns. Two paragraphs side by side are one when the gap between them is
- * less than a line is high; the gutter between real columns is wider.
+ * less than a line is high; the gutter between real columns is wider. A page can hold both text of
+ * its own and pictures read by OCR: only paragraphs that OCR read are joined, from their own words.
  */
 function joinSplitLines(page: LiteParsePage): LayoutBlock[] {
   const blocks = page.blocks ?? [];
-  const words = (page.textItems ?? []).flatMap((w): Word[] =>
-    w.confidence === undefined ||
-    w.x === undefined ||
-    w.y === undefined ||
-    !w.width ||
-    !w.height ||
-    w.text.trim() === ""
-      ? []
-      : [{ text: w.text, x: w.x, y: w.y, width: w.width, height: w.height }],
-  );
-  if (words.length === 0) return blocks;
-  const heights = words.map((w) => w.height).sort((a, b) => a - b);
+  const read = blocks.map((b) => ocrWords(b, page));
+  const heights = read
+    .flatMap((words) => words ?? [])
+    .map((w) => w.height)
+    .sort((a, b) => a - b);
+  if (heights.length === 0) return blocks;
   const lineHeight = heights[Math.floor(heights.length / 2)] as number;
   const split = (a: Rect, b: Rect): boolean => {
     const gap = Math.max(a.x, b.x) - Math.min(right(a), right(b));
@@ -301,44 +311,63 @@ function joinSplitLines(page: LiteParsePage): LayoutBlock[] {
     return gap < lineHeight && shared > lineHeight / 2;
   };
 
-  const out: LayoutBlock[] = [];
-  const joined = new Set<LayoutBlock>();
-  for (const block of blocks) {
-    const at =
-      block.kind === "paragraph" && block.bbox
-        ? out.findIndex(
-            (o) => o.kind === "paragraph" && o.bbox && split(o.bbox, block.bbox as Rect),
-          )
-        : -1;
-    if (at < 0) {
-      out.push(block);
+  const out: { block: LayoutBlock; words: Word[] | undefined }[] = [];
+  for (const [i, block] of blocks.entries()) {
+    const words = read[i];
+    const before = words
+      ? out.find((o) => o.words && split(o.block.bbox as Rect, block.bbox as Rect))
+      : undefined;
+    if (!words || !before) {
+      out.push({ block, words });
       continue;
     }
-    const a = (out[at] as LayoutBlock).bbox as Rect;
+    const a = before.block.bbox as Rect;
     const b = block.bbox as Rect;
     const x = Math.min(a.x, b.x);
     const y = Math.min(a.y, b.y);
-    const bbox = {
-      x,
-      y,
-      width: Math.max(right(a), right(b)) - x,
-      height: Math.max(bottom(a), bottom(b)) - y,
+    before.words = [...(before.words as Word[]), ...words];
+    before.block = {
+      kind: "paragraph",
+      text: readLines(before.words),
+      bbox: {
+        x,
+        y,
+        width: Math.max(right(a), right(b)) - x,
+        height: Math.max(bottom(a), bottom(b)) - y,
+      },
+      textItemIndices: [...(before.block.textItemIndices ?? []), ...(block.textItemIndices ?? [])],
     };
-    const whole: LayoutBlock = { kind: "paragraph", bbox };
-    out[at] = whole;
-    joined.add(whole);
   }
-  for (const block of joined) {
-    const { x, y, width, height } = block.bbox as Rect;
-    block.text = readLines(
-      words.filter((w) => {
-        const cx = w.x + w.width / 2;
-        const cy = w.y + w.height / 2;
-        return cx >= x && cx <= x + width && cy >= y && cy <= y + height;
-      }),
-    );
+  return out.map((o) => o.block);
+}
+
+const wordsOf = (text: string): string[] =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The text in a node; a space parts blocks and cells, never the pieces of one word. */
+const textIn = (node: RootContent): string => {
+  // The tags in inline text, such as `<sup>`, are not words of the page.
+  if (node.type === "html") return "";
+  if ("value" in node) return node.value;
+  if (node.type === "list" && node.ordered) {
+    return node.children.map((item, i) => `${(node.start ?? 1) + i} ${textIn(item)}`).join(" ");
   }
-  return out;
+  if (!("children" in node)) return "";
+  const apart = ["list", "listItem", "table", "tableRow", "blockquote"].includes(node.type);
+  return (node.children as RootContent[]).map(textIn).join(apart ? " " : "");
+};
+
+/** How many of the words LiteParse read on a page are in none of the page's nodes. */
+function missingWords(page: LiteParsePage, nodes: RootContent[]): number {
+  const written = wordsOf(nodes.map(textIn).join(" "));
+  const whole = new Set(written);
+  // A word can be cut at the end of a line on the page and be whole in the text, or the reverse.
+  const run = written.join("");
+  const read = new Set((page.textItems ?? []).flatMap((item) => wordsOf(item.text)));
+  return [...read].filter((word) => !whole.has(word) && !run.includes(word)).length;
 }
 
 /** Maps a LiteParse result to a converter result; pure and deterministic. */
@@ -366,6 +395,7 @@ export function mapLiteParse(
     }
     const blocks = joinTableLines(joinSplitLines(page), page);
     const links = linksOn(page);
+    const first = tree.children.length;
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i] as LayoutBlock;
       const id = () => locate(pageNum, block.bbox);
@@ -443,6 +473,14 @@ export function mapLiteParse(
           if (text.trim() !== "") tree.children.push(anchorBlock(paragraphOf(block, links), id()));
         }
       }
+    }
+    const missing = missingWords(page, tree.children.slice(first));
+    if (missing > 0) {
+      warnings.push({
+        code: "text_missing",
+        message: `page ${pageNum} holds ${missing} ${missing === 1 ? "word that is" : "words that are"} not in the text`,
+        anchor: book.add({ page: pageNum }),
+      });
     }
   }
 

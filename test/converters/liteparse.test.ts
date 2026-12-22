@@ -278,7 +278,7 @@ test("native peer: report.pdf gets bbox anchors, and page screenshots only with 
   skip: skipNative,
 }, async () => {
   const doc = await convert(bytes("pdf/report.pdf"));
-  assert.equal(doc.producer.converter, "liteparse@4");
+  assert.equal(doc.producer.converter, "liteparse@5");
   assert.ok(doc.segments.length > 0);
   for (const seg of doc.segments) {
     assert.ok(seg.anchors.length > 0);

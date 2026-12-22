@@ -407,14 +407,14 @@ test("OCR paragraphs a word gap apart are one paragraph, and real columns stay a
   const word = (text: string, x: number, y: number, width: number) => ({
     ...{ text, x, y, width, height: 10, confidence: 0.95 },
   });
-  const paragraph = (text: string, x: number, width: number) => ({
-    ...{ kind: "paragraph", text, bbox: { x, y: 0, width, height: 24 } },
+  const paragraph = (text: string, x: number, width: number, textItemIndices: number[]) => ({
+    ...{ kind: "paragraph", text, bbox: { x, y: 0, width, height: 24 }, textItemIndices },
   });
   const read = (gap: number) => {
     const second = 100 + gap;
     const page = {
       ...{ pageNum: 1, width: 600, height: 800, text: "x", markdown: "" },
-      blocks: [paragraph("one three", 0, 100), paragraph("two *four", second, 100)],
+      blocks: [paragraph("one three", 0, 100, [0, 3]), paragraph("two *four", second, 100, [1, 2])],
       textItems: [
         word("one", 0, 0, 98),
         word("two", second, 1, 90),
@@ -427,6 +427,52 @@ test("OCR paragraphs a word gap apart are one paragraph, and real columns stay a
   };
   assert.equal(read(4), "one two three \\*four\n");
   assert.equal(read(30), "one three\n\ntwo \\*four\n");
+});
+
+/** A page of paragraphs, each one line; `confidence` marks a line that OCR read. */
+const pageOf = (
+  lines: { text: string; x: number; y: number; confidence?: number; block?: false }[],
+) => {
+  const box = ({ x, y }: { x: number; y: number }) => ({ x, y, width: 100, height: 10 });
+  const page = {
+    ...{ pageNum: 1, width: 600, height: 800, text: "x", markdown: "" },
+    blocks: lines.flatMap((line, i) =>
+      line.block === false
+        ? []
+        : [{ kind: "paragraph", text: line.text, bbox: box(line), textItemIndices: [i] }],
+    ),
+    textItems: lines.map((line) => ({
+      ...{ text: line.text.replace(/<[^>]*>/g, ""), ...box(line) },
+      ...(line.confidence === undefined ? {} : { confidence: line.confidence }),
+    })),
+  };
+  return { totalPages: 1, pages: [page], images: [], screenshots: [], pageErrors: [] };
+};
+
+test("a picture with text in it does not cost the page its own text", () => {
+  const { tree, warnings } = mapLiteParse(
+    pageOf([
+      { text: "geom_hex", x: 0, y: 0 },
+      { text: "geom_path", x: 102, y: 0 },
+      { text: "logo", x: 204, y: 0, confidence: 0.9 },
+      { text: "Basics", x: 306, y: 0 },
+    ]),
+  );
+  assert.equal(toMarkdown(tree, toMarkdownOptions), "geom_hex\n\ngeom_path\n\nlogo\n\nBasics\n");
+  assert.deepEqual(warnings, []);
+});
+
+test("words of a page that are in none of its blocks give a warning", () => {
+  const found = (lines: Parameters<typeof pageOf>[0]) =>
+    canonical(pageOf(lines)).warnings.map((w) => [w.code, w.message]);
+  const line = { text: "See note<sup>1</sup> and 19<sup>th</sup>", x: 0, y: 0 };
+  assert.deepEqual(found([line]), []);
+  assert.deepEqual(found([line, { text: "Real economy", x: 0, y: 50, block: false }]), [
+    ["text_missing", "page 1 holds 2 words that are not in the text"],
+  ]);
+  assert.deepEqual(found([line, { text: "Real", x: 0, y: 50, block: false }]), [
+    ["text_missing", "page 1 holds 1 word that is not in the text"],
+  ]);
 });
 
 test("links are matched to the words under them, and symbol bullets become a list", () => {

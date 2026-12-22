@@ -36,6 +36,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `page_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
 | `pages_selected`                                                             | Only the pages asked for with `pages` are here                    |
 | `repeated_text_dropped`                                                      | A very long PDF lost repeated lines; convert it with `liteparse`  |
+| `text_missing`                                                               | A PDF page or image holds words that are not in the text; for a PDF, try `converter: "pdf"` |
 | `ocr_low_confidence`                                                         | OCR text on that page is likely wrong; do not quote it            |
 | `formula_not_cached`                                                         | Formula cells are blank: the file was saved without results       |
 | `cell_formats_ignored`                                                       | Cells hold raw values, such as `0.123` for `12.3%`                |
