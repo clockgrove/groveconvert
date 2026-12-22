@@ -1,0 +1,181 @@
+{
+  "liteparse/invoices.pdf": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "liteparse/invoices-scan.tif": {
+    "text": 1,
+    "clean": 1,
+    "order": 0.932,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 0
+  },
+  "anydoc/invoices.docx": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "liteparse/policy.pdf": {
+    "text": 1,
+    "clean": 0.978,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "anydoc/policy.docx": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "anydoc/policy.odt": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "anydoc/policy.rtf": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "html/policy.html": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "liteparse/paper.pdf": {
+    "text": 0.994,
+    "clean": 0.989,
+    "order": 0.994,
+    "numbers": 0.5,
+    "cites": 1
+  },
+  "liteparse/paper-scan.jpg": {
+    "text": 0.994,
+    "clean": 0.994,
+    "order": 0.856,
+    "numbers": 0.5,
+    "cites": 1
+  },
+  "liteparse/statement.pdf": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "liteparse/statement-scan.jpg": {
+    "text": 1,
+    "clean": 1,
+    "order": 0.855,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 0.857
+  },
+  "liteparse/ledger.pdf": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "liteparse/letter-scan.jpg": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1
+  },
+  "liteparse/letter-sideways.jpg": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1
+  },
+  "liteparse/letter-crooked.jpg": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1
+  },
+  "xlsx/workbook.xlsx": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "anydoc/workbook.ods": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "anydoc/deck.pptx": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "anydoc/deck.odp": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "liteparse/deck.pdf": {
+    "text": 1,
+    "clean": 0.921,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 0.96
+  },
+  "html/newsletter.html": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
+  "email/newsletter.eml": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  }
+}

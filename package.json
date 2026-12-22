@@ -37,7 +37,8 @@
     "prepack": "tsc -p tsconfig.build.json",
     "format": "biome format --write .",
     "test": "node --test \"test/**/*.test.ts\"",
-    "corpus": "node corpus/run.ts"
+    "corpus": "node corpus/run.ts",
+    "benchmark": "node benchmark/run.ts"
   },
   "devDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",

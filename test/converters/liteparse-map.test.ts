@@ -402,3 +402,29 @@ test("inline markup in block text becomes Markdown, and escapes and lone marks s
   ]);
   assert.deepEqual(parseInline("<u>a*b*</u>", { cell: true }), [{ type: "text", value: "a*b*" }]);
 });
+
+test("OCR paragraphs a word gap apart are one paragraph, and real columns stay apart", () => {
+  const word = (text: string, x: number, y: number, width: number) => ({
+    ...{ text, x, y, width, height: 10, confidence: 0.95 },
+  });
+  const paragraph = (text: string, x: number, width: number) => ({
+    ...{ kind: "paragraph", text, bbox: { x, y: 0, width, height: 24 } },
+  });
+  const read = (gap: number) => {
+    const second = 100 + gap;
+    const page = {
+      ...{ pageNum: 1, width: 600, height: 800, text: "x", markdown: "" },
+      blocks: [paragraph("one three", 0, 100), paragraph("two *four", second, 100)],
+      textItems: [
+        word("one", 0, 0, 98),
+        word("two", second, 1, 90),
+        word("*four", second + 2, 14, 98),
+        word("three", 0, 14, 100),
+      ],
+    };
+    const result = { totalPages: 1, pages: [page], images: [], screenshots: [], pageErrors: [] };
+    return toMarkdown(mapLiteParse(result).tree, toMarkdownOptions);
+  };
+  assert.equal(read(4), "one two three \\*four\n");
+  assert.equal(read(30), "one three\n\ntwo \\*four\n");
+});

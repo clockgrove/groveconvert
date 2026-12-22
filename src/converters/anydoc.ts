@@ -503,6 +503,9 @@ function block(b: Blk, ctx: Ctx): RootContent[] {
     }
     case "paragraph": {
       const children = phrasing(b.content, ctx);
+      // A page break comes as a line break at the edge of its paragraph.
+      while (children.at(-1)?.type === "break") children.pop();
+      while (children[0]?.type === "break") children.shift();
       return children.length === 0 ? [] : [{ type: "paragraph", children }];
     }
     case "list": {

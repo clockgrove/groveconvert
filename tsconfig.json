@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "test", "corpus"]
+  "include": ["src", "test", "corpus", "benchmark"]
 }
