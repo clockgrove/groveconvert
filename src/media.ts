@@ -9,6 +9,8 @@ export type {
   MediaSource,
 } from "./media/ffmpeg.ts";
 export { ffmpegRunner } from "./media/ffmpeg.ts";
+export type { MediaHeader } from "./header.ts";
+export { readHeader } from "./header.ts";
 export { mediaHeadBytes, mediaKind } from "./media/kind.ts";
 export type {
   DecodeAudioOptions,
