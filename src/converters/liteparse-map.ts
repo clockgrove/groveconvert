@@ -214,6 +214,12 @@ interface Item {
 
 const levelOf = (item: Item): number => Math.max(1, Math.trunc(item.block.level ?? 1));
 
+/** The number a list item is printed with; undefined for `iv.`, `b)`, `1.2` and bullets. */
+const numberOf = (item: Item): number | undefined => {
+  const digits = /^\s*\(?(\d{1,9})[.)]*\s*$/.exec(item.block.marker ?? "")?.[1];
+  return digits === undefined ? undefined : Number(digits);
+};
+
 /** Builds the list that starts at `items[from]` at nesting `base`; returns it with the next index. */
 function buildList(items: Item[], from: number, base: number, links: PageLink[]): [List, number] {
   const first = items[from] as Item;
@@ -238,6 +244,9 @@ function buildList(items: Item[], from: number, base: number, links: PageLink[])
       continue;
     }
     if (base === 1 && list.children.length > 0 && (item.block.ordered === true) !== ordered) break;
+    // Markdown counts on from the first number, so a printed number that skips starts a new list.
+    const number = ordered && list.children.length > 0 ? numberOf(item) : undefined;
+    if (number !== undefined && number !== (list.start ?? 1) + list.children.length) break;
     list.children.push(
       anchorBlock(
         {
@@ -308,7 +317,8 @@ function joinSplitLines(page: LiteParsePage): LayoutBlock[] {
   const split = (a: Rect, b: Rect): boolean => {
     const gap = Math.max(a.x, b.x) - Math.min(right(a), right(b));
     const shared = Math.min(bottom(a), bottom(b)) - Math.max(a.y, b.y);
-    return gap < lineHeight && shared > lineHeight / 2;
+    // A word without tall letters, such as "on", is lower than its line.
+    return gap < lineHeight && shared > Math.min(lineHeight, a.height, b.height) / 2;
   };
 
   const out: { block: LayoutBlock; words: Word[] | undefined }[] = [];
@@ -360,14 +370,22 @@ const textIn = (node: RootContent): string => {
   return (node.children as RootContent[]).map(textIn).join(apart ? " " : "");
 };
 
-/** How many of the words LiteParse read on a page are in none of the page's nodes. */
+/** Words looked up inside others on one page, so that a hostile page cannot take minutes. */
+const MAX_LOOKUPS = 2_000;
+
+/** How many different words LiteParse read on a page and are in none of the page's nodes. */
 function missingWords(page: LiteParsePage, nodes: RootContent[]): number {
   const written = wordsOf(nodes.map(textIn).join(" "));
   const whole = new Set(written);
   // A word can be cut at the end of a line on the page and be whole in the text, or the reverse.
   const run = written.join("");
+  // Markdown numbers its own lists, so a marker such as `iv.` is not kept.
+  const markers = new Set((page.blocks ?? []).flatMap((b) => wordsOf(b.marker ?? "")));
   const read = new Set((page.textItems ?? []).flatMap((item) => wordsOf(item.text)));
-  return [...read].filter((word) => !whole.has(word) && !run.includes(word)).length;
+  return [...read]
+    .filter((word) => !whole.has(word) && !markers.has(word))
+    .slice(0, MAX_LOOKUPS)
+    .filter((word) => !run.includes(word)).length;
 }
 
 /** Maps a LiteParse result to a converter result; pure and deterministic. */
@@ -478,7 +496,7 @@ export function mapLiteParse(
     if (missing > 0) {
       warnings.push({
         code: "text_missing",
-        message: `page ${pageNum} holds ${missing} ${missing === 1 ? "word that is" : "words that are"} not in the text`,
+        message: `page ${pageNum} holds ${missing} or more words missing from the text`,
         anchor: book.add({ page: pageNum }),
       });
     }
