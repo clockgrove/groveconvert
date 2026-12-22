@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import msgModule from "@kenjiuno/msgreader";
 import type { PhrasingContent, Root, RootContent } from "mdast";
@@ -6,21 +5,14 @@ import PostalMime from "postal-mime";
 import { deEncapsulateSync } from "rtf-stream-parser";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
-import type { Asset, CanonicalDocument, DocumentMetadata, Warning } from "../document.ts";
-import { ConvertError, refuse } from "../errors.ts";
+import type { DocumentMetadata, Warning } from "../document.ts";
+import { ConvertError } from "../errors.ts";
 import { decodeHtml } from "../text.ts";
+import { type EmbeddedFile, convertEmbedded } from "./embedded.ts";
 import { anchorSections, htmlToMdast, toRfc3339 } from "./html.ts";
 
 const EML = "message/rfc822";
 const MSG = "application/vnd.ms-outlook";
-
-interface Attachment {
-  name: string;
-  mediaType: string;
-  bytes: Uint8Array;
-  /** Referenced from the body by content id; kept as an asset only. */
-  inline: boolean;
-}
 
 interface Parsed {
   subject?: string;
@@ -32,7 +24,7 @@ interface Parsed {
   inReplyTo?: string;
   html?: string;
   text?: string;
-  attachments: Attachment[];
+  attachments: EmbeddedFile[];
   warnings: Warning[];
 }
 
@@ -208,10 +200,6 @@ function paragraphs(text: string): RootContent[] {
   return blocks;
 }
 
-function errorCode(error: unknown): string {
-  return error instanceof ConvertError ? error.code : "convert_failed";
-}
-
 async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
   let parsed: Parsed;
   try {
@@ -223,13 +211,6 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
       { converter: "email" },
       { cause },
     );
-  }
-
-  const total = parsed.attachments.reduce((n, a) => n + a.bytes.byteLength, 0);
-  if (total > input.limits.maxInflatedBytes) {
-    throw refuse("maxInflatedBytes", "The attachments are larger than the allowed size.", {
-      converter: "email",
-    });
   }
 
   const book = new AnchorBook();
@@ -249,64 +230,14 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
     if (!block.data?.anchors?.length) anchorBlock(block, book.add({ section: "body" }));
   }
 
-  const assets: Asset[] = [];
-  const assetBytes = input.keepAssets ? new Map<string, Uint8Array>() : undefined;
-  const children: CanonicalDocument[] = [];
-  const convertChild =
-    input.depth < input.limits.maxAttachmentDepth ? input.convertChild : undefined;
-  let depthWarned = false;
-  for (const [i, att] of parsed.attachments.entries()) {
-    const sha256 = createHash("sha256").update(att.bytes).digest("hex");
-    assets.push({
-      id: `att${i + 1}`,
-      name: att.name,
-      mediaType: att.mediaType,
-      byteLength: att.bytes.byteLength,
-      sha256,
-    });
-    assetBytes?.set(sha256, att.bytes);
-    if (att.inline) continue;
-    if (input.depth >= input.limits.maxAttachmentDepth) {
-      if (!depthWarned) {
-        depthWarned = true;
-        warnings.push({
-          code: "max_attachment_depth",
-          message: `Attachments were not converted: the attachment depth limit is ${input.limits.maxAttachmentDepth}.`,
-        });
-      }
-    } else if (convertChild) {
-      try {
-        children.push((await input.convertChild?.({ bytes: att.bytes, name: att.name })) as never);
-      } catch (error) {
-        warnings.push({
-          code: "attachment_not_converted",
-          message: `Attachment "${att.name}" was not converted (${errorCode(error)}).`,
-        });
-      }
-    }
-  }
-
-  if (assets.length > 0) {
-    const id = book.add({ section: "attachments" });
-    const heading: RootContent = {
-      type: "heading",
-      depth: 2,
-      children: [{ type: "text", value: "Attachments" }],
-    };
-    const list: RootContent = {
-      type: "list",
-      ordered: false,
-      spread: false,
-      children: assets.map((a) => ({
-        type: "listItem",
-        spread: false,
-        children: [{ type: "paragraph", children: [{ type: "text", value: a.name }] }],
-      })),
-    };
-    anchorBlock(heading, id);
-    anchorBlock(list, id);
-    tree.children.push(heading, list);
-  }
+  const { blocks, assets, assetBytes, children, ...attached } = await convertEmbedded(
+    input,
+    parsed.attachments,
+    book,
+    { heading: "Attachments", converter: "email" },
+  );
+  tree.children.push(...blocks);
+  warnings.push(...attached.warnings);
 
   const metadata: Omit<DocumentMetadata, "mediaType"> = {};
   const title = parsed.subject ?? htmlTitle;

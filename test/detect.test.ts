@@ -167,9 +167,11 @@ test("a legacy type is named from the compound file's directory, not from text i
   assert.equal(other.details.mediaType, "application/x-cfb");
 });
 
-test("an unrecognised zip is unsupported", async () => {
-  const e = await unsupported(zipSync({ "a.txt": x }));
-  assert.equal(e.details.mediaType, "application/zip");
+test("a plain zip is an archive; iWork and unknown Office packages are not", async () => {
+  assert.equal(await detectMediaType(zipSync({ "a.txt": x })), "application/zip");
+  for (const names of [["Index/Document.iwa"], ["[Content_Types].xml", "visio/document.xml"]]) {
+    await unsupported(zipSync(Object.fromEntries(names.map((n) => [n, x]))));
+  }
 });
 
 test("decodeText honours BOM, hint, UTF-8, then the detected legacy encoding", () => {

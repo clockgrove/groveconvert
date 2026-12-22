@@ -62,7 +62,7 @@ In TypeScript, type it as `Converter` from the package and install `@types/mdast
 
 ## Start from a built-in when you can
 
-The built-in converters are exported (`csvConverter`, `xlsxConverter`, `htmlConverter`, `markdownConverter`, `captionsConverter`, `emailConverter`, `anydocConverter`, `pdfConverter`, `liteparseConverter`, `textConverter`). To change how a format is written, not how it is read, call one inside your own `convert` and edit its tree. You keep its encoding detection, warnings and metadata:
+The built-in converters are exported (`csvConverter`, `xlsxConverter`, `htmlConverter`, `markdownConverter`, `captionsConverter`, `emailConverter`, `anydocConverter`, `pdfConverter`, `liteparseConverter`, `textConverter`, `calendarConverter`, `archiveConverter`). To change how a format is written, not how it is read, call one inside your own `convert` and edit its tree. You keep its encoding detection, warnings and metadata:
 
 ```js
 // csv-no-table.mjs

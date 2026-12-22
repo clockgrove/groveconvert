@@ -125,15 +125,15 @@ await convert(scan, { ocr: { tessdataPath: "/opt/tessdata", language: "eng+deu" 
 
 Input is untrusted, so every conversion is bounded. Pass `limits` to change a bound for one call.
 
-| Limit                | Default             | Bounds                                                                            |
-| -------------------- | ------------------- | --------------------------------------------------------------------------------- |
-| `maxBytes`           | 104857600 (100 MiB) | Input size. Also each attachment's size.                                          |
-| `maxZipEntries`      | 10000               | Entries in a zip container (Office Open XML, OpenDocument, EPUB).                 |
-| `maxInflatedBytes`   | 536870912 (512 MiB) | Total size after inflating a container, and total size of an email's attachments. |
-| `maxAttachmentDepth` | 3                   | Attachments inside attachments. The top-level file is depth 0.                    |
-| `maxPages`           | 10000               | Counted pages, slides or sheets.                                                  |
-| `timeoutMs`          | 60000               | Time for one call, in milliseconds.                                               |
-| `maxMemoryMb`        | 1024                | Memory for the call, in MiB.                                                      |
+| Limit                | Default             | Bounds                                                                                    |
+| -------------------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| `maxBytes`           | 104857600 (100 MiB) | Input size. Also each attachment's size.                                                  |
+| `maxZipEntries`      | 10000               | Entries in a zip container (Office Open XML, OpenDocument, EPUB) or an archive.           |
+| `maxInflatedBytes`   | 536870912 (512 MiB) | Total size after inflating a container, and total size of an email's attachments.         |
+| `maxAttachmentDepth` | 3                   | Attachments inside attachments, and files inside archives. The top-level file is depth 0. |
+| `maxPages`           | 10000               | Counted pages, slides or sheets.                                                          |
+| `timeoutMs`          | 60000               | Time for one call, in milliseconds.                                                       |
+| `maxMemoryMb`        | 1024                | Memory for the call, in MiB.                                                              |
 
 `defaultLimits` exports these values, frozen.
 
@@ -167,8 +167,8 @@ The media type comes from the bytes. The file name and `hints.mediaType` matter 
 
 1. PDF, RTF, WAV, MP3, MP4, PNG, JPEG, TIFF, WebP, BMP, GIF and AVIF (the `avif` and `avis` brands) by their signatures.
 2. Compound binary files (the legacy Office container): DOC, PPT, XLS and Outlook MSG. Any other, including Excel 95 and older, fails with `unsupported_media`.
-3. Zip files by their entries: DOCX, DOCM, PPTX, PPTM, XLSX, XLSM, XLSB, ODT, ODS, ODP, EPUB. A macro-enabled file is told apart by its macro part. Any other zip fails with `unsupported_media`.
-4. Text, by file extension first (Markdown, CSV, TSV, HTML, EML, WebVTT, SRT, SVG, JSON, XML, YAML and close relatives such as `.jsonl` and `.rss`), then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, email headers, an XML declaration). Any other text, such as a log or source code, is `text/plain`.
+3. Zip files by their entries: DOCX, DOCM, PPTX, PPTM, XLSX, XLSM, XLSB, ODT, ODS, ODP, EPUB. A macro-enabled file is told apart by its macro part. A zip that is none of these is an archive, except that Apple iWork files and Office packages of other kinds, such as Visio, fail with `unsupported_media`. Tar and gzip files are archives too.
+4. Text, by file extension first (Markdown, CSV, TSV, HTML, EML, WebVTT, SRT, SVG, JSON, XML, YAML, iCalendar, mbox and close relatives such as `.jsonl` and `.rss`), then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, `BEGIN:VCALENDAR`, an mbox `From ` line, email headers, an XML declaration). Any other text, such as a log or source code, is `text/plain`.
 
 Anything else fails with `unsupported_media`: other image types, an empty file, text with control characters that no text holds, and text under the name of a binary format, such as `report.pdf`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts AVIF it fails with `converter_missing`.
 
@@ -222,7 +222,7 @@ A `Converter` turns bytes of the media types it accepts into a Markdown tree wit
 | `estimate(input)`     | Returns an `Estimate` without converting.                                                                                                                                                                                                                                                                |
 | `convert(input)`      | Returns a `ConverterResult`: an mdast tree, anchors, warnings, assets and optional metadata and children.                                                                                                                                                                                                |
 
-When `ConverterInput.keepAssets` is true, return the bytes of each listed asset in `ConverterResult.assetBytes`, a `Map<string, Uint8Array>` keyed by `sha256`. A converter that ignores `keepAssets` is allowed: its assets have no entry. The built-in `anydoc` (office and EPUB images) and `email` (attachments) converters return their bytes.
+When `ConverterInput.keepAssets` is true, return the bytes of each listed asset in `ConverterResult.assetBytes`, a `Map<string, Uint8Array>` keyed by `sha256`. A converter that ignores `keepAssets` is allowed: its assets have no entry. The built-in `anydoc` (office and EPUB images) `email` (attachments) and `archive` (files) converters return their bytes.
 
 `ConverterInput.signal`, when the caller passed one, ends the call; hand it to any request or child process.
 
@@ -248,6 +248,8 @@ The built-in converters are all local, free and deterministic:
 | `anydoc`    | DOC, DOCX, DOCM, PPT, PPTX, PPTM, XLS, XLSB, ODT, ODS, ODP, RTF, EPUB |
 | `email`     | EML, MSG                                                              |
 | `text`      | Plain text, logs, source code, JSON, XML, YAML                        |
+| `calendar`  | iCalendar                                                             |
+| `archive`   | ZIP, TAR, GZIP, mbox                                                  |
 
 The LiteParse converter is a regular dependency, pinned to exactly `2.26.0`; it is unavailable only when it cannot load here, such as with no prebuilt binary for the platform. See [formats.md](formats.md#pdf-and-images-with-liteparse). For PDF the order is `liteparse`, `pdf`; name `pdf` to keep the text-layer engine.
 
@@ -515,7 +517,7 @@ These work on any canonical document, just converted or read back from a store.
 | `azureDocumentIntelligenceConverter`, `azureContentUnderstandingConverter`, `googleDocumentAiConverter`, `textractConverter`, `contextDevConverter`, `jinaReaderConverter`, `mistralOcrConverter`, `reductoConverter`, `visionConverter`, `visionPrompt` | The [hosted converters](#hosted-converters) and the fixed prompts of the vision one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `memoryCache`, `directoryCache`, `cacheKey`, `priceTable`                                                                                                                                                                                                | The [cache](#caching) constructors and key, and the price table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `AnchorBook`                                                                                                                                                                                                                                             | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `textConverter`                                                                   | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `textConverter`, `calendarConverter`, `archiveConverter`                          | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Types                                                                                                                                                                                                                                                    | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `PageRanges`, `Chunk`, `ChunkOptions`, `OutlineEntry`, `BlockKind`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`, `HostedOptions`, `AzureOptions`, `AzureDocumentIntelligenceOptions`, `AzureContentUnderstandingOptions`, `GoogleDocumentAiOptions`, `TextractOptions`, `ContextDevOptions`, `JinaReaderOptions`, `MistralOcrOptions`, `ReductoOptions`, `VisionOptions`, `VisionRoute`, `ConversionCache`, `CachedConversion`, `CacheKeyParts`, `PriceEntry`, `PriceQuote`, `Retention`. |
 
 ## Public declarations
@@ -695,6 +697,10 @@ export declare class Registry {
 
 ```ts
 export declare const anydocConverter: Converter;
+
+export declare const archiveConverter: Converter;
+
+export declare const calendarConverter: Converter;
 
 export declare const captionsConverter: Converter;
 

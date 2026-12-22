@@ -57,6 +57,7 @@ export interface DocumentWithAssets {
 }
 
 const zipTypes = new Set([
+  "application/zip",
   "application/epub+zip",
   "application/vnd.oasis.opendocument.text",
   "application/vnd.oasis.opendocument.spreadsheet",
