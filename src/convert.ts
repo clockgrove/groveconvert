@@ -19,10 +19,7 @@ import { toCanonical } from "./serialize.ts";
 import { scanZip } from "./zip.ts";
 
 export type ConvertInput =
-  | Uint8Array
-  | ArrayBuffer
-  | ReadableStream<Uint8Array>
-  | AsyncIterable<Uint8Array>;
+  Uint8Array | ArrayBuffer | ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>;
 
 export interface ConvertOptions {
   /** File name; its extension helps tell text formats apart. */
