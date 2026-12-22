@@ -1,5 +1,5 @@
 export type Provider = "cuda" | "coreml" | "dml" | "cpu";
-export type Device = "auto" | "cpu";
+export type Device = "auto" | "cpu" | "coreml";
 
 export interface DeviceReport {
   component: "whisper" | "parakeet" | "silero";
@@ -16,8 +16,9 @@ export function pickProvider(
   device: Device,
   host: { platform: string; arch: string } = process,
 ): Provider {
-  if (device === "cpu") return "cpu";
-  if (host.platform === "darwin" && host.arch === "arm64") return "coreml";
+  // Core ML was slower than the CPU for every speech model where both were timed, so it runs only when named.
+  if (device === "coreml" && host.platform === "darwin" && host.arch === "arm64") return "coreml";
+  if (device !== "auto") return "cpu";
   if (host.platform === "linux" && host.arch === "x64") return "cuda";
   if (host.platform === "win32" && host.arch === "x64") return "dml";
   return "cpu";

@@ -314,8 +314,26 @@ test("a model that fails on the accelerator runs on the CPU, for all calls at on
   assert.deepEqual(loads, ["cuda", "cpu"]);
 });
 
-test("each machine's accelerator is tried first, unless the caller wants the CPU", () => {
-  assert.equal(pickProvider("auto", { platform: "darwin", arch: "arm64" }), "coreml");
+test("Whisper warns on a processor that gets its sums wrong", async () => {
+  for (const exact of [true, false]) {
+    const heard = [{ startS: 0, endS: 1, text: "Hello." }];
+    const engine = {
+      transcribe: async () => heard,
+      detectLanguage: async () => "en",
+      exact: () => exact,
+    };
+    const out = await whisperTranscriber(about, engine).transcribe(sound(2));
+    assert.deepEqual(
+      out.warnings.map((w) => w.code),
+      exact ? [] : ["speech_may_be_missing"],
+    );
+  }
+});
+
+test("each machine's best device is tried first, unless the caller names one", () => {
+  assert.equal(pickProvider("auto", { platform: "darwin", arch: "arm64" }), "cpu");
+  assert.equal(pickProvider("coreml", { platform: "darwin", arch: "arm64" }), "coreml");
+  assert.equal(pickProvider("coreml", { platform: "linux", arch: "x64" }), "cpu");
   assert.equal(pickProvider("auto", { platform: "linux", arch: "x64" }), "cuda");
   assert.equal(pickProvider("auto", { platform: "win32", arch: "x64" }), "dml");
   assert.equal(pickProvider("auto", { platform: "linux", arch: "arm64" }), "cpu");
