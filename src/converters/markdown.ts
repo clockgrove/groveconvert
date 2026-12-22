@@ -58,7 +58,7 @@ function readFrontmatter(source: string, warnings: Warning[]): Metadata {
       metadata.created ??= dateText(value);
     } else if (lower === "modified" && dateText(value)) {
       metadata.modified = dateText(value);
-    } else if (["string", "number", "boolean"].includes(typeof value)) {
+    } else if (typeof value === "string" || typeof value === "boolean" || Number.isFinite(value)) {
       properties[key] = value as string | number | boolean;
     } else if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
       properties[key] = value as string[];

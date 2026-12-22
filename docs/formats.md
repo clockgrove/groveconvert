@@ -92,7 +92,9 @@ The page count is exact, so `maxPages` applies.
 - **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`.
 - **Metadata:** `title`, `authors`, `language`, `created`, `modified` from the package's document properties, and `pageCount` when the package declares one. RTF and DOC have no package, so they get none.
 - **Assets:** embedded images, with `name`, `mediaType`, `byteLength` and `sha256`.
-- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the file holds only images, whose text is not read, or the parser finds no text to read and the content needs OCR. `hidden_text_kept` when a DOCX has text marked hidden, which is kept.
+- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the file holds only images, whose text is not read, or the parser finds no text to read and the content needs OCR. `hidden_text_kept` when a DOCX has text marked hidden, which is kept. `comments_ignored` with the number of comments in a DOCX or ODT, which are left out.
+- **Superscripts and subscripts** in DOCX, ODT and PPTX become `<sup>` and `<sub>`, so 10⁶ does not read as 106. In RTF, DOC and EPUB they read as plain text.
+- **Tracked changes:** inserted text is kept, and deleted text in a DOCX or RTF is left out.
 
 ## Presentations: PPT, PPTX, PPTM, ODP
 
@@ -149,6 +151,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 ## Captions: WebVTT, SRT
 
 - **Anchors:** `{ startS, endS }` in seconds, one per cue. Each cue becomes a paragraph; line breaks inside a cue are kept.
+- **Rolling captions:** automatic captions often show each line twice or more as it moves up the screen. When most cues repeat the end of the cue before, the repeated lines are left out, and so are cues with nothing new.
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
 - **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue.
 

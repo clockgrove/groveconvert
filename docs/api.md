@@ -139,6 +139,8 @@ Input is untrusted, so every conversion is bounded. Pass `limits` to change a bo
 
 Each value must be a non-negative integer; `timeoutMs` and `maxMemoryMb` must be positive. Any other value fails the call with `input_refused`, `details.limit` naming the limit and `details.reason: "invalid_limit"`, before the input is read.
 
+An input or option of the wrong type, such as a file path in place of its bytes, rejects with a `TypeError` that names it.
+
 How each limit applies:
 
 - `maxBytes` is checked while the input is read.

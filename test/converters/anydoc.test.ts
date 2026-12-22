@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { convert } from "../../src/convert.ts";
 import { anydocConverter } from "../../src/converters/anydoc.ts";
 import type { CanonicalDocument } from "../../src/document.ts";
@@ -404,4 +404,92 @@ test("hidden slides and hidden Word text are kept and named in a warning", async
     edit("report.docx", "word/document.xml", /<w:r>/, '<w:r><w:rPr><w:vanish w:val="0"/></w:rPr>'),
   );
   assert.ok(!shown.warnings.some((w) => w.code === "hidden_text_kept"));
+});
+
+/** A fixture with one part changed. */
+function edited(file: string, part: string, edit: (xml: string) => string, more = {}): Uint8Array {
+  const files = unzipSync(bytesOf(file));
+  const xml = strFromU8(files[part] as Uint8Array);
+  const changed = edit(xml);
+  assert.notEqual(changed, xml);
+  return zipSync({ ...files, ...more, [part]: strToU8(changed) });
+}
+
+test("superscripts and subscripts of a DOCX, ODT and PPTX become <sup> and <sub>", async () => {
+  const run = (text: string, align?: string) =>
+    `<w:r>${align ? `<w:rPr><w:b/><w:vertAlign w:val="${align}"/></w:rPr>` : ""}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const docx = await convert(
+    edited("report.docx", "word/document.xml", (xml) =>
+      xml.replace(
+        "</w:body>",
+        // The first setting is on the paragraph mark, which is not text.
+        `<w:p><w:pPr><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:pPr>${run("10")}${run("6", "superscript")}${run(" H")}${run("2", "subscript")}${run("O")}${run("x", "baseline")}</w:p></w:body>`,
+      ),
+    ),
+    { name: "a.docx" },
+  );
+  assert.match(docx.markdown, /^10<sup>\*\*6\*\*<\/sup> H<sub>\*\*2\*\*<\/sub>O\*\*x\*\*$/m);
+
+  const odt = await convert(
+    edited("notes.odt", "content.xml", (xml) =>
+      xml
+        .replace(
+          "<office:body>",
+          '<office:automatic-styles xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><style:style style:name="Up9" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style><style:style style:name="Down9" style:family="text"><style:text-properties style:text-position="-33% 58%"/></style:style></office:automatic-styles><office:body>',
+        )
+        .replace(
+          "</office:text>",
+          '<text:p>10<text:span text:style-name="Up9">6</text:span> H<text:span text:style-name="Down9">2</text:span>O</text:p></office:text>',
+        ),
+    ),
+    { name: "a.odt" },
+  );
+  assert.match(odt.markdown, /^10<sup>6<\/sup> H<sub>2<\/sub>O$/m);
+
+  const pptx = await convert(
+    edited("update.pptx", "ppt/slides/slide1.xml", (xml) =>
+      xml.replace(
+        "</a:p>",
+        '<a:r><a:rPr lang="en"/><a:t> 10</a:t></a:r><a:r><a:rPr lang="en" baseline="30000"/><a:t>6</a:t></a:r></a:p>',
+      ),
+    ),
+    { name: "a.pptx" },
+  );
+  assert.match(pptx.markdown, / 10<sup>6<\/sup>/);
+  // The marks never reach a section name.
+  for (const doc of [docx, odt, pptx]) assert.doesNotMatch(JSON.stringify(doc), /[\uE5B1-\uE5B3]/);
+});
+
+test("comments in a DOCX or ODT are left out with a warning", async () => {
+  const odt = await convert(
+    edited("notes.odt", "content.xml", (xml) =>
+      xml.replace(
+        "</office:text>",
+        '<text:p>Before<office:annotation office:name="1"><dc:creator>Bob</dc:creator><text:p>check this</text:p></office:annotation> after.</text:p></office:text>',
+      ),
+    ),
+    { name: "a.odt" },
+  );
+  assert.match(odt.markdown, /^Before after\.$/m);
+  const docx = await convert(
+    zipSync({
+      ...unzipSync(bytesOf("report.docx")),
+      "word/comments.xml": strToU8(
+        '<w:comments><w:comment w:id="0" w:author="Bob"><w:p/></w:comment></w:comments>',
+      ),
+    }),
+    { name: "a.docx" },
+  );
+  for (const doc of [odt, docx]) {
+    assert.deepEqual(
+      doc.warnings.map((w) => [w.code, w.message]),
+      [["comments_ignored", "1 comment(s) were left out."]],
+    );
+  }
+});
+
+test("text that RTF marks as deleted is left out", async () => {
+  const rtf = String.raw`{\rtf1\ansi Keep {\b\deleted gone {\i too} \'e9 \} }this {\deleted no\deleted0  yes} {\bin3 }}{ \{end\}\par}`;
+  const doc = await convert(strToU8(rtf), { name: "a.rtf" });
+  assert.equal(doc.markdown.replace(/ +/g, " "), "Keep this yes {end}\n");
 });

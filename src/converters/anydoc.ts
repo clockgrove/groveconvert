@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Format } from "@firecrawl/anydoc-wasm";
-import { strFromU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type {
   BlockContent,
   FootnoteDefinition,
@@ -24,6 +24,13 @@ import { unescapeXml } from "../xml.ts";
 import { inPages } from "../pages.ts";
 import { scanZip, zipEntryNames } from "../zip.ts";
 import { a1Column } from "./csv.ts";
+import {
+  markDrawing,
+  prepareOffice,
+  scripts,
+  withoutMarks,
+  withoutRtfDeletions,
+} from "./office-text.ts";
 import { xlsSheets } from "./xls.ts";
 
 type Anydoc = typeof import("@firecrawl/anydoc-wasm");
@@ -411,6 +418,7 @@ export const plain = (inlines: readonly Inl[] | undefined): string =>
       return "";
     })
     .join("")
+    .replace(/[\uE5B1-\uE5B3]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -460,7 +468,7 @@ function phrasing(inlines: readonly Inl[] | undefined, ctx: Ctx): PhrasingConten
           i++;
           text += list[i]?.text ?? "";
         }
-        if (text !== "") out.push(...styled(text, inl.style));
+        if (text !== "") out.push(...scripts(text, (part) => styled(part, inl.style)));
         break;
       }
       case "link": {
@@ -520,7 +528,7 @@ function cellContent(blocks: readonly Blk[], ctx: Ctx): PhrasingContent[] {
   };
   for (const b of blocks) {
     if (b.content) add(phrasing(b.content, ctx));
-    else if (b.text !== undefined) add([{ type: "text", value: b.text }]);
+    else if (b.text !== undefined) add([{ type: "text", value: withoutMarks(b.text) }]);
     else if (b.list) for (const item of b.list.items) add(cellContent(item.blocks, ctx));
     else if (b.blocks) add(cellContent(b.blocks, ctx));
     else if (b.table) {
@@ -812,6 +820,7 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   const hidden = new Set<number>();
   parts.forEach((name, i) => {
     const part = files[name];
+    if (part) rest[name] = strToU8(markDrawing(strFromU8(part)));
     if (part && /<(?:\w+:)?sld\b[^>]*\sshow="(?:0|false)"/.test(strFromU8(part))) hidden.add(i);
   });
   return {
@@ -916,6 +925,7 @@ export const anydocConverter: Converter = {
     }
     const mapper = new Mapper(input.keepAssets === true);
     const warnings = mapper.warnings;
+    let comments = 0;
     const parse = (bytes: Uint8Array): Doc => anydoc.toDocument(bytes, format);
 
     try {
@@ -956,7 +966,15 @@ export const anydocConverter: Converter = {
             converter: "anydoc",
           });
       } else {
-        const bytes = input.mediaType === XLSB ? standardXlsbBundles(input.bytes) : input.bytes;
+        let bytes = input.bytes;
+        if (input.mediaType === XLSB) bytes = standardXlsbBundles(bytes);
+        else if (input.mediaType === RTF) bytes = withoutRtfDeletions(bytes);
+        else if ([DOCX, DOCM, ODT, ODS].includes(input.mediaType)) {
+          const word = isOoxml(input.mediaType);
+          const ready = prepareOffice(bytes, word ? "word" : "odf");
+          bytes = ready.bytes;
+          comments = ready.comments;
+        }
         const xls = input.mediaType === XLS ? xlsSheets(bytes) : undefined;
         const place: Placement =
           input.mediaType === XLS
@@ -986,6 +1004,12 @@ export const anydocConverter: Converter = {
       }
     }
 
+    if (comments > 0) {
+      warnings.push({
+        code: "comments_ignored",
+        message: `${comments} comment(s) were left out.`,
+      });
+    }
     if (info.hiddenSheets?.length) {
       warnings.push({
         code: "hidden_text_removed",

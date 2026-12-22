@@ -88,6 +88,21 @@ export function serialize(tree: Root): { markdown: string; segments: Segment[] }
   return { markdown, segments };
 }
 
+/** Whether an RFC 3339 date-time names a day that exists: `Date.parse` reads February 30 as March 1. */
+function realDate(value: string): boolean {
+  const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)T/.exec(value) ?? [];
+  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  return date.getUTCMonth() + 1 === Number(m) && date.getUTCDate() === Number(d);
+}
+
+/** Metadata comes from the file, so what the format has no place for is left out here. */
+function cleaned(metadata: ConverterResult["metadata"]): ConverterResult["metadata"] {
+  const out = { ...metadata };
+  if (out.created !== undefined && !realDate(out.created)) delete out.created;
+  if (out.modified !== undefined && !realDate(out.modified)) delete out.modified;
+  return out;
+}
+
 /** Serializes the result's tree and assembles the canonical document. */
 export function toCanonical(
   result: ConverterResult,
@@ -98,7 +113,7 @@ export function toCanonical(
   const { markdown, segments } = serialize(result.tree);
   const doc: CanonicalDocument = {
     markdown,
-    metadata: { mediaType, ...result.metadata },
+    metadata: { mediaType, ...cleaned(result.metadata) },
     anchors: result.anchors,
     segments,
     assets: result.assets,

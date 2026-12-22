@@ -86,7 +86,7 @@ const rows: Row[] = [
   {
     file: "html/report.html",
     type: T.html,
-    converter: "html@2",
+    converter: "html@3",
     slices: [
       [{ fragment: "quarterly-report" }, "# Quarterly report"],
       [{ fragment: "results" }, "## Results"],
@@ -133,14 +133,14 @@ const rows: Row[] = [
   {
     file: "captions/talk.vtt",
     type: T.vtt,
-    converter: "captions@1",
+    converter: "captions@2",
     slices: cueSlices,
     markdown: cues,
   },
   {
     file: "captions/talk.srt",
     type: T.srt,
-    converter: "captions@1",
+    converter: "captions@2",
     slices: cueSlices,
     markdown: cues,
   },

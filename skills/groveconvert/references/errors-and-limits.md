@@ -41,7 +41,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `asset_over_limit`, `image_missing`, `page_not_rendered`                     | An asset's bytes, or a page sent to a vision model, are missing   |
 | `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata                 |
 
-`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action, except that for an XLS `hidden_text_removed` names whole hidden sheets that were left out. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
+`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action, except that for an XLS `hidden_text_removed` names whole hidden sheets that were left out. `comments_ignored` counts reviewers' comments in a DOCX or ODT that are not in the Markdown. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
 
 ## Limits
 
