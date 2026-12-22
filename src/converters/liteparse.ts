@@ -9,7 +9,9 @@ import type {
   LiteParseResult,
   PageComplexity,
 } from "../liteparse-types.ts";
-import { loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
+import { type HeifDecoderModule, heifToPng, loadHeifDecoder } from "../heif-decode.ts";
+import { heifPictures } from "../heif.ts";
+import { heifPeer, loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
 import { imageMetadata } from "../image-metadata.ts";
 import { fittingDpi, imagePageArea, refuseHugeImage } from "../image-size.ts";
 import { inPages, targetPages } from "../pages.ts";
@@ -25,10 +27,32 @@ const accepts = [
   "image/jpeg",
   "image/tiff",
   "image/webp",
+  "image/heic",
+  "image/heif",
   "image/bmp",
   "image/gif",
   "image/svg+xml",
 ] as const;
+
+const isHeif = (mediaType: string) => mediaType === "image/heic" || mediaType === "image/heif";
+
+/** Names the pictures of a file with several that were not converted. */
+function skippedPictures(bytes: Uint8Array): string | undefined {
+  const pictures = heifPictures(bytes) ?? [];
+  if (pictures.length < 2) return undefined;
+  const main = Math.max(
+    0,
+    pictures.findIndex((p) => p.primary),
+  );
+  const others = pictures
+    .map((p, i) => ({ n: i + 1, p }))
+    .filter(({ n }) => n !== main + 1)
+    .map(({ n, p }) => `picture ${n} (${p.width} x ${p.height})`);
+  const list =
+    others.length < 2 ? (others[0] ?? "") : `${others.slice(0, -1).join(", ")} or ${others.at(-1)}`;
+  const shown = pictures[main];
+  return `the file holds ${pictures.length} pictures; picture ${main + 1} (${shown?.width} x ${shown?.height}), the main one, was converted, not ${list}`;
+}
 
 const language = /^[A-Za-z0-9_]+$/;
 
@@ -175,9 +199,17 @@ async function parseTiff(
 export function liteparseConverterWith(
   id: string,
   load: () => Promise<LiteParseModule | undefined>,
-  options: { problem?: () => string | undefined; tessdata?: () => Promise<string> } = {},
+  options: {
+    problem?: () => string | undefined;
+    tessdata?: () => Promise<string>;
+    heif?: {
+      load: () => Promise<HeifDecoderModule | undefined>;
+      problem: () => string | undefined;
+    };
+  } = {},
 ): Converter {
   const { problem, tessdata = bundledTessdata } = options;
+  const heif = options.heif ?? { load: loadHeifDecoder, problem: () => peerProblem(heifPeer) };
 
   async function module(): Promise<LiteParseModule> {
     const mod = await load();
@@ -190,6 +222,25 @@ export function liteparseConverterWith(
       );
     }
     return mod;
+  }
+
+  /** The main picture of a HEIC or HEIF file as a PNG, which LiteParse can read. */
+  async function decodeHeif(input: ConverterInput): Promise<Uint8Array> {
+    const decoder = await heif.load();
+    if (!decoder) {
+      const reason =
+        heif.problem() ?? `${heifPeer.name}@${heifPeer.version} is needed: ${heifPeer.install}`;
+      throw new ConvertError(
+        "unavailable",
+        `reading ${input.mediaType} needs ${heifPeer.name}: ${reason}`,
+        { converter: id, mediaType: input.mediaType, reasons: [reason] },
+      );
+    }
+    try {
+      return await heifToPng(decoder, input.bytes);
+    } catch (cause) {
+      throw fail(cause, "decoded");
+    }
   }
 
   function guard(input: ConverterInput): void {
@@ -228,6 +279,7 @@ export function liteparseConverterWith(
     config: LiteParseConfig,
     input: ConverterInput,
   ): Promise<PageComplexity[]> {
+    if (isHeif(input.mediaType)) return [{ pageNumber: 1, needsOcr: true }];
     if (input.mediaType === "image/tiff") {
       const pages = tiffDirectories(input.bytes, input.limits.maxPages);
       if (pages && pages.length > 1) {
@@ -284,6 +336,7 @@ export function liteparseConverterWith(
     async convert(input): Promise<ConverterResult> {
       const mod = await module();
       guard(input);
+      const png = isHeif(input.mediaType) ? await decodeHeif(input) : undefined;
       const language = ocrLanguage(id, input);
       const config = configFor(
         input,
@@ -300,13 +353,13 @@ export function liteparseConverterWith(
         const wanted = config.ocrEnabled && stats.some((s) => s.needsOcr) ? OCR_DPI : DEFAULT_DPI;
         const area = stats.reduce(
           (most, s) => Math.max(most, s.pageArea ?? 0),
-          imagePageArea(input.bytes, input.mediaType),
+          png ? imagePageArea(png, "image/png") : imagePageArea(input.bytes, input.mediaType),
         );
         config.dpi = fittingDpi(wanted, area, input.limits);
         const parsed =
           input.mediaType === "image/tiff" && (tiffDirectories(input.bytes, 2)?.length ?? 0) > 1
             ? await parseTiff(mod, config, input)
-            : await parseUpright(mod, config, input.bytes);
+            : await parseUpright(mod, config, png ?? input.bytes);
         const needsOcr = new Set(stats.filter((s) => s.needsOcr).map((s) => s.pageNumber));
         result = mapLiteParse(parsed, {
           needsOcr,
@@ -335,6 +388,9 @@ export function liteparseConverterWith(
           });
         }
       }
+      const skipped = isHeif(input.mediaType) ? skippedPictures(input.bytes) : undefined;
+      if (skipped !== undefined)
+        result.warnings.push({ code: "pictures_skipped", message: skipped });
       return result;
     },
   };

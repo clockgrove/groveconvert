@@ -305,6 +305,9 @@ importers:
       context.dev:
         specifier: 3.44.1
         version: 3.44.1
+      libheif-js:
+        specifier: 1.23.7
+        version: 1.23.7
       reductoai:
         specifier: 0.22.0
         version: 0.22.0
@@ -1610,6 +1613,9 @@ packages:
   katex@0.19.1:
     resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
     hasBin: true
+
+  libheif-js@1.23.7:
+    resolution: {integrity: sha512-jX25Uc3WYfIG3w3FJAMOIsW+H1mbnjcTA9S0E+a272o4WKQNgUBXMhWpPFijvwzHU2D0nKVuNx0zJY4qYk0dwg==}
 
   lodash.camelcase@4.3.0:
     resolution: {integrity: sha512-TwuEnCnxbc3rAvhf/LbG7tJUDzhqXyFnv3dtzLOPgCG/hODL7WFnsbwktkD7yUV0RrreP/l1PALq/YSg6VvjlA==}
@@ -3623,6 +3629,8 @@ snapshots:
   katex@0.19.1:
     dependencies:
       commander: 15.1.0
+
+  libheif-js@1.23.7: {}
 
   lodash.camelcase@4.3.0: {}
 

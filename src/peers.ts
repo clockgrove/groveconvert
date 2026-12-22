@@ -82,6 +82,14 @@ export const openaiCompatiblePeer: Peer = {
   install: aiInstall,
 };
 
+/** Decodes HEIC and HEIF for LiteParse; LGPL, so it is an optional peer, not a dependency. */
+export const heifPeer: Peer = {
+  name: "libheif-js",
+  version: "^1.23.7",
+  converter: "liteparse",
+  install: "npm install libheif-js@1.23.7",
+};
+
 /** Peers of the local speech models. */
 export const transformersPeer: Peer = {
   name: "@huggingface/transformers",
