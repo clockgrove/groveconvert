@@ -21,7 +21,7 @@ import { htmlConverter } from "./converters/html.ts";
 import { markdownConverter } from "./converters/markdown.ts";
 import { textConverter } from "./converters/text.ts";
 import { detectMediaType } from "./detect.ts";
-import { end, newState } from "./native.ts";
+import { end, newState, unwatch, watch } from "./native.ts";
 import { countSelected, formatPages, type PageRanges, parsePages, selectPages } from "./pages.ts";
 import type { Registry } from "./registry.ts";
 import { toCanonical } from "./serialize.ts";
@@ -510,11 +510,13 @@ function runInWorker<T>(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      clearInterval(watch);
+      clearInterval(heap);
       signal?.removeEventListener("abort", cancel);
       worker.off("message", onReply).off("error", onError).off("exit", onExit);
-      if (again) keep(pooled);
-      else {
+      if (again) {
+        unwatch(state);
+        keep(pooled);
+      } else {
         // Ending a worker can still raise an error, which is no longer anyone's.
         worker.on("error", () => {});
         end(worker, state);
@@ -526,7 +528,7 @@ function runInWorker<T>(
     const tooMuchMemory = () =>
       refuse("maxMemoryMb", `Conversion used more than ${limits.maxMemoryMb} MiB`);
     // `--max-old-space-size` on the host process overrides `resourceLimits`, so the heap is watched too.
-    const watch = setInterval(() => {
+    const heap = setInterval(() => {
       worker.getHeapStatistics().then(
         ({ used_heap_size }) => {
           if (used_heap_size > limits.maxMemoryMb * 1024 * 1024) {
@@ -556,6 +558,7 @@ function runInWorker<T>(
     worker.on("message", onReply).on("error", onError).on("exit", onExit);
     signal?.addEventListener("abort", cancel, { once: true });
     if (signal?.aborted) return cancel();
+    watch(state);
     worker.postMessage(workerData, [bytes.buffer as ArrayBuffer]);
   });
 }
