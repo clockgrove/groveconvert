@@ -253,7 +253,9 @@ export function hostedService(options: HostedServiceOptions): HostedService {
       } catch (e) {
         signal?.throwIfAborted();
         if (deadline.aborted) throw failed("timeout", `no reply in ${timeoutMs} ms`);
-        const said = e instanceof Error ? e.message : String(e);
+        // fetch says only "fetch failed", and why in its cause.
+        const why = e instanceof Error && e.cause instanceof Error ? e.cause : e;
+        const said = why instanceof Error ? why.message : String(why);
         throw failed("unavailable", redact(`the request failed: ${said}`, key));
       }
       if (text === undefined) {

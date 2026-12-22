@@ -1,4 +1,357 @@
 {
+  "phoebe": {
+    "language_code": "eng",
+    "language_probability": 0.9890544414520264,
+    "text": "\"Well, I don't wish to see it anymore,\" observed Phoebe, turning away her eyes. \"It is certainly very like the old portrait.\"",
+    "words": [
+      {
+        "text": "\"Well,",
+        "start": 0.54,
+        "end": 0.7,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 0.7,
+        "end": 0.82,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "I",
+        "start": 0.82,
+        "end": 0.88,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 0.88,
+        "end": 0.92,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "don't",
+        "start": 0.92,
+        "end": 1.08,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 1.08,
+        "end": 1.12,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "wish",
+        "start": 1.12,
+        "end": 1.28,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 1.28,
+        "end": 1.32,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "to",
+        "start": 1.32,
+        "end": 1.4,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 1.4,
+        "end": 1.46,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "see",
+        "start": 1.46,
+        "end": 1.56,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 1.56,
+        "end": 1.6,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "it",
+        "start": 1.6,
+        "end": 1.68,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 1.68,
+        "end": 1.72,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": -0.58
+      },
+      {
+        "text": "anymore,\"",
+        "start": 1.74,
+        "end": 2.12,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": -0.45
+      },
+      {
+        "text": " ",
+        "start": 2.12,
+        "end": 2.24,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "observed",
+        "start": 2.24,
+        "end": 2.58,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 2.58,
+        "end": 2.64,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "Phoebe,",
+        "start": 2.64,
+        "end": 2.92,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 2.92,
+        "end": 3.4,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "turning",
+        "start": 3.4,
+        "end": 3.64,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 3.64,
+        "end": 3.72,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "away",
+        "start": 3.72,
+        "end": 3.9,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 3.9,
+        "end": 3.94,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "her",
+        "start": 3.94,
+        "end": 4.059,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 4.059,
+        "end": 4.12,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "eyes.",
+        "start": 4.12,
+        "end": 4.4,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 4.4,
+        "end": 5.08,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "\"It",
+        "start": 5.08,
+        "end": 5.16,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 5.16,
+        "end": 5.22,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "is",
+        "start": 5.22,
+        "end": 5.34,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 5.34,
+        "end": 5.4,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "certainly",
+        "start": 5.4,
+        "end": 5.78,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 5.78,
+        "end": 5.86,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "very",
+        "start": 5.86,
+        "end": 6.02,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 6.02,
+        "end": 6.1,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "like",
+        "start": 6.1,
+        "end": 6.26,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 6.26,
+        "end": 6.32,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "the",
+        "start": 6.32,
+        "end": 6.38,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 6.38,
+        "end": 6.42,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "old",
+        "start": 6.42,
+        "end": 6.56,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": " ",
+        "start": 6.56,
+        "end": 6.64,
+        "type": "spacing",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      },
+      {
+        "text": "portrait.\"",
+        "start": 6.64,
+        "end": 7.06,
+        "type": "word",
+        "speaker_id": "speaker_0",
+        "logprob": 0.0
+      }
+    ],
+    "transcription_id": "0",
+    "audio_duration_secs": 7.435
+  },
   "documented": {
     "language_code": "en",
     "language_probability": 1,
@@ -380,6 +733,25 @@
       "status": "invalid_model_id",
       "request_id": "0",
       "param": "model_id"
+    }
+  },
+  "zeroRetention": {
+    "detail": {
+      "type": "authorization_error",
+      "code": "forbidden",
+      "message": "Only users from the enterprise or trial tier can use ZRM mode.",
+      "status": "not_allowed",
+      "request_id": "0"
+    }
+  },
+  "damaged": {
+    "detail": {
+      "type": "validation_error",
+      "code": "invalid_audio",
+      "message": "File is corrupted. Please ensure it is playable audio.",
+      "status": "invalid_content",
+      "request_id": "0",
+      "param": "audio_file"
     }
   }
 }

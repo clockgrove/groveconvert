@@ -182,7 +182,7 @@ The names are those of [`detectMediaType`](api.md#detection), which covers docum
 
 ## Transcribe with a hosted service
 
-`elevenLabsTranscriber` sends the recording to [ElevenLabs](https://elevenlabs.io/docs/overview/capabilities/speech-to-text) and needs no model and no package. The file goes as it is, so FFmpeg is needed only for the length of a file, which gives the price. It takes audio and video in all common formats, and works wherever a local transcriber does. Set `ELEVENLABS_API_KEY` to a key that has the Speech to Text permission. Save this as `cloud.mjs`:
+`elevenLabsTranscriber` sends the recording to [ElevenLabs](https://elevenlabs.io/docs/overview/capabilities/speech-to-text) and needs no model and no package. The file goes as it is, so FFmpeg is needed only for the length of a file, which gives the price. It takes every audio and video type that GroveConvert detects (AMR is the only one we have not tried), and works wherever a local transcriber does. Set `ELEVENLABS_API_KEY` to a key that has the Speech to Text permission. Save this as `cloud.mjs`:
 
 ```js
 import { readFile } from "node:fs/promises";
@@ -210,14 +210,23 @@ for (const s of doc.segments) {
 }
 ```
 
-| Option      | Meaning                                                                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                                                     |
-| `model`     | `"scribe_v3"` by default                                                                                                                                                                  |
-| `speakers`  | `true` by default: when there is more than one voice, each segment says whose it is, as `Speaker 1`, `Speaker 2`                                                                          |
-| `retention` | `"provider-terms"` by default. `"zero"` asks the service to [keep nothing](https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode), and works only for an enterprise account |
-| `id`        | `"elevenlabs"` by default. It names the service in errors                                                                                                                                 |
-| `fetch`     | The `fetch` to send with; default the global one                                                                                                                                          |
+```console
+$ node cloud.mjs phoebe.wav
+7.435 s, $0.000413
+00:00:00–00:00:04 "Well, I don't wish to see it anymore," observed Phoebe, turning away her eyes.
+00:00:05–00:00:07 "It is certainly very like the old portrait."
+```
+
+| Option      | Meaning                                                                                                                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                                                                                 |
+| `model`     | `"scribe_v3"` by default                                                                                                                                                                                              |
+| `speakers`  | `true` by default: when there is more than one voice, each segment says whose it is, as `Speaker 1`, `Speaker 2`                                                                                                      |
+| `retention` | `"provider-terms"` by default. `"zero"` asks the service to [keep nothing](https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode); for an account that may not, the call fails with `no_zero_retention` |
+| `id`        | `"elevenlabs"` by default. It names the service in errors                                                                                                                                                             |
+| `fetch`     | The `fetch` to send with; default the global one                                                                                                                                                                      |
+
+It got 2.8% of the words wrong in the 8 minutes of read English that the [local models](#speech-models) were measured on, and took 6 seconds.
 
 It costs $0.20 for each hour of a recording ([ElevenLabs pricing](https://elevenlabs.io/pricing/api), read 2026-12-22). `estimate` says what one recording costs and sends nothing. Without FFmpeg it knows the length of an uncompressed WAV only, and the price of another file is `"unknown"`.
 
@@ -269,6 +278,12 @@ const { segments } = await transcribe({ path: process.argv[2] }, { transcriber: 
 for (const { startS, endS, text } of segments) console.log(startS, endS, text);
 ```
 
+```console
+$ node my-scribe.mjs phoebe.wav
+0.54 4.4 "Well, I don't wish to see it anymore," observed Phoebe, turning away her eyes.
+5.08 7.06 "It is certainly very like the old portrait."
+```
+
 Pass it to `transcriptionConverter` as above to get documents. For another service, change these:
 
 - **`auth`**, when the key does not go in `Authorization: Bearer`.
@@ -307,7 +322,7 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 | `input_refused`  | None, with `limit: "timeoutMs"`              | Raise `timeoutMs`                                                          |
 | `input_refused`  | `too_large`, with `service`                  | The hosted service does not take a file this large. Nothing was charged    |
 
-A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so.
+A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. It gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
 
 `transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 

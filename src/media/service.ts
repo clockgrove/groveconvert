@@ -110,7 +110,7 @@ export interface SpokenWord {
 
 /** A pause this long ends a segment, whether or not a sentence does. */
 const PAUSE_S = 2;
-const ends = /[.?!\u2026\u3002\uff01\uff1f]["'\u201d\u2019)\]]*$/;
+const ends = /[.?!\u061f\u06d4\u0964\u2026\u3002\uff01\uff1f]["'\u201d\u2019)\]]*$/;
 /** A full stop after one of these, or after an initial, does not end a sentence. */
 const shortened = /(?:^|\s)(?:(?!I)\p{Lu}|Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|vs|e\.g|i\.e)\.$/u;
 

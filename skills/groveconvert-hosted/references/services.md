@@ -104,7 +104,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - The key needs the Speech to Text permission.
 - Anchors: `{ startS, endS }`, one paragraph for each sentence. With several voices each starts with `Speaker 1: `, `Speaker 2: `; `speakers: false` turns that off.
 - Costs $0.20 for each hour of a recording, read 2026-12-22. `estimate` gives `durationS` and the price.
-- `retention` defaults to `"provider-terms"`. `"zero"` works only for an enterprise account.
+- `retention` defaults to `"provider-terms"`. `"zero"` works only for an enterprise account; another gets `unavailable` with `reason: "no_zero_retention"`. Do not switch the terms without asking.
 - Raise `limits.timeoutMs` for a long recording: the default 60 seconds covers upload and transcription.
 - For words and times without a document: `transcribe({ path }, { transcriber })`.
 

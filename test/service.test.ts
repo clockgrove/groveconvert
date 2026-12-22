@@ -148,7 +148,8 @@ test("a call ends at its time limit, or when its caller stops it", async () => {
   const signal = AbortSignal.timeout(20);
   await assert.rejects(client.request("https://a.example/", { signal }), { name: "TimeoutError" });
   const lost = await failure(() => {
-    throw new Error(`connect failed for ${key}`);
+    throw new TypeError("fetch failed", { cause: new Error(`connect failed for ${key}`) });
   });
+  assert.equal(lost.message, "my-service: the request failed: connect failed for [redacted]");
   assert.deepEqual([lost.code, lost.details.reason], ["service_failed", "unavailable"]);
 });

@@ -206,8 +206,11 @@ for (const [file, made] of [["report.pdf", myParser], ["talk.wav", scribe]]) {
     ],
     true,
   ]);
-  assert.match(heard[0], /^With a soft and whispery American accent.*projects\.\n$/);
-  assert.deepEqual(heard[1], [{ id: "a1", startS: 0.119, endS: 14.779 }]);
+  assert.match(heard[0], /^"Well, I don't wish to see it anymore," observed Phoebe/);
+  assert.deepEqual(heard[1], [
+    { id: "a1", startS: 0.54, endS: 4.4 },
+    { id: "a2", startS: 5.08, endS: 7.06 },
+  ]);
 });
 
 test("locate finds the anchors that cover an offset", async () => {

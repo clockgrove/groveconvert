@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { convert, estimate } from "../../src/index.ts";
+import { type ConvertError, convert, estimate } from "../../src/index.ts";
 import {
   type ElevenLabsTranscriberOptions,
   elevenLabsTranscriber,
@@ -13,6 +14,7 @@ import {
   transcribe,
   transcriptionConverter,
 } from "../../src/media.ts";
+import { ffmpeg, skip } from "../support/media.ts";
 
 /** `documented` is the reply shown in the service's guide; the refusals are what it answered in December 2026. */
 const replies = JSON.parse(
@@ -147,7 +149,38 @@ test("a key without permission, a spent account and an unknown model are told ap
     "request_refused",
     "invalid_model_id",
   ]);
+  const { transcriber } = scribe(replies.zeroRetention, { status: 403 }, { retention: "zero" });
+  await assert.rejects(transcribe({ bytes: wav }, { transcriber }), (e: ConvertError) => {
+    assert.deepEqual([e.code, e.details.reason], ["unavailable", "no_zero_retention"]);
+    return true;
+  });
   assert.deepEqual((await at({ words: null }, 200)).slice(0, 2), ["service_failed", "unavailable"]);
+});
+
+test("a video with no sound is told from a damaged file, when FFmpeg is there", {
+  skip,
+}, async () => {
+  const { transcriber } = scribe(replies.damaged, { status: 400 });
+  const dir = mkdtempSync(join(tmpdir(), "service-"));
+  try {
+    const path = join(dir, "silent.mp4");
+    const video = ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc=d=1", "-c:v", "mpeg4", path];
+    execFileSync(ffmpeg, video);
+    const out = await transcribe({ path }, { transcriber, ffmpeg });
+    assert.deepEqual([out.segments, out.warnings.map((w) => w.code)], [[], ["no_audio"]]);
+    for (const [source, options] of [
+      [{ path }, {}],
+      [{ bytes: wav }, { ffmpeg }],
+      [{ bytes: Buffer.from("not audio") }, { ffmpeg }],
+    ] as const) {
+      await assert.rejects(transcribe(source, { transcriber, ...options }), {
+        code: "convert_failed",
+        message: "elevenlabs: File is corrupted. Please ensure it is playable audio.",
+      });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a service of your own gets files as they are and decoded audio as a WAV", async () => {
@@ -242,5 +275,7 @@ test("words become one segment for each sentence, voice or stretch between pause
     [0, 0.5, "今日は。"],
     [1, 1.5, "はい"],
   ]);
+  // Hindi's full stop and Arabic's question mark.
+  assert.equal(speechSegments([say("यह है।", 0), say(" कब؟", 1), say(" x", 2)]).length, 3);
   assert.deepEqual(speechSegments([]), []);
 });

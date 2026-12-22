@@ -1,6 +1,6 @@
 import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
-import { audioChunks } from "./decode.ts";
+import { audioChunks, probeMedia } from "./decode.ts";
 import { checkSource, type MediaOptions, type MediaSource } from "./ffmpeg.ts";
 import { Resampler } from "./resample.ts";
 import type { AudioSamples } from "./wav.ts";
@@ -92,7 +92,26 @@ export async function transcribe(
     ...(onProgress ? { onProgress } : {}),
   };
   signal?.throwIfAborted();
-  if (transcriber.transcribeFile) return transcriber.transcribeFile(source, how);
+  const silent: Transcript = {
+    segments: [],
+    audioS: 0,
+    warnings: [{ code: "no_audio", message: "The file has no audio to transcribe." }],
+  };
+  if (transcriber.transcribeFile) {
+    try {
+      return await transcriber.transcribeFile(source, how);
+    } catch (e) {
+      // A service may call a video without sound damaged; FFmpeg can tell the two apart.
+      if (!(e instanceof ConvertError && e.details.reason === "request_refused" && ffmpeg)) throw e;
+      const about = await probeMedia(source, {
+        ffmpeg,
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        ...(signal ? { signal } : {}),
+      }).catch(() => undefined);
+      if (about?.video && !about.audio) return silent;
+      throw e;
+    }
+  }
   try {
     const audio = audioChunks(source, {
       sampleRate: SPEECH_RATE,
@@ -105,11 +124,7 @@ export async function transcribe(
     return await transcriber.transcribe(audio, how);
   } catch (e) {
     if (!(e instanceof ConvertError && e.details.reason === "no_audio")) throw e;
-    return {
-      segments: [],
-      audioS: 0,
-      warnings: [{ code: "no_audio", message: "The file has no audio to transcribe." }],
-    };
+    return silent;
   }
 }
 

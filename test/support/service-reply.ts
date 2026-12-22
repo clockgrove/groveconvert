@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 
 const recorded = new URL("../fixtures/hosted/elevenlabs.json", import.meta.url);
 const replies: Record<string, unknown> = {
-  "https://api.elevenlabs.io/v1/speech-to-text": JSON.parse(readFileSync(recorded, "utf8"))
-    .documented,
+  "https://api.elevenlabs.io/v1/speech-to-text": JSON.parse(readFileSync(recorded, "utf8")).phoebe,
   "https://parser.example.com/v1/parse": {
     pages: [
       { number: 1, paragraphs: ["First * page.", "More."] },

@@ -112,7 +112,7 @@ try {
 
 `retention: "provider-terms"` states that the user accepts the service's own terms. Most factories refuse to construct without it. Add it only for a service the user chose, and tell them what it means.
 
-Only `visionConverter` can ask for zero data retention, and does so by default. If it fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
+Only `visionConverter`, by default, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
 
 ## When it fails
 

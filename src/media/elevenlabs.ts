@@ -1,7 +1,7 @@
 import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
-import { hostedService, type ServiceFault } from "../service.ts";
+import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
 import { serviceTranscriber, speechSegments, type SpokenWord } from "./service.ts";
 import type { Transcriber } from "./transcript.ts";
 
@@ -39,13 +39,17 @@ interface Reply {
 }
 
 /** What the service says went wrong, in the words of this package. */
-function explain({ status, body }: { status: number; body: unknown }): ServiceFault {
+function explain({ status, body }: ServiceReply, zero: boolean): ServiceFault {
   const { detail } = (body ?? {}) as { detail?: { status?: unknown; message?: unknown } };
   const serviceCode = typeof detail?.status === "string" ? detail.status : undefined;
   return {
     // It answers 401 for an account that has used up its credits, too.
     ...(status === 401 && serviceCode === "quota_exceeded"
       ? { code: "service_failed", reason: "over_quota" }
+      : {}),
+    // The key is good, but the account may not ask for this.
+    ...(status === 403 && zero && serviceCode === "not_allowed"
+      ? { code: "unavailable", reason: "no_zero_retention" }
       : {}),
     ...(typeof detail?.message === "string" ? { message: detail.message } : {}),
     ...(serviceCode === undefined ? {} : { details: { serviceCode } }),
@@ -76,7 +80,7 @@ export function elevenLabsTranscriber(options: ElevenLabsTranscriberOptions): Tr
     id,
     keyEnv: options.keyEnv,
     auth: (key) => ({ "xi-api-key": key }),
-    explain,
+    explain: (reply) => explain(reply, retention === "zero"),
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
   const { usdPerHour, source, read } = priceFor("elevenlabs", model) ?? {};
