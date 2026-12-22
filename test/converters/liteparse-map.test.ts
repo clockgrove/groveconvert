@@ -428,3 +428,104 @@ test("OCR paragraphs a word gap apart are one paragraph, and real columns stay a
   assert.equal(read(4), "one two three \\*four\n");
   assert.equal(read(30), "one three\n\ntwo \\*four\n");
 });
+
+test("links are matched to the words under them, and symbol bullets become a list", () => {
+  const word = (text: string, x: number, y: number) => ({ text, x, y, width: 20, height: 10 });
+  const at = (x: number, y: number, width: number) => ({ x, y, width, height: 10 });
+  const page = {
+    ...{ pageNum: 1, width: 600, height: 800, text: "x", markdown: "" },
+    blocks: [
+      {
+        kind: "paragraph",
+        text: "here or **<u>over here</u>** \\*",
+        bbox: { x: 0, y: 0, width: 200, height: 10 },
+      },
+      {
+        kind: "paragraph",
+        text: "\uf095 One \uf095 Two here",
+        bbox: { x: 0, y: 30, width: 90, height: 24 },
+      },
+      {
+        kind: "table",
+        header: [{ text: "here", textItemIndices: [] }],
+        rows: [],
+        bbox: at(0, 90, 90),
+      },
+    ],
+    textItems: [
+      {
+        ...{ text: "here or over here", ...at(0, 0, 160) },
+        words: [word("here", 0, 0), word("or", 30, 0), word("over", 60, 0), word("here", 90, 0)],
+      },
+      { text: "Two here", ...at(0, 44, 60), words: [word("Two", 0, 44), word("here", 30, 44)] },
+      { text: "here", ...at(0, 90, 20), words: [word("here", 0, 90)] },
+    ],
+    annotations: [
+      { subtype: "link", uri: "https://example.com/1", rect: at(58, 0, 54) },
+      { subtype: "link", uri: "https://example.com/2", rect: at(28, 44, 24) },
+      { subtype: "link", uri: "https://example.com/3", rect: at(0, 90, 22) },
+      { subtype: "link", uri: "javascript:alert(1)", rect: at(0, 0, 22) },
+      { subtype: "link", uri: "https://example.com/none", rect: at(400, 400, 22) },
+      { subtype: "highlight", rect: at(0, 0, 22) },
+    ],
+  };
+  const result = { totalPages: 1, pages: [page], images: [], screenshots: [], pageErrors: [] };
+  assert.equal(
+    toMarkdown(mapLiteParse(result as LiteParseResult).tree, toMarkdownOptions),
+    [
+      "here or **[over here](https://example.com/1)** \\*",
+      "- One\n- Two [here](https://example.com/2)",
+      "| [here](https://example.com/3) |\n| - |\n",
+    ].join("\n\n"),
+  );
+});
+
+test("scanned lines whose words stand in the same columns become a table", () => {
+  const read = (lines: [string, number, number][][]) => {
+    const textItems = lines.flatMap((line, row) =>
+      line.map(([text, x, width]) => ({
+        ...{ text, x, y: row * 24, width, height: 10, confidence: 0.95 },
+      })),
+    );
+    let at = 0;
+    const blocks = lines.map((line, row) => ({
+      kind: row === 0 ? "heading" : "paragraph",
+      text: line.map(([text]) => text).join(" "),
+      bbox: { x: 0, y: row * 24, width: 300, height: 10 },
+      textItemIndices: line.map(() => at++),
+    }));
+    const page = { ...{ pageNum: 1, width: 600, height: 800, text: "x", markdown: "" } };
+    const result = {
+      ...{ totalPages: 1, images: [], screenshots: [], pageErrors: [] },
+      pages: [{ ...page, blocks, textItems }],
+    };
+    return canonical(result);
+  };
+  const head: [string, number, number][] = [
+    ["Item", 0, 30],
+    ["Qty", 150, 20],
+    ["Net", 250, 20],
+  ];
+  const saw: [string, number, number][] = [
+    ["Hand", 0, 30],
+    ["saw", 34, 20],
+    ["2", 150, 5],
+    ["19.90", 245, 30],
+  ];
+  const total: [string, number, number][] = [
+    ["Total", 0, 32],
+    ["19.90", 245, 30],
+  ];
+  const doc = read([head, saw, total]);
+  assert.equal(
+    doc.markdown,
+    "| Item | Qty | Net |\n| - | - | - |\n| Hand saw | 2 | 19.90 |\n| Total | | 19.90 |\n",
+  );
+  assert.deepEqual(doc.anchors[0]?.bbox, [0, 0, 300, 58]);
+  assert.equal(read([head, saw]).markdown, "# Item Qty Net\n\nHand saw 2 19.90\n");
+  const shifted: [string, number, number][] = [
+    ["A line of text", 0, 100],
+    ["that wanders on", 130, 130],
+  ];
+  assert.ok(!read([head, saw, shifted]).markdown.includes("|"));
+});

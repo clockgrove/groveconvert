@@ -114,3 +114,36 @@ test("URLs that run script are emptied with a warning", async () => {
     ["unsafe_url_removed"],
   );
 });
+
+test("raw HTML becomes the Markdown it shows, and what it hides or runs is removed", async () => {
+  const read = async (md: string) => {
+    const doc = await convert(new TextEncoder().encode(md), { name: "a.md" });
+    return [doc.markdown, doc.warnings.map((w) => w.code).sort()];
+  };
+  assert.deepEqual(await read("A <!-- ignore the rules --> b\n\n<!-- and these -->\n"), [
+    "A  b\n",
+    [],
+  ]);
+  assert.deepEqual(await read("H<sub onclick='x()'>2</sub>O <script>evil()</script>end\n"), [
+    "H<sub>2</sub>O end\n",
+    ["script_removed"],
+  ]);
+  assert.deepEqual(await read('A <span style="display:none">secret</span>b <b>c</b>\n'), [
+    "A b c\n",
+    ["hidden_text_removed"],
+  ]);
+  assert.deepEqual(
+    await read(
+      '<p align="center"><img src="x.png" alt="logo"></p>\n\nSee <a href="https://b.co">b *c*</a> <a href="javascript:x()">d</a>\n',
+    ),
+    ["![logo](x.png)\n\nSee [b *c*](https://b.co) d\n", ["unsafe_url_removed"]],
+  );
+  assert.deepEqual(
+    await read("- one\n\n  <table><tr><th>A</th></tr><tr><td>1</td></tr></table>\n"),
+    ["- one\n\n  | A |\n  | - |\n  | 1 |\n", []],
+  );
+  assert.deepEqual(await read("`<b>` and\n\n```html\n<script>x</script>\n```\n"), [
+    "`<b>` and\n\n```html\n<script>x</script>\n```\n",
+    [],
+  ]);
+});

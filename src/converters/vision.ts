@@ -26,7 +26,6 @@ import {
   openaiCompatiblePeer,
   peerProblem,
 } from "../peers.ts";
-import { hasEncrypt } from "./pdf.ts";
 
 export type VisionRoute = "vercel-ai-gateway" | "openrouter";
 
@@ -163,9 +162,6 @@ export function visionConverter(options: VisionOptions): Converter {
   async function renderPages(
     input: ConverterInput,
   ): Promise<{ total: number; shots: { page: number; bytes: Uint8Array }[] }> {
-    if (hasEncrypt(input.bytes)) {
-      throw new ConvertError("input_refused", "the PDF is encrypted", { reason: "encrypted" });
-    }
     const mod = await loadLiteParse();
     if (!mod) {
       const reason = peerProblem(native);
@@ -196,6 +192,9 @@ export function visionConverter(options: VisionOptions): Converter {
       return { total: result.totalPages, shots };
     } catch (cause) {
       if (cause instanceof ConvertError) throw cause;
+      if (/encrypt|password/i.test(String(cause))) {
+        throw new ConvertError("input_refused", "the PDF is encrypted", { reason: "encrypted" });
+      }
       throw new ConvertError("convert_failed", "the PDF pages could not be rendered", {
         converter: id,
       });

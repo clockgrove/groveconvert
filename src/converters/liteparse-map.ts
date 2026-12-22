@@ -28,6 +28,7 @@ import type {
   Rect,
 } from "../liteparse-types.ts";
 import { parseInline } from "./liteparse-inline.ts";
+import { joinTableLines } from "./ocr-tables.ts";
 
 const round = (n: number): number => Math.round(n * 100) / 100;
 
@@ -72,16 +73,16 @@ export function ocrQuality(
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-const cell = (text: string): TableCell => ({
+const cell = (text: string, bbox: Rect | undefined, links: PageLink[]): TableCell => ({
   type: "tableCell",
-  children: parseInline(text, { cell: true }),
+  children: linked(parseInline(text, { cell: true }), bbox, links),
 });
 
-const toTable = (grid: string[][]): Table => {
+const toTable = (grid: string[][], bbox?: Rect, links: PageLink[] = []): Table => {
   const width = Math.max(1, ...grid.map((r) => r.length));
   const rows: TableRow[] = grid.map((r) => ({
     type: "tableRow",
-    children: Array.from({ length: width }, (_, i) => cell(r[i] ?? "")),
+    children: Array.from({ length: width }, (_, i) => cell(r[i] ?? "", bbox, links)),
   }));
   return { type: "table", align: Array.from({ length: width }, () => null), children: rows };
 };
@@ -112,8 +113,95 @@ function expandSpans(rows: LayoutCell[][]): string[][] {
   return grid.map((r) => Array.from(r, (v) => v ?? ""));
 }
 
-function paragraphOf(block: LayoutBlock): Paragraph {
-  let children: PhrasingContent[] = parseInline(block.text ?? "");
+interface PageLink {
+  text: string;
+  url: string;
+  rect: Rect;
+}
+
+/** Web and mail links on a page with the words they cover, in reading order. */
+function linksOn(page: LiteParsePage): PageLink[] {
+  const targets = (page.annotations ?? []).filter(
+    (a) => a.subtype === "link" && /^(?:https?|mailto):/i.test(a.uri ?? ""),
+  );
+  if (targets.length === 0) return [];
+  const words = (page.textItems ?? []).flatMap((item) => item.words ?? []);
+  return targets
+    .flatMap((a) =>
+      (a.quadpointRects?.length ? a.quadpointRects : a.rect ? [a.rect] : []).map((rect) => ({
+        rect,
+        url: a.uri as string,
+      })),
+    )
+    .map(({ rect, url }) => {
+      const covered = words.filter((w) => {
+        const x = w.x + w.width / 2;
+        const y = w.y + w.height / 2;
+        return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+      });
+      return { rect, url, text: covered.map((w) => w.text).join(" ") };
+    })
+    .filter((l) => l.text.trim() !== "")
+    .sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
+}
+
+/** Makes the first text that reads as `link` a link; leaves the nodes alone when none does. */
+function applyLink(nodes: PhrasingContent[], link: PageLink): boolean {
+  for (const [i, node] of nodes.entries()) {
+    if (node.type === "text") {
+      const at = node.value.indexOf(link.text);
+      if (at < 0) continue;
+      const text = (value: string): PhrasingContent[] => (value ? [{ type: "text", value }] : []);
+      nodes.splice(
+        i,
+        1,
+        ...text(node.value.slice(0, at)),
+        { type: "link", url: link.url, children: text(link.text) },
+        ...text(node.value.slice(at + link.text.length)),
+      );
+      return true;
+    }
+    if ((node.type === "emphasis" || node.type === "strong") && applyLink(node.children, link)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Adds the links that lie over `bbox` to its content; each link is used once. */
+function linked<T extends PhrasingContent[]>(
+  nodes: T,
+  bbox: Rect | undefined,
+  links: PageLink[],
+): T {
+  if (!bbox) return nodes;
+  for (let i = 0; i < links.length; ) {
+    const { rect } = links[i] as PageLink;
+    const y = rect.y + rect.height / 2;
+    const x = rect.x + rect.width / 2;
+    const over =
+      x >= bbox.x - 2 && x <= right(bbox) + 2 && y >= bbox.y - 2 && y <= bottom(bbox) + 2;
+    if (over && applyLink(nodes, links[i] as PageLink)) links.splice(i, 1);
+    else i++;
+  }
+  return nodes;
+}
+
+/** A bullet drawn with a symbol font: LibreOffice and Word use characters of the private range. */
+const symbolBullet = /^\s*([\uf000-\uf0ff])\s*/;
+
+/** The items of a paragraph that is a run of symbol bullets; undefined for any other text. */
+function symbolItems(text: string): string[] | undefined {
+  const bullet = symbolBullet.exec(text)?.[1];
+  if (bullet === undefined) return undefined;
+  return text
+    .split(bullet)
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+function paragraphOf(block: LayoutBlock, links: PageLink[]): Paragraph {
+  let children: PhrasingContent[] = linked(parseInline(block.text ?? ""), block.bbox, links);
   if (block.italic) children = [{ type: "emphasis", children }];
   if (block.bold) children = [{ type: "strong", children }];
   return { type: "paragraph", children };
@@ -127,7 +215,7 @@ interface Item {
 const levelOf = (item: Item): number => Math.max(1, Math.trunc(item.block.level ?? 1));
 
 /** Builds the list that starts at `items[from]` at nesting `base`; returns it with the next index. */
-function buildList(items: Item[], from: number, base: number): [List, number] {
+function buildList(items: Item[], from: number, base: number, links: PageLink[]): [List, number] {
   const first = items[from] as Item;
   const ordered = first.block.ordered === true;
   const lead = ordered ? /^\s*(\d+)/.exec(first.block.marker ?? "") : null;
@@ -144,7 +232,7 @@ function buildList(items: Item[], from: number, base: number): [List, number] {
     const level = levelOf(item);
     if (level < base) break;
     if (list.children.length > 0 && level > base) {
-      const [sub, next] = buildList(items, i, base + 1);
+      const [sub, next] = buildList(items, i, base + 1, links);
       (list.children.at(-1) as ListItem).children.push(sub);
       i = next;
       continue;
@@ -152,7 +240,11 @@ function buildList(items: Item[], from: number, base: number): [List, number] {
     if (base === 1 && list.children.length > 0 && (item.block.ordered === true) !== ordered) break;
     list.children.push(
       anchorBlock(
-        { type: "listItem", spread: false, children: [paragraphOf(item.block)] } satisfies ListItem,
+        {
+          type: "listItem",
+          spread: false,
+          children: [paragraphOf(item.block, links)],
+        } satisfies ListItem,
         item.id,
       ),
     );
@@ -272,7 +364,8 @@ export function mapLiteParse(
       }
       continue;
     }
-    const blocks = joinSplitLines(page);
+    const blocks = joinTableLines(joinSplitLines(page), page);
+    const links = linksOn(page);
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i] as LayoutBlock;
       const id = () => locate(pageNum, block.bbox);
@@ -282,7 +375,10 @@ export function mapLiteParse(
           if (text.trim() === "") break;
           const depth = Math.min(6, Math.max(1, Math.trunc(block.level ?? 1))) as Heading["depth"];
           tree.children.push(
-            anchorBlock({ type: "heading", depth, children: parseInline(text) }, id()),
+            anchorBlock(
+              { type: "heading", depth, children: linked(parseInline(text), block.bbox, links) },
+              id(),
+            ),
           );
           break;
         }
@@ -294,7 +390,7 @@ export function mapLiteParse(
           }
           i--;
           for (let at = 0; at < run.length; ) {
-            const [list, next] = buildList(run, at, 1);
+            const [list, next] = buildList(run, at, 1, links);
             tree.children.push(anchorBlock(list, ...run.slice(at, next).map((item) => item.id)));
             at = next;
           }
@@ -313,12 +409,14 @@ export function mapLiteParse(
         case "table": {
           const rows = (block.rows ?? []).map((r) => r.map((c) => c.text));
           const grid = block.header ? [block.header.map((c) => c.text), ...rows] : rows;
-          if (grid.length > 0) tree.children.push(anchorBlock(toTable(grid), id()));
+          if (grid.length > 0)
+            tree.children.push(anchorBlock(toTable(grid, block.bbox, links), id()));
           break;
         }
         case "merged_table": {
           const grid = expandSpans(block.rows ?? []);
-          if (grid.length > 0) tree.children.push(anchorBlock(toTable(grid), id()));
+          if (grid.length > 0)
+            tree.children.push(anchorBlock(toTable(grid, block.bbox, links), id()));
           break;
         }
         case "rule":
@@ -326,9 +424,24 @@ export function mapLiteParse(
           break;
         case "figure":
           break;
-        default:
+        default: {
+          const items = symbolItems(text);
+          if (items) {
+            const children = items.map(
+              (item): ListItem => ({
+                type: "listItem",
+                spread: false,
+                children: [paragraphOf({ ...block, text: item }, links)],
+              }),
+            );
+            tree.children.push(
+              anchorBlock({ type: "list", ordered: false, spread: false, children }, id()),
+            );
+            break;
+          }
           // "paragraph" and kinds this mapping does not know
-          if (text.trim() !== "") tree.children.push(anchorBlock(paragraphOf(block), id()));
+          if (text.trim() !== "") tree.children.push(anchorBlock(paragraphOf(block, links), id()));
+        }
       }
     }
   }

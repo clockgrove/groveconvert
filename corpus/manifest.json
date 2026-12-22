@@ -213,10 +213,12 @@
       "license": "Apache-2.0",
       "sha256": "ff4f3a11b2ae08e8a38cd026317a4aac84cd489ebc5a4015f51503c99711f729",
       "size": 506064,
-      "variants": ["password-protected"],
+      "variants": ["born-digital-pdf"],
       "expect": {
-        "converts": false,
-        "error": "input_refused"
+        "converts": true,
+        "phrases": ["RETHINKING THE FINANCIAL NETWORK", "Severe Acute Respiratory Syndrome"],
+        "anchors": ["page"],
+        "pages": 41
       }
     },
     {

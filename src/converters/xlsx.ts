@@ -92,7 +92,7 @@ function text(cell: Cell): string {
 
 export const xlsxConverter: Converter = {
   id: "xlsx",
-  revision: "2",
+  revision: "3",
   accepts: [XLSX, XLSM],
   leavesMachine: false,
   paid: false,
@@ -160,6 +160,13 @@ function formatted(workbook: FormattedBook, pkg: Package): ConverterResult {
       });
     });
     tree.children.push(anchorBlock(heading, id), anchorBlock(table, id));
+    if (sheet.hiddenCells) {
+      warnings.push({
+        code: "hidden_text_kept",
+        message: `Sheet "${sheet.name}" has hidden rows or columns; their cells were kept.`,
+        anchor: id,
+      });
+    }
     if (sheet.uncached > 0) {
       warnings.push({
         code: "formula_not_cached",

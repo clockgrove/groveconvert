@@ -11,6 +11,8 @@ export interface FormattedCell {
 export interface FormattedSheet {
   name: string;
   hidden: boolean;
+  /** Whether rows or columns with content may be hidden in it. */
+  hiddenCells: boolean;
   /** Formulas the file holds no result for. */
   uncached: number;
   /** The used cells, with the 0-based position of the first; undefined on an empty sheet. */
@@ -109,6 +111,7 @@ function links(xml: string, rels: string | undefined): Map<string, string> {
 export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | undefined> {
   let doc: Doc;
   let listed: { name: string; hidden: boolean; path: string }[];
+  const partlyHidden = new Set<string>();
   let files: Record<string, Uint8Array>;
   try {
     files = unzipSync(bytes, { filter: (f) => /\.(?:xml|rels)$/i.test(f.name) });
@@ -135,6 +138,7 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
       if (shown === xml) return;
       files[path] = strToU8(shown);
       changed = true;
+      partlyHidden.add(path);
     };
     show(
       "xl/workbook.xml",
@@ -158,7 +162,7 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
     if (!/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))) return undefined;
     const { valued, used, uncached } = scan(xml);
     if (used.bottom < 0) {
-      sheets.push({ name, hidden, uncached: 0 });
+      sheets.push({ name, hidden, hiddenCells: false, uncached: 0 });
       continue;
     }
     // anydoc's table is the cells with a value, and it has none for a sheet without any.
@@ -194,6 +198,7 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
     sheets.push({
       name,
       hidden,
+      hiddenCells: partlyHidden.has(path),
       uncached,
       cells: { rows, top: used.top, left: used.left },
     });
