@@ -343,7 +343,7 @@
       "variants": ["password-protected"],
       "expect": {
         "converts": false,
-        "error": "unsupported_media"
+        "error": "input_refused"
       }
     },
     {
@@ -476,7 +476,7 @@
       "variants": ["password-protected"],
       "expect": {
         "converts": false,
-        "error": "unsupported_media"
+        "error": "input_refused"
       }
     },
     {
@@ -630,7 +630,7 @@
       "variants": ["password-protected"],
       "expect": {
         "converts": false,
-        "error": "unsupported_media"
+        "error": "input_refused"
       }
     },
     {
