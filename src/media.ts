@@ -60,6 +60,10 @@ export type { AssemblyAiTranscriberOptions } from "./media/assemblyai.ts";
 export { assemblyAiTranscriber } from "./media/assemblyai.ts";
 export type { OpenRouterTranscriberOptions } from "./media/openrouter.ts";
 export { openRouterTranscriber } from "./media/openrouter.ts";
+export type { VercelAiGatewayTranscriberOptions } from "./media/vercel.ts";
+export { vercelAiGatewayTranscriber } from "./media/vercel.ts";
+export type { CloudflareAiGatewayTranscriberOptions } from "./media/cloudflare.ts";
+export { cloudflareAiGatewayTranscriber } from "./media/cloudflare.ts";
 export type { TranscriptionConverterOptions } from "./media/converter.ts";
 export { transcriptionConverter } from "./media/converter.ts";
 

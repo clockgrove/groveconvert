@@ -63,14 +63,13 @@ function routeBody(route: VisionRoute, retention: Retention): Record<string, unk
 function routeHeaders(route: VisionRoute, retention: Retention): Record<string, string> {
   if (route !== "cloudflare-ai-gateway") return {};
   return retention === "zero"
-    ? { "cf-aig-collect-log": "false", "cf-aig-zdr": "true", "cf-aig-skip-cache": "true" }
+    ? { "cf-aig-collect-log": "false", "cf-aig-skip-cache": "true" }
     : { "cf-aig-collect-log": "false" };
 }
 
 /** Whether a failed reply says the route has no zero-data-retention host for the model. */
 function noZdrHost(route: VisionRoute, body: string | undefined): boolean {
   if (body === undefined) return false;
-  if (route === "cloudflare-ai-gateway") return /zero[ -]?data[ -]?retention|\bzdr\b/i.test(body);
   return route === "vercel-ai-gateway"
     ? body.includes("no_zdr_providers_available")
     : /data policy/i.test(body);
@@ -125,6 +124,14 @@ export function visionConverter(options: VisionOptions): Converter {
         "invalid_input",
         `${id} route "cloudflare-ai-gateway" needs accountId, the 32-character Cloudflare account id`,
         { converter: id, option: "accountId" },
+      );
+    }
+    // Cloudflare turns zero data retention on for other makers' models in the gateway's settings, not per request.
+    if (checkRetention(id, options.retention) === "zero" && !model.startsWith("@cf/")) {
+      throw new ConvertError(
+        "invalid_input",
+        `${id} cannot promise zero retention for ${model} through Cloudflare; choose a model Cloudflare hosts itself, whose id starts with @cf/, or pass retention: "provider-terms" to accept the provider's terms`,
+        { converter: id, option: "retention" },
       );
     }
   } else if (accountId !== undefined) {

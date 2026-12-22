@@ -162,6 +162,8 @@ test("the hosted examples construct their converters and send nothing without a 
     "elevenlabs",
     "assemblyai",
     "openrouter-media",
+    "vercel-media",
+    "cloudflare-media",
     "vision",
     "mistral",
     "reducto",

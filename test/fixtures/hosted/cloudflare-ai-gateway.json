@@ -1,0 +1,74 @@
+{
+  "_source": "Replies copied from the service's documentation and the models' schemas (URLs below), not recorded: no live call was made. https://developers.cloudflare.com/ai-gateway/usage/rest-api/, https://developers.cloudflare.com/ai/models/elevenlabs/scribe-v3/ (example reply, abridged, with a second speaker added), https://developers.cloudflare.com/ai/models/xai/grok-stt/, https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/ and their schema-output.json",
+  "scribe": {
+    "state": "Completed",
+    "result": {
+      "text": "Okay, I'm here. Hi, there.",
+      "language_code": "eng",
+      "language_probability": 1,
+      "words": [
+        { "text": "Okay,", "type": "word", "start": 2.42, "end": 2.52, "speaker_id": "speaker_0" },
+        { "text": " ", "type": "spacing", "start": 2.52, "end": 2.6, "speaker_id": "speaker_0" },
+        { "text": "I'm", "type": "word", "start": 2.6, "end": 2.7, "speaker_id": "speaker_0" },
+        { "text": " ", "type": "spacing", "start": 2.7, "end": 2.74, "speaker_id": "speaker_0" },
+        { "text": "here.", "type": "word", "start": 2.74, "end": 2.9, "speaker_id": "speaker_0" },
+        { "text": " ", "type": "spacing", "start": 2.9, "end": 3.0, "speaker_id": "speaker_1" },
+        {
+          "text": "[phone buzzing]",
+          "type": "audio_event",
+          "start": 3.0,
+          "end": 3.2,
+          "speaker_id": "speaker_1"
+        },
+        { "text": "Hi,", "type": "word", "start": 3.3, "end": 3.5, "speaker_id": "speaker_1" },
+        { "text": " ", "type": "spacing", "start": 3.5, "end": 3.55, "speaker_id": "speaker_1" },
+        { "text": "there.", "type": "word", "start": 3.55, "end": 3.9, "speaker_id": "speaker_1" }
+      ],
+      "audio_duration_secs": 9.5
+    }
+  },
+  "grok": {
+    "success": true,
+    "errors": [],
+    "messages": [],
+    "result": {
+      "text": "Hello there. Hi, how are you?",
+      "language": "English",
+      "duration": 6.4,
+      "words": [
+        { "text": "Hello", "start": 0.0, "end": 0.4, "speaker": 0 },
+        { "text": "there.", "start": 0.4, "end": 1.2, "speaker": 0 },
+        { "text": "Hi,", "start": 1.5, "end": 1.8, "speaker": 1 },
+        { "text": "how", "start": 1.8, "end": 2.0, "speaker": 1 },
+        { "text": "are", "start": 2.0, "end": 2.2, "speaker": 1 },
+        { "text": "you?", "start": 2.2, "end": 3.1, "speaker": 1 }
+      ]
+    }
+  },
+  "whisper": {
+    "success": true,
+    "errors": [],
+    "messages": [],
+    "result": {
+      "text": "Hello there. Hi, how are you?",
+      "word_count": 6,
+      "transcription_info": { "language": "en", "language_probability": 0.98, "duration": 6.4 },
+      "segments": [
+        { "start": 0.0, "end": 1.2, "text": " Hello there." },
+        { "start": 1.5, "end": 3.1, "text": " Hi, how are you?" }
+      ]
+    }
+  },
+  "textOnly": {
+    "success": true,
+    "errors": [],
+    "messages": [],
+    "result": { "text": "Hello there. Hi, how are you?" }
+  },
+  "error": {
+    "success": false,
+    "errors": [{ "code": 10000, "message": "Authentication error" }],
+    "messages": [],
+    "result": null
+  }
+}

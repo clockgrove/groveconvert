@@ -115,6 +115,12 @@ const LOOK_MOST = 2000;
 const spacedLetter =
   /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}]/u;
 
+/** Lower case, for comparing; as it is in the rare case where that changes the length, and so the places in it. */
+function lower(text: string): string {
+  const small = text.toLowerCase();
+  return small.length === text.length ? small : text;
+}
+
 /** Where a word next stands in the text: straight after the last one, or a little later as a whole word. */
 function find(text: string, word: string, from: number, ahead: number): number {
   const near = text.slice(from, from + ahead + word.length + 1);
@@ -131,11 +137,12 @@ function find(text: string, word: string, from: number, ahead: number): number {
 
 /**
  * For a service that gives the transcript's text and, apart from it, a list of timed words, which may lack the
- * punctuation and the spaces. Returns the part of the text that goes with each word; together they are the whole text.
+ * punctuation, the capitals and the spaces. Returns the part of the text that goes with each word; together they are the whole text.
  * When there is no text, or it is not made of these words, the words come back with a space before each.
  */
 export function partsOf(text: string | null | undefined, words: readonly string[]): string[] {
   const written = (text ?? "").trim();
+  const plain = lower(written);
   const parts: string[] = words.map(() => "");
   let at = 0;
   let last = -1;
@@ -153,12 +160,12 @@ export function partsOf(text: string | null | undefined, words: readonly string[
   for (const [i, given] of words.entries()) {
     const word = given.trim();
     if (word === "") continue;
-    const start = find(written, word, at, Math.min(LOOK_MOST, LOOK_AHEAD + 2 * missed));
+    const start = find(plain, lower(word), at, Math.min(LOOK_MOST, LOOK_AHEAD + 2 * missed));
     if (start < 0) {
       missed += word.length + 1;
       continue;
     }
-    parts[i] = between(start) + word;
+    parts[i] = between(start) + written.slice(start, start + word.length);
     at = start + word.length;
     last = i;
     found++;
@@ -167,6 +174,62 @@ export function partsOf(text: string | null | undefined, words: readonly string[
   if (found * 2 < words.length || last < 0) return words.map((word) => ` ${word.trim()}`);
   parts[last] += written.slice(at);
   return parts;
+}
+
+/** A voice as a service names it: a label, a number, or nothing. */
+export type Voice = string | number | null | undefined;
+
+/** Names voices `Speaker 1`, `Speaker 2`, … in the order they are first heard. */
+export function speakerNames(): {
+  nameOf(who: Voice): string | undefined;
+  /** With one voice, a name tells nothing apart: drops every name unless two voices were heard. */
+  settle(segments: TranscriptSegment[]): TranscriptSegment[];
+} {
+  const names = new Map<string, string>();
+  return {
+    nameOf(who) {
+      if (who === undefined || who === null || who === "") return undefined;
+      const key = String(who);
+      if (!names.has(key)) names.set(key, `Speaker ${names.size + 1}`);
+      return names.get(key);
+    },
+    settle(segments) {
+      if (names.size < 2) for (const segment of segments) delete segment.speaker;
+      return segments;
+    },
+  };
+}
+
+/** A word as ElevenLabs Scribe gives it, directly or through a gateway; xAI's Grok gives the same shape with no `type`. */
+export interface ScribeWord {
+  text: string;
+  type?: string | null;
+  start?: number | null;
+  end?: number | null;
+  speaker_id?: Voice;
+  speaker?: Voice;
+}
+
+/**
+ * Words in ElevenLabs' shape as spoken words. Sounds (`audio_event`) are left out. An entry with
+ * no type is a word, and every entry but `spacing` names its speaker. `endS` is where the last word ends.
+ */
+export function scribeWords(
+  entries: Iterable<ScribeWord>,
+  nameOf: (who: Voice) => string | undefined,
+): { words: SpokenWord[]; endS: number } {
+  const words: SpokenWord[] = [];
+  let endS = 0;
+  for (const entry of entries) {
+    if (entry.type === "audio_event") continue;
+    const startS = entry.start ?? endS;
+    const stop = Math.max(startS, entry.end ?? startS);
+    endS = Math.max(endS, stop);
+    const speaker =
+      entry.type === "spacing" ? undefined : nameOf(entry.speaker_id ?? entry.speaker);
+    words.push({ text: entry.text, startS, endS: stop, ...(speaker ? { speaker } : {}) });
+  }
+  return { words, endS };
 }
 
 /** A pause this long ends a segment, whether or not a sentence does. */
