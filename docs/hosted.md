@@ -20,7 +20,7 @@ A hosted converter runs only when you pass it in `converters` and name it in `co
 
 ## Choose a service
 
-**Start with [Context.dev](#contextdev-and-jina-reader),** our preferred hosted provider. It takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. It returns no anchors, so choose another service, such as Mistral OCR, when answers must cite a page.
+[Context.dev](#contextdev-and-jina-reader) is a simple one to start with. It takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. It returns no anchors, so choose another service, such as Mistral OCR, when answers must cite a page. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
 
 | Converter                            | Sends                                                           | To                                                                | Retention                                                                                                 |
 | ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |

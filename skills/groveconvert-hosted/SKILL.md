@@ -28,7 +28,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 | Layout and tables on AWS, one-page PDFs, images | `textractConverter`                 | `textract`                    |
 | Whole PDF, DOCX, PPTX or XLSX, no page anchors | `contextDevConverter`, `jinaReaderConverter` | `context-dev`, `jina-reader` |
 
-If the user has no preference, suggest Context.dev, the package's preferred provider: it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. Suggest another when the user already has an account elsewhere, needs zero data retention, or must cite a page: Context.dev and Jina Reader return no page anchors.
+If the user has no preference, Context.dev is a simple one to start with: it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. Suggest another when the user already has an account elsewhere, needs zero data retention, or must cite a page: Context.dev and Jina Reader return no page anchors.
 
 [references/services.md](references/services.md) has each one's install command, options, accepted types, anchor units and limits. Read the entry for the chosen service before writing its code.
 
