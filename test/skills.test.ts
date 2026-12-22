@@ -160,6 +160,10 @@ test("the hosted examples construct their converters and send nothing without a 
   assert.match(run("capture.mjs").stderr, /credential_missing/);
   const services = [
     "elevenlabs",
+    "deepgram",
+    "assemblyai",
+    "openrouter-media",
+    "vercel-media",
     "vision",
     "mistral",
     "reducto",

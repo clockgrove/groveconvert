@@ -1,6 +1,6 @@
 ---
 name: groveconvert-hosted
-description: Sends files to cloud services through @clockgrove/groveconvert - audio and video for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, scans for cloud OCR and layout, and web addresses for a browser to open and capture. Covers ElevenLabs, Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter or Vercel AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, wants a web page converted from its URL or a screenshot of it, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
+description: Sends files to cloud services through @clockgrove/groveconvert - audio and video for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, scans for cloud OCR and layout, and web addresses for a browser to open and capture. Covers ElevenLabs, Deepgram, AssemblyAI, OpenRouter and Vercel AI Gateway transcription, Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter or Vercel AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, wants a web page converted from its URL or a screenshot of it, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
 license: MIT
 compatibility: Node.js 26 or later, ESM, network access and an account with the chosen service
 ---
@@ -19,7 +19,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 
 | Need                                           | Factory                              | Default id                    |
 | ---------------------------------------------- | ------------------------------------ | ----------------------------- |
-| Cloud transcripts of audio and video           | `elevenLabsTranscriber`, inside `transcriptionConverter` | `transcription` |
+| Cloud transcripts of audio and video           | `elevenLabsTranscriber`, `deepgramTranscriber`, `assemblyAiTranscriber`, `openRouterTranscriber` or `vercelTranscriber`, inside `transcriptionConverter` | `transcription` |
 | The same on Azure: WAV, MP3, MP4               | `azureContentUnderstandingConverter` | `azure-content-understanding` |
 | Describe pictures, charts and figures          | `visionConverter`                    | `vision`                      |
 | Zero data retention requested on every call    | `visionConverter`                    | `vision`                      |
@@ -30,7 +30,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 | Layout and tables on AWS, one-page PDFs, images | `textractConverter`                 | `textract`                    |
 | Whole PDF, DOCX, PPTX or XLSX, no page anchors | `contextDevConverter`, `jinaReaderConverter` | `context-dev`, `jina-reader` |
 
-For audio and video, ElevenLabs needs only a key, takes every type and tells the speakers apart; Azure needs a resource. The local converter needs no account. For a service that is not listed, wrap it: see the `groveconvert-custom-converter` skill. For documents, if the user has no preference, Context.dev is a simple one to start with: it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. Suggest another when the user already has an account elsewhere, needs zero data retention, or must cite a page: Context.dev and Jina Reader return no page anchors.
+For audio and video, ElevenLabs needs only a key, takes every type and tells the speakers apart; Deepgram and AssemblyAI need only a key and tell the speakers apart; OpenRouter and Vercel need a key and a model the user chooses; Azure needs a resource. Only ElevenLabs has been tried against the live service; the others were built from their documentation. The local converter needs no account. For a service that is not listed, wrap it: see the `groveconvert-custom-converter` skill. For documents, if the user has no preference, Context.dev is a simple one to start with: it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. Suggest another when the user already has an account elsewhere, needs zero data retention, or must cite a page: Context.dev and Jina Reader return no page anchors.
 
 [references/services.md](references/services.md) has each one's install command, options, accepted types, anchor units and limits. Read the entry for the chosen service before writing its code.
 
@@ -112,7 +112,7 @@ try {
 
 `retention: "provider-terms"` states that the user accepts the service's own terms. Most factories refuse to construct without it. Add it only for a service the user chose, and tell them what it means.
 
-Only `visionConverter`, by default, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
+Only `visionConverter`, by default, `deepgramTranscriber`, `openRouterTranscriber` and `vercelTranscriber`, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. `assemblyAiTranscriber` cannot: `retention: "zero"` fails at construction. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
 
 ## When it fails
 
@@ -121,7 +121,7 @@ Only `visionConverter`, by default, and `elevenLabsTranscriber`, for an enterpri
 | `hosted_not_named`                                       | Set `converter` to an id in `details.converters`, once the user has agreed          |
 | `credential_missing`                                     | Ask the user to set the variable in `details.keyEnv`. Nothing was sent              |
 | `convert_failed`, `reason: "credential_rejected"`        | The service refused the key. Ask the user to check it; do not retry                 |
-| `service_failed` (`elevenLabsTranscriber`, page capture, a wrapped service) | By `details.reason`. `credential_rejected`: as above; the message says when the key only lacks a permission. `over_quota`: wait `details.retryAfterS`, or the user buys more. `timeout`: raise `timeoutMs`. `unavailable`: try later |
+| `service_failed` (the transcribers, page capture, a wrapped service) | By `details.reason`. `credential_rejected`: as above; the message says when the key only lacks a permission. `over_quota`: wait `details.retryAfterS`, or the user buys more. `timeout`: raise `timeoutMs`. `unavailable`: try later |
 | `input_refused`, `reason: "too_large"`                   | The service does not take a file this large. Split it, or use another service       |
 | `convert_failed` with `details.status`                   | The service failed. 429 was already retried within `timeoutMs`; wait longer, or raise `timeoutMs`. After a 5xx ask before sending again: the first request may have been charged |
 | `unavailable` with `details.reasons`                     | Run the install command it gives                                                    |
