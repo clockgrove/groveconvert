@@ -64,6 +64,8 @@ export type { VercelAiGatewayTranscriberOptions } from "./media/vercel.ts";
 export { vercelAiGatewayTranscriber } from "./media/vercel.ts";
 export type { CloudflareAiGatewayTranscriberOptions } from "./media/cloudflare.ts";
 export { cloudflareAiGatewayTranscriber } from "./media/cloudflare.ts";
+export type { VideoConverterOptions } from "./media/video.ts";
+export { videoConverter } from "./media/video.ts";
 export type { TranscriptionConverterOptions } from "./media/converter.ts";
 export { transcriptionConverter } from "./media/converter.ts";
 

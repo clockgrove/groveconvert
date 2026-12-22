@@ -60,6 +60,7 @@ Each segment is a paragraph with a `{ startS, endS }` anchor. Everything else, s
 | Captions as plain text                                                  | `parseCaptions(text)`; times are seconds to the millisecond, such as `1.582` |
 | Samples, to trim, analyse or resample                                   | `decodeAudio`, or `audioChunks` for a long file; `encodeWav` writes them             |
 | Pictures from a video                                                   | `videoFrames`, or `frames: { everyS: 10 }` on the converter with `assets: true`      |
+| What a video shows, in words | `videoConverter`, which uploads the video: see the `groveconvert-hosted` skill |
 | Length, codecs and picture size                                         | `probeMedia`                                                                         |
 | A file's type, an image's size (PNG, JPEG, GIF, WebP, BMP, TIFF, HEIC, HEIF), a WAV's or MP4's length, without FFmpeg | `readHeader(bytes)`; an MP4, WebM or Matroska file of sound only has the type of video |
 
@@ -74,7 +75,7 @@ A frame is a picture; nothing here says what it shows. For that, use the `grovec
 | `unavailable`: `model_missing`                        | Call `installSpeechModel` with the same `model` and `modelsDir` |
 | `unavailable`: `package_missing`                      | Install the model's package, above                              |
 | `unavailable`: `platform_unsupported`                 | Use the other model                                             |
-| `unavailable`: `download_failed`                      | Try again; check that huggingface.co can be reached             |
+| `unavailable`: `download_failed`                      | Try again; check that huggingface.co, or for Parakeet github.com, can be reached             |
 | `convert_failed`: `decode_failed`                     | The file is damaged. Report it                                  |
 | `input_refused` with `limit: "timeoutMs"`             | Raise `limits.timeoutMs`                                        |
 

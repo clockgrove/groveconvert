@@ -1,6 +1,6 @@
 # Audio and video
 
-`@clockgrove/groveconvert/media` transcribes speech, decodes audio and picks out video frames on your machine. It opens a connection in two cases only: when you call `installSpeechModel` to download a model, and when you choose a [hosted service](#transcribe-with-a-hosted-service) to transcribe.
+`@clockgrove/groveconvert/media` transcribes speech, decodes audio and picks out video frames on your machine. It opens a connection in two cases only: when you call `installSpeechModel` to download a model, and when you choose a hosted service, to [transcribe](#transcribe-with-a-hosted-service) or to [describe a video](hosted.md#describe-a-video).
 
 - [What you need](#what-you-need)
 - [Choose a function](#choose-a-function)
@@ -41,18 +41,19 @@ An uncompressed WAV is read without FFmpeg.
 
 ## Choose a function
 
-| You want                                                               | Use                                                                           |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| A recording as a [document](format.md), to chunk, cite and search      | `transcriptionConverter`, passed to `convert`                                 |
-| Only the words and their times, such as for subtitles                  | `transcribe`                                                                  |
-| To transcribe audio you already hold as samples                        | The transcriber's own `transcribe`                                            |
-| Captions as plain text                                                 | `parseCaptions`; for a document, pass the caption file to `convert`           |
-| All the samples at once, for a short file                              | `decodeAudio`, at 4 bytes of memory for each sample                           |
-| The samples piece by piece, for a long file                            | `audioChunks`                                                                 |
-| Pictures of what a video shows                                         | `videoFrames`; as assets of the document, `transcriptionConverter`'s `frames` |
-| The length, codecs and picture size                                    | `probeMedia`, which decodes nothing                                           |
-| A file's type, an image's size or a recording's length, without FFmpeg | `readHeader`                                                                  |
-| Only whether a file is audio or video, by name when you have no bytes  | `mediaKind`                                                                   |
+| You want                                                               | Use                                                                                         |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| A recording as a [document](format.md), to chunk, cite and search      | `transcriptionConverter`, passed to `convert`                                               |
+| Only the words and their times, such as for subtitles                  | `transcribe`                                                                                |
+| To transcribe audio you already hold as samples                        | The transcriber's own `transcribe`                                                          |
+| Captions as plain text                                                 | `parseCaptions`; for a document, pass the caption file to `convert`                         |
+| All the samples at once, for a short file                              | `decodeAudio`, at 4 bytes of memory for each sample                                         |
+| The samples piece by piece, for a long file                            | `audioChunks`                                                                               |
+| Pictures of what a video shows                                         | `videoFrames`; as assets of the document, `transcriptionConverter`'s `frames`               |
+| What a video shows, in words, with its on-screen text                  | [`videoConverter`](hosted.md#describe-a-video), which sends the video to a model you choose |
+| The length, codecs and picture size                                    | `probeMedia`, which decodes nothing                                                         |
+| A file's type, an image's size or a recording's length, without FFmpeg | `readHeader`                                                                                |
+| Only whether a file is audio or video, by name when you have no bytes  | `mediaKind`                                                                                 |
 
 `convert` takes bytes. The functions here also take `{ path }`, which never reads the whole file into memory.
 
@@ -98,7 +99,7 @@ Whisper sometimes leaves out capitals and punctuation, and it does not run on In
 
 **Whisper can leave out speech on some x64 processors.** Without the VNNI instructions, as on AMD's EPYC 7763, a common server chip, its arithmetic overflows. In our tests there it kept 4 of 9 repeats of one sentence, and got 2.5% of the words wrong in 7 minutes of read English instead of 2.0%. The transcript then has the warning `speech_may_be_missing`. Where you see it, use Parakeet for the languages it knows.
 
-- `installSpeechModel({ model, modelsDir, onProgress, signal })` downloads what is missing from Hugging Face. Each file is pinned to a commit and a SHA-256 hash, and one that does not match is deleted.
+- `installSpeechModel({ model, modelsDir, onProgress, signal })` downloads what is missing from Hugging Face. When that cannot be reached, Parakeet's files come from [a release of this repository](https://github.com/clockgrove/groveconvert/releases/tag/models-parakeet-v3), which also has their licences. Each file is pinned to a commit and a SHA-256 hash, and one that does not match is deleted.
 - `loadTranscriber({ model, modelsDir, device, onDevice })` checks that the files are there and returns a transcriber. The model loads at its first use and stays in memory, so load one transcriber and use it for every file. With `device: "auto"`, the default, it tries CUDA on Linux and DirectML on Windows, and falls back to the CPU; `onDevice` says which one ran. On a Mac it uses the CPU, because Core ML was slower for both models on the Apple silicon virtual machines we timed. A Mac of your own may differ: try `device: "coreml"`.
 - `speechModelInstalled({ model, modelsDir })` checks every hash. `speechModels` lists each model's files, size, licence and `revision`.
 
@@ -392,7 +393,7 @@ A hosted service adds `credential_missing`, `service_failed` and `request_refuse
 
 ## Public declarations
 
-These TypeScript declarations cover `@clockgrove/groveconvert/media`. `Converter` and `Retention` come from the [package root](api.md#public-declarations), `Device` is `"auto" | "cpu" | "coreml"`, and `Provider` is `"cuda" | "coreml" | "dml" | "cpu"`.
+These TypeScript declarations cover `@clockgrove/groveconvert/media`. `Converter`, `Retention` and `VisionRoute` come from the [package root](api.md#public-declarations), `Device` is `"auto" | "cpu" | "coreml"`, and `Provider` is `"cuda" | "coreml" | "dml" | "cpu"`.
 
 ```ts
 export interface FfmpegJob {
@@ -708,6 +709,21 @@ export interface CloudflareAiGatewayTranscriberOptions {
 export declare function cloudflareAiGatewayTranscriber(
   options: CloudflareAiGatewayTranscriberOptions,
 ): Transcriber;
+
+export interface VideoConverterOptions {
+  route: VisionRoute;
+  model: string;
+  keyEnv: string;
+  accountId?: string;
+  retention?: Retention;
+  id?: string;
+  ffmpeg?: MediaOptions["ffmpeg"];
+  partS?: number;
+  transcriber?: Transcriber;
+  fetch?: typeof fetch;
+}
+
+export declare function videoConverter(options: VideoConverterOptions): Converter;
 
 export interface TranscriptionConverterOptions {
   transcriber: Transcriber;

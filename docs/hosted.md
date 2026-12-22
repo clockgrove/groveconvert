@@ -1,6 +1,6 @@
 # Hosted converters
 
-GroveConvert converts documents, images and captions on your machine, and [audio and video](media.md) once you add a speech model. Nine converters send a file to a hosted service instead: for descriptions of pictures and charts, which no local engine gives, for transcription in the cloud, and for a service's own OCR and layout analysis. Each returns the same [document format](format.md), so chunking, citing and search need no change.
+GroveConvert converts documents, images and captions on your machine, and [audio and video](media.md) once you add a speech model. Ten converters send a file to a hosted service instead: for descriptions of pictures, charts and videos, which no local engine gives, for transcription in the cloud, and for a service's own OCR and layout analysis. Each returns the same [document format](format.md), so chunking, citing and search need no change.
 
 To read a web page by its address, see [capture.md](capture.md).
 
@@ -15,6 +15,7 @@ A hosted converter runs only from code, when you pass it in `converters` and nam
 - [Reducto Parse](#reducto-parse)
 - [Vision models](#vision-models)
 - [Audio and video](#audio-and-video)
+- [Describe a video](#describe-a-video)
 - [Azure](#azure)
 - [Google Document AI and Amazon Textract](#google-document-ai-and-amazon-textract)
 - [Compare services on one scan](#compare-services-on-one-scan)
@@ -25,16 +26,17 @@ A hosted converter runs only from code, when you pass it in `converters` and nam
 
 Start from the file you have and what you need from it.
 
-| Job                                                     | Input                           | Converter                                                                                                                                                                                                              | Anchors                        |
-| ------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Transcribe a recording in the cloud, with timestamps    | Audio and video                 | [`elevenLabsTranscriber`, `assemblyAiTranscriber`, `openRouterTranscriber`, `vercelAiGatewayTranscriber` or `cloudflareAiGatewayTranscriber`](#audio-and-video), with a key, and for the last three a model you choose | `{ startS, endS }`             |
-| The same, on Azure                                      | WAV, MP3, MP4                   | [`azureContentUnderstandingConverter`](#audio-and-video)                                                                                                                                                               | `{ startS, endS }`             |
-| Describe pictures, charts and figures                   | PNG, JPEG, WebP, GIF, PDF pages | [`visionConverter`](#vision-models), with a model you choose                                                                                                                                                           | `{ page }`                     |
-| Read a scan or a hard layout, and cite the page         | PDF, PNG, JPEG, WebP, AVIF      | [`mistralOcrConverter`](#mistral-ocr), which has a known price per page                                                                                                                                                | `{ page }`                     |
-| The same, inside a cloud account you already have       | PDF and images                  | [Azure Document Intelligence](#azure), [Google Document AI or Amazon Textract](#google-document-ai-and-amazon-textract)                                                                                                | `{ page }` or `{ page, bbox }` |
-| Block positions and figure crops                        | PDF                             | [`reductoConverter`](#reducto-parse)                                                                                                                                                                                   | `{ page, bbox }`               |
-| A whole PDF or Office file as Markdown, with only a key | PDF, DOCX, PPTX, XLSX           | [`contextDevConverter` or `jinaReaderConverter`](#contextdev-and-jina-reader)                                                                                                                                          | None                           |
-| Zero data retention asked for on every request          | PDF, PNG, JPEG, WebP, GIF       | [`visionConverter`](#vision-models)                                                                                                                                                                                    | `{ page }`                     |
+| Job                                                        | Input                           | Converter                                                                                                                                                                                                              | Anchors                        |
+| ---------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Transcribe a recording in the cloud, with timestamps       | Audio and video                 | [`elevenLabsTranscriber`, `assemblyAiTranscriber`, `openRouterTranscriber`, `vercelAiGatewayTranscriber` or `cloudflareAiGatewayTranscriber`](#audio-and-video), with a key, and for the last three a model you choose | `{ startS, endS }`             |
+| The same, on Azure                                         | WAV, MP3, MP4                   | [`azureContentUnderstandingConverter`](#audio-and-video)                                                                                                                                                               | `{ startS, endS }`             |
+| Say what a video shows, with its on-screen text and speech | Video                           | [`videoConverter`](#describe-a-video), with a model you choose                                                                                                                                                         | `{ startS, endS }`             |
+| Describe pictures, charts and figures                      | PNG, JPEG, WebP, GIF, PDF pages | [`visionConverter`](#vision-models), with a model you choose                                                                                                                                                           | `{ page }`                     |
+| Read a scan or a hard layout, and cite the page            | PDF, PNG, JPEG, WebP, AVIF      | [`mistralOcrConverter`](#mistral-ocr), which has a known price per page                                                                                                                                                | `{ page }`                     |
+| The same, inside a cloud account you already have          | PDF and images                  | [Azure Document Intelligence](#azure), [Google Document AI or Amazon Textract](#google-document-ai-and-amazon-textract)                                                                                                | `{ page }` or `{ page, bbox }` |
+| Block positions and figure crops                           | PDF                             | [`reductoConverter`](#reducto-parse)                                                                                                                                                                                   | `{ page, bbox }`               |
+| A whole PDF or Office file as Markdown, with only a key    | PDF, DOCX, PPTX, XLSX           | [`contextDevConverter` or `jinaReaderConverter`](#contextdev-and-jina-reader)                                                                                                                                          | None                           |
+| Zero data retention asked for on every request             | PDF, PNG, JPEG, WebP, GIF       | [`visionConverter`](#vision-models)                                                                                                                                                                                    | `{ page }`                     |
 
 Text in a scan, a screenshot or a photo needs no service: local OCR reads it. Reach for a hosted converter when the local result is not good enough, or when the job is not reading text at all, as with a chart. A recording needs no service either: [a local speech model](media.md) transcribes it.
 
@@ -58,6 +60,7 @@ What each converter sends, where, and under which retention terms:
 | `mistralOcrConverter`                | The file (PDF, PNG, JPEG, WebP, AVIF)                           | The Mistral API; model `mistral-ocr-latest` by default                                                           | Your Mistral account's terms. The API has no per-request flag, so you pass `retention: "provider-terms"`.                              |
 | `reductoConverter`                   | The PDF                                                         | Reducto Parse                                                                                                    | Pass `retention: "provider-terms"` to accept your Reducto account's terms.                                                             |
 | `visionConverter`                    | Each page as an image, or the image (PDF, PNG, JPEG, WebP, GIF) | The model you choose, through the Vercel AI Gateway, OpenRouter or Cloudflare AI Gateway                         | Each request asks for zero data retention; through Cloudflare, only `@cf/` models can have it. `retention: "provider-terms"` opts out. |
+| `videoConverter`                     | The video, or parts of it as smaller MP4s                       | The model you choose, through the Vercel AI Gateway, OpenRouter or Cloudflare AI Gateway                         | As `visionConverter`. A `transcriber` that sends the file away under `"provider-terms"` makes the whole `"provider-terms"`.            |
 
 ## Install
 
@@ -313,6 +316,87 @@ What it returns:
 
 A recording takes longer than a page, so raise `limits: { timeoutMs }` above the default 60 seconds, and save the operation id so a timeout does not cost a second upload: see [Azure](#azure) and the [transcript recipe](recipes.md#transcribe-a-recording-with-timestamps). To search a transcript, pass the document to `chunk` like any other; `cite` writes a chunk's place as `00:01:05–00:02:10`. Other types, such as M4A and MOV, need the [local converter](media.md#transcribe).
 
+## Describe a video
+
+A transcript holds what is said. `videoConverter` sends the video to a model that watches it, and returns what each scene shows, the text on screen and what is said, so that search finds a slide or a scene that nobody describes aloud. It needs a key and no extra package. Save this as `watch.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { cite, convert } from "@clockgrove/groveconvert";
+import { videoConverter } from "@clockgrove/groveconvert/media";
+
+const video = videoConverter({
+  route: "openrouter", // or "vercel-ai-gateway", or "cloudflare-ai-gateway" with an accountId
+  model: "google/gemini-3.5-flash",
+  keyEnv: "OPENROUTER_API_KEY",
+  ffmpeg: process.env.FFMPEG, // cuts a long video; a short MP4 needs none
+});
+const doc = await convert(await readFile(process.argv[2]), {
+  converters: [video],
+  converter: "video",
+  limits: { timeoutMs: 600_000 },
+});
+for (const { start, end, anchors } of doc.segments) {
+  console.log(cite(doc.anchors.filter((a) => anchors.includes(a.id))));
+  console.log(doc.markdown.slice(start, end));
+}
+```
+
+For a video of 22 seconds that shows three slides:
+
+```console
+$ node watch.mjs review.mp4
+00:00:00–00:00:07
+*A slide with a white background shows the title "Quarterly review" and two bullet points: "Revenue: \$4.2M" and "Customers: 318".*
+
+> Quarterly review\
+> Revenue: \$4.2M\
+> Customers: 318
+00:00:07–00:00:15
+*A slide with a white background shows a bar chart titled "Sales by region". The chart has three bars: a blue bar for "North", a red bar for "South", and a green bar for "East".*
+
+> Sales by region\
+> North\
+> South\
+> East
+00:00:08–00:00:15
+Well, I don't wish to see it anymore, observed Phoebe, turning away her eyes. It is certainly very like the old portrait.
+00:00:15–00:00:22
+*A slide with a dark blue background shows the title "Next steps" and a numbered list: "1. Hire two engineers" and "2. Open the Lisbon office".*
+
+> Next steps\
+> 1\. Hire two engineers\
+> 2\. Open the Lisbon office
+```
+
+What is seen is in italics, text on screen is a quote, and speech is a plain paragraph, with the speaker in front when the video names one. Each has a `{ startS, endS }` anchor.
+
+| Option                                     | Meaning                                                                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `route`, `model`, `accountId`, `retention` | As for [`visionConverter`](#vision-models). The model must take video.                                                                                        |
+| `keyEnv`, `fetch`                          | As above.                                                                                                                                                     |
+| `ffmpeg`                                   | FFmpeg's path. Needed for a video that is longer than `partS`, over 15 MB, or not MP4.                                                                        |
+| `partS`                                    | The longest piece sent in one request, in seconds: 300 by default, and 60 through Cloudflare, which ends a request after 2 minutes.                           |
+| `transcriber`                              | Any [transcriber](media.md#transcribe), local or hosted. It writes down the speech in place of the model: for a model that does not hear, or for exact times. |
+| `id`                                       | Converter id; default `"video"`.                                                                                                                              |
+
+**Models we tried**, on the same 22 seconds:
+
+| Route      | Model                           | Speech | Scene times | Cost reported |
+| ---------- | ------------------------------- | ------ | ----------- | ------------- |
+| Vercel     | `google/gemini-3.5-flash`       | Yes    | Right       | $0.017        |
+| OpenRouter | `google/gemini-3.5-flash`       | Yes    | Right       | $0.018        |
+| Vercel     | `alibaba/qwen3.8-omni-flash`    | Yes    | Right       | $0.0008       |
+| Cloudflare | `@cf/qwen/qwen3.8-27b`          | No     | Right       | None          |
+| Cloudflare | `@cf/google/gemma-4-26b-a4b-it` | No     | Often wrong | None          |
+
+- **Cost.** 11 minutes through `google/gemini-3.5-flash` on Vercel cost $0.30, about $1.65 for each hour. `estimate` gives the length and the number of requests before anything is sent, and `price: "unknown"`, because the price is per token. `metadata.properties.costUsd` has the cost afterwards, when the gateway reports it and no paid `transcriber` ran.
+- **Cloudflare.** Its own models do not hear, so pass a `transcriber`, such as `cloudflareAiGatewayTranscriber`. Models of other makers need prepaid credit there; we have not tried them.
+- **Times are the model's.** Take them as near, not exact. The warning `times_uncertain` marks a part whose times end before half of it.
+- **Long videos** are cut into equal parts at two frames a second and at most 1280 pixels wide, four sent at a time. Times stay those of the whole video. A scene that a cut goes through appears in both parts.
+- **Failures.** A part that could not be read gives the warning `part_failed` with its times, and the rest is returned and not cached. After two failures with nothing read, it stops. `reply_unreadable` means that the answer was not in the form asked for: try another model, or a smaller `partS`.
+- **Limits.** `convert` stops after 60 seconds and takes 100 MiB unless you raise `timeoutMs` and `maxBytes`.
+
 ## Azure
 
 Set the endpoint and key variables below to the HTTPS resource origins and keys for your Azure services. Install the Document Intelligence SDK for the PDF example.
@@ -509,3 +593,6 @@ const small = memoryCache(8);
 | `vision:vercel-ai-gateway`     | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |
 | `vision:openrouter`            | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |
 | `vision:cloudflare-ai-gateway` | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply. See https://developers.cloudflare.com/ai/models/.                                                                                                            |
+| `video:vercel-ai-gateway`      | `"unknown"`: priced per token; the cost depends on the length of the video and the reply.                                                                                                                                                                  |
+| `video:openrouter`             | `"unknown"`: priced per token; the cost depends on the length of the video and the reply.                                                                                                                                                                  |
+| `video:cloudflare-ai-gateway`  | `"unknown"`: priced per token; the cost depends on the length of the video and the reply. See https://developers.cloudflare.com/ai/models/.                                                                                                                |

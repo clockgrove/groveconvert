@@ -6,12 +6,12 @@ import { math } from "../math-syntax.ts";
 import type { Root, RootContent } from "mdast";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
-import type { Retention, Warning } from "../document.ts";
+import type { Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
+import { costOf, gatewayOf, stripFence, sumOfCosts, type VisionRoute } from "../gateway.ts";
 import { inPages, targetPages } from "../pages.ts";
 import {
   checkKeyEnv,
-  checkRetention,
   countPages,
   type HostedOptions,
   deadlineOf,
@@ -30,14 +30,7 @@ import {
   peerProblem,
 } from "../peers.ts";
 
-export type VisionRoute = "vercel-ai-gateway" | "openrouter" | "cloudflare-ai-gateway";
-
-const baseUrls: Record<VisionRoute, (accountId: string | undefined) => string> = {
-  "vercel-ai-gateway": () => "https://ai-gateway.vercel.sh/v1",
-  openrouter: () => "https://openrouter.ai/api/v1",
-  "cloudflare-ai-gateway": (accountId) =>
-    `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
-};
+export type { VisionRoute } from "../gateway.ts";
 
 const common =
   "Transcribe this page to GitHub-flavoured markdown. Keep headings, lists and tables (GFM tables), " +
@@ -50,30 +43,6 @@ const common =
 
 // Changing the prompt changes the output: bump `revision` below.
 export const visionPrompt: string = `${common} The image is one page of a document.`;
-
-/** The request body each route needs on top of the chat completion. */
-function routeBody(route: VisionRoute, retention: Retention): Record<string, unknown> {
-  if (retention === "provider-terms" || route === "cloudflare-ai-gateway") return {};
-  return route === "vercel-ai-gateway"
-    ? { providerOptions: { gateway: { zeroDataRetention: true } } }
-    : { provider: { zdr: true } };
-}
-
-/** The request headers each route needs: Cloudflare is told not to log, and for zero retention not to cache. */
-function routeHeaders(route: VisionRoute, retention: Retention): Record<string, string> {
-  if (route !== "cloudflare-ai-gateway") return {};
-  return retention === "zero"
-    ? { "cf-aig-collect-log": "false", "cf-aig-skip-cache": "true" }
-    : { "cf-aig-collect-log": "false" };
-}
-
-/** Whether a failed reply says the route has no zero-data-retention host for the model. */
-function noZdrHost(route: VisionRoute, body: string | undefined): boolean {
-  if (body === undefined) return false;
-  return route === "vercel-ai-gateway"
-    ? body.includes("no_zdr_providers_available")
-    : /data policy/i.test(body);
-}
 
 export interface VisionOptions extends HostedOptions {
   route: VisionRoute;
@@ -95,65 +64,13 @@ const loadAi = () => loadPeer(aiPeer, () => import("ai"));
 const loadProvider = () =>
   loadPeer(openaiCompatiblePeer, () => import("@ai-sdk/openai-compatible"));
 
-function stripFence(text: string): string {
-  const m = /^\s*```(?:markdown|md)?[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(text);
-  return (m ? (m[1] ?? "") : text).trim();
-}
-
 export function visionConverter(options: VisionOptions): Converter {
   const id = options.id ?? "vision";
-  const { route, model } = options;
-  if (!Object.hasOwn(baseUrls, route)) {
-    throw new ConvertError(
-      "unavailable",
-      `${id} route must be "vercel-ai-gateway", "openrouter" or "cloudflare-ai-gateway"`,
-      {
-        converter: id,
-      },
-    );
-  }
-  if (typeof model !== "string" || model.trim() === "") {
-    throw new ConvertError("unavailable", `${id} needs the id of the model to use`, {
-      converter: id,
-    });
-  }
-  const { accountId } = options;
-  if (route === "cloudflare-ai-gateway") {
-    if (typeof accountId !== "string" || !/^[0-9a-f]{32}$/i.test(accountId)) {
-      throw new ConvertError(
-        "invalid_input",
-        `${id} route "cloudflare-ai-gateway" needs accountId, the 32-character Cloudflare account id`,
-        { converter: id, option: "accountId" },
-      );
-    }
-    // Cloudflare turns zero data retention on for other makers' models in the gateway's settings, not per request.
-    if (checkRetention(id, options.retention) === "zero" && !model.startsWith("@cf/")) {
-      throw new ConvertError(
-        "invalid_input",
-        `${id} cannot promise zero retention for ${model} through Cloudflare; choose a model Cloudflare hosts itself, whose id starts with @cf/, or pass retention: "provider-terms" to accept the provider's terms`,
-        { converter: id, option: "retention" },
-      );
-    }
-  } else if (accountId !== undefined) {
-    throw new ConvertError(
-      "invalid_input",
-      `${id} accountId applies only to route "cloudflare-ai-gateway"`,
-      { converter: id, option: "accountId" },
-    );
-  }
+  const gateway = gatewayOf(id, options);
+  const { route, model, retention } = gateway;
   const keyEnv = checkKeyEnv(id, options.keyEnv);
-  const retention = checkRetention(id, options.retention);
   const dpi = options.dpi ?? 150;
   const loadLiteParse = options.liteparse ?? loadNativePeer;
-
-  const classify = ({ body }: { body?: string }): ConvertError | undefined =>
-    retention === "zero" && noZdrHost(route, body)
-      ? new ConvertError(
-          "unavailable",
-          `${id}: ${route} has no zero-data-retention host for ${model}; choose a model that has one, or pass retention: "provider-terms" to accept the provider's retention terms`,
-          { converter: id, reason: "no_zdr_host", route, model },
-        )
-      : undefined;
 
   /** The markdown of one reply and its cost in US dollars, when the route reports it. */
   async function generate(
@@ -168,13 +85,12 @@ export function visionConverter(options: VisionOptions): Converter {
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
       if (!ai || !provider)
         throw new ConvertError("unavailable", unavailable() ?? "peer missing", { converter: id });
-      const extra = routeBody(route, retention);
       const openai = provider.createOpenAICompatible({
         name: route,
-        baseURL: baseUrls[route](accountId),
+        baseURL: gateway.baseUrl,
         apiKey: key,
-        headers: routeHeaders(route, retention),
-        transformRequestBody: (args) => ({ ...args, ...extra }),
+        headers: gateway.headers,
+        transformRequestBody: (args) => ({ ...args, ...gateway.body }),
         fetch: send,
       });
       const { text, response } = await ai.generateText({
@@ -186,13 +102,9 @@ export function visionConverter(options: VisionOptions): Converter {
         // The reply's body carries `usage.cost`, which the SDK's usage drops.
         include: { responseBody: true },
       });
-      const cost = (response.body as { usage?: { cost?: unknown } } | undefined)?.usage?.cost;
-      return {
-        markdown: stripFence(text),
-        cost: typeof cost === "number" && Number.isFinite(cost) ? cost : undefined,
-      };
+      return { markdown: stripFence(text), cost: costOf(response.body) };
     } catch (e) {
-      throw hostedFailure(id, key, keyEnv, e, classify);
+      throw hostedFailure(id, key, keyEnv, e, ({ body }) => gateway.noZeroHost(body));
     }
   }
 
@@ -352,12 +264,7 @@ export function visionConverter(options: VisionOptions): Converter {
         }).children;
         for (const block of blocks) tree.children.push(anchorBlock(block, anchor));
       }
-      // The cost is recorded only when every reply reported one, so it is never a partial sum.
-      const known = costs.filter((c): c is number => c !== undefined);
-      const costUsd =
-        known.length > 0 && known.length === costs.length
-          ? Math.round(known.reduce((a, b) => a + b, 0) * 1e9) / 1e9
-          : undefined;
+      const costUsd = sumOfCosts(costs);
       return {
         tree,
         metadata: { pageCount, ...(costUsd === undefined ? {} : { properties: { costUsd } }) },

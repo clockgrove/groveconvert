@@ -440,3 +440,70 @@ async function closed(wav: Awaited<ReturnType<typeof plainWav>>): Promise<boolea
   await wav?.file.close();
   return wav !== undefined;
 }
+
+/** Frames for each second of a cut part: models look at one or two. */
+const PART_FPS = 2;
+
+/**
+ * One stretch of a video as a small MP4 whose time starts at 0: at most 1280 pixels wide, a few frames a second,
+ * with the sound. FFmpeg's own MPEG-4 encoder serves a build that has no H.264.
+ */
+export async function videoPart(
+  source: MediaSource,
+  options: MediaOptions & { startS: number; endS: number; maxBytes: number },
+): Promise<Uint8Array> {
+  const { startS, endS, maxBytes } = options;
+  const runner = needRunner(options);
+  const cut = async (codec: readonly string[]) => {
+    for await (const made of inOutputFolder(async function* (dir) {
+      const file = join(dir, "part.mp4");
+      const result = await runJob(runner, source, options, dir, maxBytes, ({ input, output }) => {
+        const open = openInput(input);
+        return [
+          ...open.slice(0, -2),
+          "-ss",
+          String(startS),
+          "-t",
+          String(endS - startS),
+          ...open.slice(-2),
+          "-map",
+          "0:V:0",
+          "-map",
+          "0:a:0?",
+          "-vf",
+          `fps=${PART_FPS},scale='trunc(min(1280,iw)/2)*2':-2,format=yuv420p`,
+          "-c:v",
+          ...codec,
+          "-b:v",
+          "250k",
+          "-c:a",
+          "aac",
+          "-ac",
+          "1",
+          "-ar",
+          "16000",
+          "-b:a",
+          "48k",
+          "-map_metadata",
+          "-1",
+          "-movflags",
+          "+faststart",
+          `file:${join(output, "part.mp4")}`,
+        ];
+      });
+      yield { result, bytes: result.code === 0 ? new Uint8Array(await readFile(file)) : undefined };
+    })) {
+      return made;
+    }
+    throw new Error("unreachable");
+  };
+  let stderr = "";
+  for (const codec of [["libx264", "-preset", "veryfast"], ["mpeg4"]]) {
+    const { result, bytes } = await cut(codec);
+    if (bytes) return bytes;
+    stderr = result.stderr;
+    if (!/Unknown encoder/.test(stderr)) break;
+  }
+  if (noStream(stderr)) throw decodeFailed("The file has no moving picture");
+  throw decodeFailed(`FFmpeg could not cut the video: ${logTail(stderr)}`);
+}

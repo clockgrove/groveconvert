@@ -194,6 +194,29 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - `speakers` is false by default and fails with whisper. `retention: "zero"` is accepted only for `@cf/openai/whisper-large-v3-turbo`, else `invalid_input` at construction.
 - Price per hour: $0.19998 for scribe, $0.10002 for grok, $0.03078 for whisper, read 2026-12-22.
 
+## Video description
+
+No package to install. For video only: what each scene shows, its on-screen text and the speech.
+
+```js
+// watch.mjs
+import { videoConverter } from "@clockgrove/groveconvert/media";
+
+export const hosted = videoConverter({
+  route: "openrouter",
+  model: "google/gemini-3.5-flash",
+  keyEnv: "OPENROUTER_API_KEY",
+  ffmpeg: process.env.FFMPEG,
+});
+```
+
+- Its id is `video`: pass `converter: "video"` with it, and `limits: { timeoutMs: 600_000 }`.
+- `route` is `"openrouter"`, `"vercel-ai-gateway"` or `"cloudflare-ai-gateway"` with `accountId`. The model must take video; ask the user which one. `google/gemini-3.5-flash` hears speech too and cost about $1.65 for an hour of video.
+- Cloudflare's own models see and do not hear: use `@cf/qwen/qwen3.8-27b` and pass a `transcriber`, such as `cloudflareAiGatewayTranscriber`. `@cf/google/gemma-4-26b-a4b-it` often gives wrong times.
+- FFmpeg is needed for a video longer than `partS` (300 seconds; 60 through Cloudflare), over 15 MB, or not MP4.
+- What is seen is in italics, on-screen text is a quote, speech is a plain paragraph. Anchors: `{ startS, endS }`; the times are the model's, so near and not exact. `times_uncertain` marks a part whose times look wrong.
+- Zero data retention is asked for by default, with the rules of the vision models.
+
 ## Azure Content Understanding
 
 No package to install.

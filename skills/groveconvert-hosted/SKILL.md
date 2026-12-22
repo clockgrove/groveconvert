@@ -1,6 +1,6 @@
 ---
 name: groveconvert-hosted
-description: Sends files to cloud services through @clockgrove/groveconvert - audio and video for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, scans for cloud OCR and layout, and web addresses for a browser to open and capture. Covers ElevenLabs, AssemblyAI, OpenRouter, Vercel AI Gateway and Cloudflare AI Gateway transcription, Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter, Vercel AI Gateway or Cloudflare AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, wants a web page converted from its URL or a screenshot of it, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
+description: Sends files to cloud services through @clockgrove/groveconvert - audio and video for a transcript with timestamps, video for a model that says what it shows, images and PDF pages for a vision model to describe pictures and charts, scans for cloud OCR and layout, and web addresses for a browser to open and capture. Covers ElevenLabs, AssemblyAI, OpenRouter, Vercel AI Gateway and Cloudflare AI Gateway transcription, Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter, Vercel AI Gateway or Cloudflare AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, wants a web page converted from its URL or a screenshot of it, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
 license: MIT
 compatibility: Node.js 26 or later, ESM, network access and an account with the chosen service
 ---
@@ -21,6 +21,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 | ---------------------------------------------- | ------------------------------------ | ----------------------------- |
 | Cloud transcripts of audio and video           | `elevenLabsTranscriber`, `assemblyAiTranscriber`, `openRouterTranscriber`, `vercelAiGatewayTranscriber` or `cloudflareAiGatewayTranscriber`, inside `transcriptionConverter` | `transcription` |
 | The same on Azure: WAV, MP3, MP4               | `azureContentUnderstandingConverter` | `azure-content-understanding` |
+| What a video shows: scenes, on-screen text, speech | `videoConverter`, from `@clockgrove/groveconvert/media` | `video` |
 | Describe pictures, charts and figures          | `visionConverter`                    | `vision`                      |
 | Zero data retention requested on every call    | `visionConverter`                    | `vision`                      |
 | Scans to Markdown with a known price           | `mistralOcrConverter`                | `mistral-ocr`                 |
@@ -112,7 +113,7 @@ try {
 
 `retention: "provider-terms"` states that the user accepts the service's own terms. Most factories refuse to construct without it. Add it only for a service the user chose, and tell them what it means.
 
-Only `visionConverter`, by default, `openRouterTranscriber`, `vercelAiGatewayTranscriber`, `cloudflareAiGatewayTranscriber` with `@cf/openai/whisper-large-v3-turbo` only, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. `assemblyAiTranscriber` cannot: `retention: "zero"` fails at construction. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. On its `"cloudflare-ai-gateway"` route only models whose id starts with `@cf/` can have zero retention; any other fails at construction with `invalid_input` and `details.option: "retention"`. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
+Only `visionConverter` and `videoConverter`, by default, `openRouterTranscriber`, `vercelAiGatewayTranscriber`, `cloudflareAiGatewayTranscriber` with `@cf/openai/whisper-large-v3-turbo` only, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. `assemblyAiTranscriber` cannot: `retention: "zero"` fails at construction. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. On its `"cloudflare-ai-gateway"` route only models whose id starts with `@cf/` can have zero retention; any other fails at construction with `invalid_input` and `details.option: "retention"`. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
 
 ## When it fails
 
@@ -126,6 +127,8 @@ Only `visionConverter`, by default, `openRouterTranscriber`, `vercelAiGatewayTra
 | `convert_failed` with `details.status`                   | The service failed. 429 was already retried within `timeoutMs`; wait longer, or raise `timeoutMs`. After a 5xx ask before sending again: the first request may have been charged |
 | `unavailable` with `details.reasons`                     | Run the install command it gives                                                    |
 | Warning `page_failed` (`vision`)                         | Those pages are missing. Convert them alone with `pages: "4,7"`; the result was not cached |
+| Warning `part_failed` (`video`)                          | That stretch of the video is missing; its anchor has the times. Try again: the result was not cached |
+| `service_failed`, `reason: "reply_unreadable"` (`video`) | The model did not answer in the form asked for. Use another model, or a smaller `partS` |
 | `invalid_input`                                          | Fix `details.option`; often a missing `retention: "provider-terms"`, or `pages`, which only `vision` takes                 |
 
 ## Test without uploading

@@ -644,7 +644,8 @@ export async function dispatch<T>(
     task === "convertAssets" ? (result as DocumentWithAssets).document : result
   ) as CanonicalDocument;
   // A page the service failed on may be read next time.
-  if (made.warnings.some((w) => w.code === "page_failed")) return result;
+  if (made.warnings.some((w) => w.code === "page_failed" || w.code === "part_failed"))
+    return result;
   if (task === "convertAssets") {
     const { document, assets } = result as DocumentWithAssets;
     await cache.set(key, { document, assets });

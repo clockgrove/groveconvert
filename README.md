@@ -73,6 +73,7 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Images: what they show   | PNG, JPEG, WebP, GIF, and the pages of a PDF              | Hosted: `visionConverter`, with a model you choose | `{ page }`                                       |
 | Audio                    | WAV, MP3, M4A, FLAC, OGG, AAC and more                    | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
 | Video                    | MP4, MOV, WebM, MKV, AVI and more                         | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
+| Video: what it shows     | The same                                                  | Hosted: `videoConverter`, with a model you choose  | `{ startS, endS }`                               |
 | Captions                 | WebVTT, SRT, Podcasting 2.0 JSON transcripts              | Local                                              | `{ startS, endS }`                               |
 | Email and calendars      | EML, MSG, iCalendar                                       | Local                                              | `{ section }`; an attachment is a child document |
 | Web pages and text       | HTML, Markdown; plain text, code, JSON, XML, YAML         | Local                                              | `{ section }`, `{ fragment }`; none for text     |
@@ -159,6 +160,8 @@ Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.
 00:00:05,062 --> 00:00:07,222
 It is certainly very like the old portrait.
 ```
+
+**What a video shows.** A transcript misses the slide that nobody reads aloud. `videoConverter` sends the video to a model that watches it, and returns each scene, its on-screen text and the speech, with times. [docs/hosted.md](docs/hosted.md#describe-a-video) has the code.
 
 [docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own model.
 
@@ -310,7 +313,7 @@ for (const doc of [local, hosted]) {
 | Source anchors | Page and position, slide, cells      | None                          |
 | Better at      | Digital files, and citing the source | Scans with columns or tables  |
 
-A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; ElevenLabs, AssemblyAI, OpenRouter, the Vercel AI Gateway, the Cloudflare AI Gateway or Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
+A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; a model that watches a video, for its scenes and on-screen text; ElevenLabs, AssemblyAI, OpenRouter, the Vercel AI Gateway, the Cloudflare AI Gateway or Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
 
 ## Untrusted input
 

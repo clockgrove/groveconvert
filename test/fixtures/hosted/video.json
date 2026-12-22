@@ -1,0 +1,21 @@
+{
+  "_source": "Recorded 2026-12-22 from OpenRouter, google/gemini-3.5-flash, for a video of 22 seconds with three slides. The id and the model's reasoning are left out.",
+  "reply": {
+    "model": "google/gemini-3.5-flash",
+    "choices": [
+      {
+        "index": 0,
+        "finish_reason": "stop",
+        "message": {
+          "role": "assistant",
+          "content": "```json\n{\n  \"scenes\": [\n    {\n      \"start\": \"00:00\",\n      \"end\": \"00:07\",\n      \"description\": \"A slide with a white background shows the title \\\"Quarterly review\\\" and two bullet points: \\\"Revenue: $4.2M\\\" and \\\"Customers: 318\\\".\",\n      \"text\": [\n        \"Quarterly review\",\n        \"Revenue: $4.2M\",\n        \"Customers: 318\"\n      ],\n      \"speech\": []\n    },\n    {\n      \"start\": \"00:07\",\n      \"end\": \"00:15\",\n      \"description\": \"A slide with a white background shows a bar chart titled \\\"Sales by region\\\". The chart has three bars: a blue bar for \\\"North\\\", a red bar for \\\"South\\\", and a green bar for \\\"East\\\".\",\n      \"text\": [\n        \"Sales by region\",\n        \"North\",\n        \"South\",\n        \"East\"\n      ],\n      \"speech\": [\n        {\n          \"start\": \"00:08\",\n          \"end\": \"00:15\",\n          \"speaker\": \"\",\n          \"text\": \"Well, I don't wish to see it anymore, observed Phoebe, turning away her eyes. It is certainly very like the old portrait.\"\n        }\n      ]\n    },\n    {\n      \"start\": \"00:15\",\n      \"end\": \"00:22\",\n      \"description\": \"A slide with a dark blue background shows the title \\\"Next steps\\\" and a numbered list: \\\"1. Hire two engineers\\\" and \\\"2. Open the Lisbon office\\\".\",\n      \"text\": [\n        \"Next steps\",\n        \"1. Hire two engineers\",\n        \"2. Open the Lisbon office\"\n      ],\n      \"speech\": []\n    }\n  ]\n}\n```"
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 2247,
+      "completion_tokens": 1554,
+      "cost": 0.0181815
+    }
+  }
+}
