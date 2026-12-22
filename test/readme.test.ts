@@ -144,6 +144,8 @@ const azureReply = pathToFileURL(
 ).href;
 /** The sample that captures a page gets a recorded reply. */
 const captureReply = pathToFileURL(path.join(repoRoot, "test", "support", "capture-reply.ts")).href;
+/** The samples that transcribe with a hosted service get a recorded reply. */
+const serviceReply = pathToFileURL(path.join(repoRoot, "test", "support", "service-reply.ts")).href;
 const azureEnv = {
   AZURE_CU_ENDPOINT: "https://example.cognitiveservices.azure.com",
   AZURE_CU_KEY: "key",
@@ -287,7 +289,7 @@ test("every sample runs and prints what is shown", () => {
     if (models) fs.symlinkSync(path.resolve(models), path.join(dir, "models"), "junction");
 
     const runs = samples.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 14);
+    assert.equal(runs.length, 16);
     for (const block of runs) {
       const [first, ...output] = block.body.trimEnd().split("\n");
       const command = /^\$ (.+)$/.exec(first as string)?.[1];
@@ -301,7 +303,9 @@ test("every sample runs and prints what is shown", () => {
         ? runCommand(command, dir, [azureReply], undefined, azureEnv)
         : command.startsWith("node page.mjs ")
           ? runCommand(command, dir, [captureReply], "key")
-          : runCommand(command, dir);
+          : /^node (?:cloud|my-scribe)\.mjs /.test(command)
+            ? runCommand(command, dir, [serviceReply], undefined, { ELEVENLABS_API_KEY: "key" })
+            : runCommand(command, dir);
       assert.equal(printed.trimEnd(), output.join("\n"), command);
     }
   } finally {

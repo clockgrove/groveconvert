@@ -1,6 +1,6 @@
 import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
-import { audioChunks } from "./decode.ts";
+import { audioChunks, probeMedia } from "./decode.ts";
 import { checkSource, type MediaOptions, type MediaSource } from "./ffmpeg.ts";
 import { Resampler } from "./resample.ts";
 import type { AudioSamples } from "./wav.ts";
@@ -35,8 +35,19 @@ export interface TranscribeOptions {
   language?: string;
   /** Checked at least between the pieces a model processes. */
   signal?: AbortSignal;
+  /** For a service: time allowed for its reply in milliseconds. Default 600000 (10 minutes). */
+  timeoutMs?: number;
   /** Called as work advances, with the seconds of audio done so far. */
   onProgress?: (progress: { audioS: number }) => void;
+}
+
+/** What a service charges for a recording. */
+export interface HourlyPrice {
+  usdPerHour: number;
+  /** Vendor page the rate was read from. */
+  source: string;
+  /** Date the page was read, YYYY-MM-DD. */
+  read: string;
 }
 
 export interface Transcriber {
@@ -46,6 +57,8 @@ export interface Transcriber {
   readonly paid: boolean;
   readonly leavesMachine: boolean;
   readonly retention?: Retention;
+  /** Lets `estimate` say what a recording costs. */
+  readonly price?: HourlyPrice;
   /** Without `language`, detects it once from the lead when the model can. */
   transcribe(audio: AudioInput, options?: TranscribeOptions): Promise<Transcript>;
   detectLanguage?(
@@ -75,10 +88,30 @@ export async function transcribe(
   const how: TranscribeOptions = {
     ...(language === undefined ? {} : { language }),
     ...(signal ? { signal } : {}),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(onProgress ? { onProgress } : {}),
   };
   signal?.throwIfAborted();
-  if (transcriber.transcribeFile) return transcriber.transcribeFile(source, how);
+  const silent: Transcript = {
+    segments: [],
+    audioS: 0,
+    warnings: [{ code: "no_audio", message: "The file has no audio to transcribe." }],
+  };
+  if (transcriber.transcribeFile) {
+    try {
+      return await transcriber.transcribeFile(source, how);
+    } catch (e) {
+      // A service may call a video without sound damaged; FFmpeg can tell the two apart.
+      if (!(e instanceof ConvertError && e.details.reason === "request_refused" && ffmpeg)) throw e;
+      const about = await probeMedia(source, {
+        ffmpeg,
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        ...(signal ? { signal } : {}),
+      }).catch(() => undefined);
+      if (about?.video && !about.audio) return silent;
+      throw e;
+    }
+  }
   try {
     const audio = audioChunks(source, {
       sampleRate: SPEECH_RATE,
@@ -91,11 +124,7 @@ export async function transcribe(
     return await transcriber.transcribe(audio, how);
   } catch (e) {
     if (!(e instanceof ConvertError && e.details.reason === "no_audio")) throw e;
-    return {
-      segments: [],
-      audioS: 0,
-      warnings: [{ code: "no_audio", message: "The file has no audio to transcribe." }],
-    };
+    return silent;
   }
 }
 

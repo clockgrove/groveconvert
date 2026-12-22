@@ -61,19 +61,19 @@ A page that worked comes without its HTTP status and headers. So a page that say
 
 A failure throws a [`ConvertError`](api.md#errors). `page_failed` is the page's fault, and other pages may work. `service_failed` is the service's. `details.reason` says more:
 
-| `code`               | `details.reason`              | What to do                                                                             |
-| -------------------- | ----------------------------- | -------------------------------------------------------------------------------------- |
-| `page_failed`        | `not_found`                   | The page is gone                                                                       |
-| `page_failed`        | `blocked`                     | The site refused the service too. Another `country` may help                           |
-| `page_failed`        | `no_such_host`, `unreachable` | Check the address. `unreachable` includes a page that asks for a password              |
-| `page_failed`        | `unsupported_content`         | The service cannot read what is there                                                  |
-| `page_failed`        | `too_large`                   | Raise `maxBytes`                                                                       |
-| `service_failed`     | `credential_rejected`         | The key is wrong. Stop: every call will fail                                           |
-| `service_failed`     | `over_quota`                  | Wait `details.retryAfterS` when it is there, or buy more                               |
-| `service_failed`     | `timeout`                     | This page took too long. Raise `timeoutMs`; other pages may work                       |
-| `service_failed`     | `unavailable`                 | The service failed or could not be reached. Try again later                            |
-| `credential_missing` | None                          | Set the variable in `details.keyEnv`. Nothing was sent                                 |
-| `invalid_input`      | None                          | Fix `details.option`. An address on a private network, or with a password, is not sent |
+| `code`               | `details.reason`              | What to do                                                                                     |
+| -------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `page_failed`        | `not_found`                   | The page is gone                                                                               |
+| `page_failed`        | `blocked`                     | The site refused the service too. Another `country` may help                                   |
+| `page_failed`        | `no_such_host`, `unreachable` | Check the address. `unreachable` includes a page that asks for a password                      |
+| `page_failed`        | `unsupported_content`         | The service cannot read what is there                                                          |
+| `page_failed`        | `too_large`                   | Raise `maxBytes`                                                                               |
+| `service_failed`     | `credential_rejected`         | The key is wrong. Stop: every call will fail                                                   |
+| `service_failed`     | `over_quota`                  | It was asked again up to three times. Wait `details.retryAfterS` when it is there, or buy more |
+| `service_failed`     | `timeout`                     | This page took too long. Raise `timeoutMs`; other pages may work                               |
+| `service_failed`     | `unavailable`                 | The service failed or could not be reached. Try again later                                    |
+| `credential_missing` | None                          | Set the variable in `details.keyEnv`. Nothing was sent                                         |
+| `invalid_input`      | None                          | Fix `details.option`. An address on a private network, or with a password, is not sent         |
 
 `details` also has the page's `status` when the service states it, the service's own `serviceCode`, and the `credits` that the failure cost.
 

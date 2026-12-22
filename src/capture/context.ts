@@ -1,14 +1,7 @@
 import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
-import {
-  checkKeyEnv,
-  keyEnvLabel,
-  providerTerms,
-  quote,
-  readKey,
-  redact,
-  retryAfter,
-} from "../hosted.ts";
+import { providerTerms, quote } from "../hosted.ts";
+import { hostedService } from "../service.ts";
 import {
   type CaptureOptions,
   type CapturedPage,
@@ -57,21 +50,6 @@ const pageFaults: Record<string, string> = {
   UNSUPPORTED_CONTENT: "unsupported_content",
 };
 
-/** The longest string there can be. */
-const LONGEST = 0x1fffffe8;
-
-/** Reads a reply up to `most` bytes; undefined, with the rest not read, when it is longer. */
-async function readUpTo(reply: Response, most: number): Promise<string | undefined> {
-  const parts: Uint8Array[] = [];
-  let length = 0;
-  for await (const part of reply.body ?? []) {
-    length += part.byteLength;
-    if (length > most) return undefined;
-    parts.push(part);
-  }
-  return Buffer.concat(parts, length).toString("utf8");
-}
-
 /** What a call that failed cost, when the service says. */
 function cost(body: Reply | undefined): { credits?: number } {
   const credits = body?.key_metadata?.credits_consumed;
@@ -88,41 +66,28 @@ function withFragment(final: string, asked: string): string {
 /** Reads web pages with Context.dev, which runs their scripts and gets past most blocks on automated readers. */
 export function contextDevCapture(options: ContextDevCaptureOptions): PageCapture {
   const id = options.id ?? "context-dev";
-  const keyEnv = checkKeyEnv(id, options.keyEnv);
+  const service = hostedService({
+    id,
+    keyEnv: options.keyEnv,
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    explain({ status, body }) {
+      const { error_code: code, message: said, key_metadata } = (body ?? {}) as Reply;
+      const message = Array.isArray(said) ? said.map((m) => m?.message).join("; ") : said;
+      return {
+        // The service refuses the address or a setting, not a file.
+        ...(status === 400 || status === 422 ? { code: "invalid_input" } : {}),
+        ...(typeof message === "string" ? { message } : {}),
+        details: {
+          ...(typeof code === "string" ? { serviceCode: code } : {}),
+          ...cost({ key_metadata }),
+        },
+      };
+    },
+  });
   const retention = providerTerms(id, options.retention);
-  const send = options.fetch ?? globalThis.fetch;
 
   const failed = (reason: string, message: string, details: Record<string, unknown> = {}) =>
     new ConvertError("service_failed", `${id}: ${message}`, { service: id, reason, ...details });
-
-  /** The error for a reply that holds no page at all: the service's fault, or the call's. */
-  function refused(reply: Response, body: Reply | undefined, key: string): ConvertError {
-    const { status } = reply;
-    const code = typeof body?.error_code === "string" ? body.error_code : undefined;
-    const details = { status, ...(code === undefined ? {} : { serviceCode: code }), ...cost(body) };
-    const said = Array.isArray(body?.message)
-      ? body.message.map((m: { message?: unknown }) => m?.message).join("; ")
-      : body?.message;
-    const message = redact(typeof said === "string" ? said.slice(0, 500) : `HTTP ${status}`, key);
-    if (status === 401 || status === 403) {
-      return failed(
-        "credential_rejected",
-        `the service refused the key in ${keyEnvLabel(keyEnv)} (HTTP ${status}); check that it is a valid key`,
-        details,
-      );
-    }
-    if (status === 400 || status === 422) {
-      return new ConvertError("invalid_input", `${id}: ${message}`, { service: id, ...details });
-    }
-    if (status === 402 || status === 429) {
-      const wait = retryAfter(reply.headers.get("retry-after"));
-      return failed("over_quota", message, {
-        ...details,
-        ...(wait === undefined ? {} : { retryAfterS: Math.ceil(wait / 1000) }),
-      });
-    }
-    return failed(status === 408 || status === 504 ? "timeout" : "unavailable", message, details);
-  }
 
   /** The error for a page that did not come. */
   function missing(body: Reply, output: Output<unknown>) {
@@ -152,18 +117,11 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
     const url = publicUrl(address);
     const { picture, viewport, maxAgeS, country, timeoutMs, maxBytes, signal } =
       checkOptions(given);
-    const key = readKey(id, keyEnv);
-    signal?.throwIfAborted();
-    // The service stops first, so that its own words arrive.
-    const deadline = AbortSignal.timeout(timeoutMs + 5000);
-
-    let reply: Response;
-    let body: Reply | undefined;
-    try {
-      reply = await send("https://api.context.dev/v1/web/scrape", {
-        method: "POST",
-        redirect: "error",
-        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    // The page comes as text and as base64, a picture as base64, and other fields are small.
+    const maxReplyBytes = maxBytes * (picture ? 5 : 4) + 2 ** 20;
+    const body = (await service
+      .request("https://api.context.dev/v1/web/scrape", {
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           url,
           formats: { html: true, bytes: true, ...(picture ? { screenshot: true } : {}) },
@@ -179,25 +137,17 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
           maxAgeMs: Math.round(maxAgeS * 1000),
           timeoutOpts: { milliseconds: timeoutMs, behavior: "fail" },
         }),
-        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-      });
-      // The page comes as text and as base64, a picture as base64, and other fields are small.
-      const most = Math.min(maxBytes * (picture ? 5 : 4) + 2 ** 20, LONGEST);
-      const text = await readUpTo(reply, most);
-      if (text === undefined) throw tooLarge(`The reply is over ${most} bytes`);
-      try {
-        body = JSON.parse(text) as Reply;
-      } catch {
-        // A proxy's page, or nothing.
-      }
-    } catch (e) {
-      signal?.throwIfAborted();
-      if (deadline.aborted) throw failed("timeout", `no reply in ${timeoutMs} ms`);
-      if (e instanceof ConvertError) throw e;
-      const said = e instanceof Error ? e.message : String(e);
-      throw failed("unavailable", redact(`the request failed: ${said}`, key));
-    }
-    if (!reply.ok || !body?.html) throw refused(reply, body, key);
+        // The service stops first, so that its own words arrive.
+        timeoutMs: timeoutMs + 5000,
+        maxReplyBytes,
+        ...(signal ? { signal } : {}),
+      })
+      .catch((e: unknown) => {
+        const long = e instanceof ConvertError && e.details.reason === "reply_too_large";
+        throw long ? tooLarge("The reply is too long") : e;
+      })) as Reply;
+    if (!body?.html)
+      throw failed("unavailable", "the reply holds no page", { status: 200, ...cost(body) });
 
     const { html, bytes: file, screenshot: shot } = body;
     const type = (file?.data?.contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";

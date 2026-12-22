@@ -1,6 +1,6 @@
 # Audio and video
 
-`@clockgrove/groveconvert/media` transcribes speech, decodes audio and picks out video frames on your machine. It opens no connection, except when you call `installSpeechModel` to download a model.
+`@clockgrove/groveconvert/media` transcribes speech, decodes audio and picks out video frames on your machine. It opens a connection in two cases only: when you call `installSpeechModel` to download a model, and when you choose a [hosted service](#transcribe-with-a-hosted-service) to transcribe.
 
 - [What you need](#what-you-need)
 - [Choose a function](#choose-a-function)
@@ -11,6 +11,7 @@
 - [Take frames from a video](#take-frames-from-a-video)
 - [Read a file's header](#read-a-files-header)
 - [Tell audio from video](#tell-audio-from-video)
+- [Transcribe with a hosted service](#transcribe-with-a-hosted-service)
 - [Use your own transcriber](#use-your-own-transcriber)
 - [How FFmpeg runs](#how-ffmpeg-runs)
 - [Errors and warnings](#errors-and-warnings)
@@ -26,7 +27,9 @@ The default install has none of these, so add only what your job uses:
 | Speech in English or 24 other European languages | The Parakeet model: the package `sherpa-onnx-node`, and a 673 MB download by `installSpeechModel`                   |
 | Speech in any other language                     | The Whisper model: the package `@huggingface/transformers`, and a 2.99 GB download by `installSpeechModel`          |
 
-Install one of the two packages. The examples take FFmpeg's path from a variable:
+| Speech in any language, with speaker names | A key for a [hosted service](#transcribe-with-a-hosted-service). The recording leaves your machine |
+
+For speech on your machine, install one of the two packages. The examples take FFmpeg's path from a variable:
 
 ```sh
 npm install sherpa-onnx-node@2.0.4            # Parakeet
@@ -57,12 +60,14 @@ An uncompressed WAV is read without FFmpeg.
 
 The [README](../README.md#audio-and-video) has two complete scripts: `transcribe.mjs` turns a recording into a document, and `subtitles.mjs` writes an SRT file.
 
+When [a hosted service](#transcribe-with-a-hosted-service) transcribes, only the line that makes the transcriber differs.
+
 `transcriptionConverter({ transcriber, ffmpeg, language, frames })` makes a converter with the id `transcription`. Each segment becomes a paragraph with a `{ startS, endS }` anchor, and `metadata.language` holds the language. It takes every audio and video type that GroveConvert [detects](formats.md#audio-and-video). When the transcriber runs here and is free, `convert` picks it for a recording without your naming it. One that costs money or sends the file away must be named: `converter: "transcription"`. Two limits matter:
 
 - **Time.** `convert` stops after 60 seconds, model loading included. Pass `limits: { timeoutMs }` for the length of your recordings.
 - **Size.** `convert` takes 100 MiB of input (`maxBytes`) and 512 MiB of decoded audio (`maxInflatedBytes`), which is over 4 hours.
 
-`transcribe(source, { transcriber, ffmpeg, language, onProgress, signal, timeoutMs, maxBytes })` returns `{ segments, language, audioS, warnings }`. Segment text is plain text, not Markdown. `timeoutMs` here covers FFmpeg only; stop the model with `signal`.
+`transcribe(source, { transcriber, ffmpeg, language, onProgress, signal, timeoutMs, maxBytes })` returns `{ segments, language, audioS, warnings }`. Segment text is plain text, not Markdown. `timeoutMs` here covers FFmpeg, or the reply of a hosted service; stop a local model with `signal`.
 
 Times count from the start of the file. When a video's sound starts late, the segments do too, so they match what a player shows.
 
@@ -87,7 +92,7 @@ Choose by language:
 - **English:** the default, `parakeet-tdt-0.6b-v3`.
 - **Another European language:** the same model. It transcribes Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. It does not say which one it heard, so the result has a `language` only when you pass one.
 - **Any other language, such as Japanese or Arabic:** name `whisper-large-v3-turbo`, which detects the language. Parakeet writes wrong text for these. It warns with `language_unsupported` when it was unsure of most words, but it can miss one.
-- **The best accuracy, or speaker names:** a hosted service, which you add as [your own transcriber](#use-your-own-transcriber).
+- **The best accuracy, or speaker names:** a [hosted service](#transcribe-with-a-hosted-service).
 
 Whisper sometimes leaves out capitals and punctuation, and it does not run on Intel Macs.
 
@@ -175,24 +180,121 @@ The names are those of [`detectMediaType`](api.md#detection), which covers docum
 
 `mediaKind(name, head)` returns `"audio"`, `"video"` or `undefined` from the file's first `mediaHeadBytes` (4096) bytes, which win over its name. Without `head` it goes by the name and may return `"unsure"`: a `.ts` file can be a video or TypeScript.
 
+## Transcribe with a hosted service
+
+`elevenLabsTranscriber` sends the recording to [ElevenLabs](https://elevenlabs.io/docs/overview/capabilities/speech-to-text) and needs no model and no package. The file goes as it is, so FFmpeg is needed only for the length of a file, which gives the price. It takes every audio and video type that GroveConvert detects (AMR is the only one we have not tried), and works wherever a local transcriber does. Set `ELEVENLABS_API_KEY` to a key that has the Speech to Text permission. Save this as `cloud.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { cite, convert, estimate } from "@clockgrove/groveconvert";
+import { elevenLabsTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
+
+const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });
+const recordings = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+
+const name = process.argv[2];
+const bytes = await readFile(name);
+const options = {
+  name,
+  converters: [recordings],
+  converter: recordings.id, // a hosted service runs only when it is named
+  limits: { timeoutMs: 600_000 },
+};
+const { durationS, price } = await estimate(bytes, options); // sends nothing
+console.log(`${durationS} s, $${price.usd}`);
+
+const doc = await convert(bytes, options);
+for (const s of doc.segments) {
+  const anchors = doc.anchors.filter((a) => s.anchors.includes(a.id));
+  console.log(cite(anchors), doc.markdown.slice(s.start, s.end));
+}
+```
+
+```console
+$ node cloud.mjs phoebe.wav
+7.435 s, $0.000413
+00:00:00–00:00:04 "Well, I don't wish to see it anymore," observed Phoebe, turning away her eyes.
+00:00:05–00:00:07 "It is certainly very like the old portrait."
+```
+
+| Option      | Meaning                                                                                                                                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                                                                                 |
+| `model`     | `"scribe_v3"` by default                                                                                                                                                                                              |
+| `speakers`  | `true` by default: when there is more than one voice, each segment says whose it is, as `Speaker 1`, `Speaker 2`                                                                                                      |
+| `retention` | `"provider-terms"` by default. `"zero"` asks the service to [keep nothing](https://elevenlabs.io/docs/eleven-api/resources/zero-retention-mode); for an account that may not, the call fails with `no_zero_retention` |
+| `id`        | `"elevenlabs"` by default. It names the service in errors                                                                                                                                                             |
+| `fetch`     | The `fetch` to send with; default the global one                                                                                                                                                                      |
+
+It got 2.8% of the words wrong in the 8 minutes of read English that the [local models](#speech-models) were measured on, and took 6 seconds.
+
+It costs $0.20 for each hour of a recording ([ElevenLabs pricing](https://elevenlabs.io/pricing/api), read 2026-12-22). `estimate` says what one recording costs and sends nothing. Without FFmpeg it knows the length of an uncompressed WAV only, and the price of another file is `"unknown"`.
+
+A transcriber called with samples, such as the pieces from `audioChunks`, sends them as one WAV. A gap between two pieces is sent, and charged, as silence.
+
 ## Use your own transcriber
 
-To use a speech service or another model, write a `Transcriber`: an `id`, a `revision` that changes when its output may change, the `paid` and `leavesMachine` flags, and `transcribe`. Everything above then works with it. Give it `transcribeFile` too when the service takes files, and the original file is sent instead of decoded audio, with no need for FFmpeg.
+To use another speech service, wrap it. `serviceTranscriber` makes a `Transcriber` from one function, `send`, which gets the recording as a `Blob` and returns the segments. `hostedService` from the package root makes the request, and `speechSegments` joins the words of the reply into sentences.
 
-```ts
-const transcriber: Transcriber = {
-  id: "my-service",
-  revision: "1",
-  paid: true,
-  leavesMachine: true,
+This is a whole wrapper for a real API, and close to what `elevenLabsTranscriber` does. Save this as `my-scribe.mjs`:
+
+```js
+import { hostedService } from "@clockgrove/groveconvert";
+import { serviceTranscriber, speechSegments, transcribe } from "@clockgrove/groveconvert/media";
+
+const service = hostedService({
+  id: "my-scribe", // names the service in errors
+  keyEnv: "ELEVENLABS_API_KEY",
+  auth: (key) => ({ "xi-api-key": key }), // default: Authorization: Bearer <key>
+  explain: ({ body }) => ({ message: body?.detail?.message }), // the service's words for a failure
+});
+
+export const myScribe = serviceTranscriber({
+  id: "my-scribe",
+  revision: "1-scribe_v3", // change it when the model or a setting changes
   retention: "provider-terms",
-  transcribe: () => Promise.reject(new Error("my-service takes files")),
-  async transcribeFile(source, { language, signal } = {}) {
-    const { segments, seconds } = await send(source, language, signal);
-    return { segments, audioS: seconds, warnings: [] };
+  maxFileBytes: 4_999_999_999, // a larger file is refused before it is sent
+  price: { usdPerHour: 0.2, source: "https://elevenlabs.io/pricing/api", read: "2026-12-22" },
+  async send(file, { language, signal, timeoutMs }) {
+    const body = new FormData();
+    body.set("model_id", "scribe_v3");
+    body.set("tag_audio_events", "false");
+    if (language) body.set("language_code", language);
+    body.set("file", file, "recording");
+    const url = "https://api.elevenlabs.io/v1/speech-to-text";
+    const reply = await service.request(url, { body, signal, timeoutMs });
+    // Each word with its times. The reply gives the spaces too, so the texts join as they are.
+    const words = reply.words.map((w) => ({ text: w.text, startS: w.start, endS: w.end }));
+    return {
+      segments: speechSegments(words), // one for each sentence
+      language: new Intl.Locale(reply.language_code).language,
+      audioS: reply.audio_duration_secs,
+      warnings: [],
+    };
   },
-};
+});
+
+const { segments } = await transcribe({ path: process.argv[2] }, { transcriber: myScribe });
+for (const { startS, endS, text } of segments) console.log(startS, endS, text);
 ```
+
+```console
+$ node my-scribe.mjs phoebe.wav
+0.54 4.4 "Well, I don't wish to see it anymore," observed Phoebe, turning away her eyes.
+5.08 7.06 "It is certainly very like the old portrait."
+```
+
+Pass it to `transcriptionConverter` as above to get documents. For another service, change these:
+
+- **`auth`**, when the key does not go in `Authorization: Bearer`.
+- **`send`**: the address, the fields and how the reply names its words. Return times in seconds. Join the words with `speechSegments`, or return the service's own sentences as segments, each with `startS`, `endS`, plain `text` and, when known, `speaker`.
+- **Spaces.** `speechSegments` joins texts as they are. When the reply has words without spaces, put one before each: `` text: ` ${w.word}` ``.
+- **`price`**, from the service's own page, and the date you read it. Leave it out when the service does not charge by the hour, and `estimate` says `"unknown"`.
+- **`paid: false`**, for a service of your own that costs nothing. It still has to be named, because the file leaves the machine.
+
+What `hostedService` does for you, and the errors it throws, are in [recipes.md](recipes.md#wrap-a-hosted-service).
+
+For a model that runs in your own process, write a `Transcriber` yourself: an `id`, a `revision` that changes when its output may change, `paid` and `leavesMachine`, both false, and `transcribe`, which gets the decoded audio.
 
 ## How FFmpeg runs
 
@@ -218,6 +320,9 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 | `convert_failed` | `not_captions`                               | `parseCaptions` got other text                                             |
 | `input_refused`  | `output_too_large`, with `limit: "maxBytes"` | Raise `maxBytes`, or `maxInflatedBytes` for `convert`                      |
 | `input_refused`  | None, with `limit: "timeoutMs"`              | Raise `timeoutMs`                                                          |
+| `input_refused`  | `too_large`, with `service`                  | The hosted service does not take a file this large. Nothing was charged    |
+
+A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. It gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
 
 `transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 
@@ -342,12 +447,19 @@ export declare function encodeWav({ samples, sampleRate }: AudioSamples): Uint8A
 
 export type AudioInput = AudioSamples | AsyncIterable<AudioSamples> | Iterable<AudioSamples>;
 
+export interface HourlyPrice {
+  usdPerHour: number;
+  source: string;
+  read: string;
+}
+
 export interface Transcriber {
   readonly id: string;
   readonly revision: string;
   readonly paid: boolean;
   readonly leavesMachine: boolean;
   readonly retention?: Retention;
+  readonly price?: HourlyPrice;
   transcribe(audio: AudioInput, options?: TranscribeOptions): Promise<Transcript>;
   detectLanguage?(
     audio: AudioInput,
@@ -361,6 +473,7 @@ export interface Transcriber {
 export interface TranscribeOptions {
   language?: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
   onProgress?: (progress: { audioS: number }) => void;
 }
 
@@ -449,6 +562,38 @@ export declare function loadTranscriber(
 export declare function speechModelInstalled(where: ModelLocation): Promise<boolean>;
 
 export declare const speechModels: Readonly<Record<SpeechModelId, SpeechModel>>;
+
+export interface ServiceTranscriberOptions {
+  id: string;
+  revision: string;
+  paid?: boolean;
+  retention?: Retention;
+  maxFileBytes?: number;
+  price?: HourlyPrice;
+  send(file: Blob, options: TranscribeOptions): Promise<Transcript>;
+}
+
+export declare function serviceTranscriber(options: ServiceTranscriberOptions): Transcriber;
+
+export interface SpokenWord {
+  text: string;
+  startS: number;
+  endS: number;
+  speaker?: string;
+}
+
+export declare function speechSegments(words: Iterable<SpokenWord>): TranscriptSegment[];
+
+export interface ElevenLabsTranscriberOptions {
+  keyEnv: string;
+  id?: string;
+  model?: string;
+  speakers?: boolean;
+  retention?: Retention;
+  fetch?: typeof fetch;
+}
+
+export declare function elevenLabsTranscriber(options: ElevenLabsTranscriberOptions): Transcriber;
 
 export interface TranscriptionConverterOptions {
   transcriber: Transcriber;

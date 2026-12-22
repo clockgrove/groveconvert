@@ -5,7 +5,7 @@
 - [Other jobs](#other-jobs)
 - [When it fails](#when-it-fails)
 
-`@clockgrove/groveconvert/media` transcribes on this machine. No file leaves it and no key is needed. The command and the MCP server do not take audio or video.
+`@clockgrove/groveconvert/media` transcribes on this machine. No file leaves it and no key is needed, unless the user chooses a hosted service: `elevenLabsTranscriber` takes the place of `loadTranscriber`, and the `groveconvert-hosted` skill covers it. The command and the MCP server do not take audio or video.
 
 ## Set it up
 

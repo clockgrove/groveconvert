@@ -140,13 +140,13 @@ function sampleReader(view: DataView, f: WavFormat): (at: number) => number {
   return (at) => view.getInt32(at, true) / 2147483648;
 }
 
-/** A 16-bit mono WAV. */
-export function encodeWav({ samples, sampleRate }: AudioSamples): Uint8Array {
-  const out = new Uint8Array(44 + samples.length * 2);
+/** The header of a 16-bit mono WAV of `count` samples. */
+export function wavHeader(count: number, sampleRate: number): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(44);
   const view = new DataView(out.buffer);
   const text = (at: number, s: string) => out.set(Buffer.from(s, "latin1"), at);
   text(0, "RIFF");
-  view.setUint32(4, 36 + samples.length * 2, true);
+  view.setUint32(4, 36 + count * 2, true);
   text(8, "WAVEfmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
@@ -156,10 +156,24 @@ export function encodeWav({ samples, sampleRate }: AudioSamples): Uint8Array {
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   text(36, "data");
-  view.setUint32(40, samples.length * 2, true);
+  view.setUint32(40, count * 2, true);
+  return out;
+}
+
+/** Samples as a WAV holds them, in 16 bits. */
+export function pcm16(samples: Float32Array): Uint8Array<ArrayBuffer> {
+  const view = new DataView(new ArrayBuffer(samples.length * 2));
   for (let i = 0; i < samples.length; i++) {
     const s = Math.round((samples[i] as number) * 32768);
-    view.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, s)), true);
+    view.setInt16(i * 2, Math.max(-32768, Math.min(32767, s)), true);
   }
+  return new Uint8Array(view.buffer);
+}
+
+/** A 16-bit mono WAV. */
+export function encodeWav({ samples, sampleRate }: AudioSamples): Uint8Array {
+  const out = new Uint8Array(44 + samples.length * 2);
+  out.set(wavHeader(samples.length, sampleRate));
+  out.set(pcm16(samples), 44);
   return out;
 }

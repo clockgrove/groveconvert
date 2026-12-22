@@ -1,9 +1,11 @@
 import type { Retention } from "./document.ts";
-import { setTimeout as delay } from "node:timers/promises";
 import type { ConverterInput, Estimate, PriceQuote } from "./converter.ts";
 import { pdfConverter } from "./converters/pdf.ts";
 import { ConvertError } from "./errors.ts";
 import { type PriceEntry, priceFor } from "./prices.ts";
+import { keyEnvDetail, keyEnvLabel, patientFetch, redact } from "./service.ts";
+
+export { checkKeyEnv, keyEnvLabel, readKey, redact, retryAfter } from "./service.ts";
 
 export interface HostedOptions {
   /** Name of the environment variable holding the key. */
@@ -12,49 +14,6 @@ export interface HostedOptions {
   fetch?: typeof fetch;
   /** Retention terms for requests. Context.dev and Jina Reader default to provider terms, vision to zero. Mistral requires explicit provider terms. */
   retention?: Retention;
-}
-
-/** A conventional environment variable name: upper case, digits and `_`. */
-const conventionalName = /^[A-Z][A-Z0-9_]*$/;
-
-/**
- * How errors refer to `keyEnv`: its name when it is a conventional variable name, else a phrase.
- * A value of another shape may be a key passed by mistake, so it is never echoed.
- */
-export function keyEnvLabel(keyEnv: string): string {
-  return conventionalName.test(keyEnv) ? keyEnv : "the given keyEnv";
-}
-
-/** `{ keyEnv }` for `details` when the name is conventional, else nothing. */
-function keyEnvDetail(keyEnv: string): { keyEnv?: string } {
-  return conventionalName.test(keyEnv) ? { keyEnv } : {};
-}
-
-/** Reads the key from the environment; the value goes nowhere but the return. */
-export function readKey(converter: string, keyEnv: string): string {
-  const key = process.env[keyEnv];
-  if (key === undefined || key === "") {
-    throw new ConvertError(
-      "credential_missing",
-      conventionalName.test(keyEnv)
-        ? `${converter} needs a key in the environment variable ${keyEnv}, which is not set`
-        : `${converter} needs a key in an environment variable, and the given keyEnv is not a set environment variable`,
-      { converter, ...keyEnvDetail(keyEnv) },
-    );
-  }
-  return key;
-}
-
-/** Checks the variable name given at construction. */
-export function checkKeyEnv(converter: string, keyEnv: unknown): string {
-  if (typeof keyEnv !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(keyEnv)) {
-    throw new ConvertError(
-      "credential_missing",
-      `${converter} needs keyEnv, the name of the environment variable that holds its key`,
-      { converter },
-    );
-  }
-  return keyEnv;
 }
 
 /** Checks the retention given at construction; absent means "zero". */
@@ -75,10 +34,6 @@ export function providerTerms(converter: string, value: unknown): "provider-term
     `${converter} supports only retention: "provider-terms"`,
     { converter, option: "retention" },
   );
-}
-
-export function redact(text: string, key: string): string {
-  return key === "" ? text : text.split(key).join("[redacted]");
 }
 
 /** What an SDK error says about the HTTP reply: its status and body, when it has them. */
@@ -187,60 +142,17 @@ export function dataUrl(mediaType: string, bytes: Uint8Array): string {
   return `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}`;
 }
 
-/**
- * Whether to send a request again. A 429 refuses it before any work. A 503 may come after an upload
- * was taken and charged, so only a request that reads is repeated then.
- */
-const repeatable = (status: number, method: string): boolean =>
-  status === 429 || (status === 503 && method === "GET");
-
-/** Times one request is sent again after such a reply. */
-const RETRIES = 3;
-
-/** Milliseconds a `Retry-After` header asks for, as seconds or a date. */
-export function retryAfter(header: string | null | undefined): number | undefined {
-  if (!header) return undefined;
-  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
-}
-
 /** Aborts when the call's time is up or its caller cancels it. */
 export function deadlineOf(input: ConverterInput): AbortSignal {
   const timeout = AbortSignal.timeout(input.limits.timeoutMs);
   return input.signal ? AbortSignal.any([timeout, input.signal]) : timeout;
 }
 
-/**
- * The fetch every hosted request of one call goes through. It stops at the call's deadline and, when the
- * service is busy, sends the request again after the time `Retry-After` names, or
- * half a second that doubles each time, as long as that leaves time before the deadline.
- */
+/** The fetch that every hosted request of one conversion goes through: `patientFetch`, up to the call's deadline. */
 export function hostedFetch(
   input: ConverterInput,
   send: typeof fetch = globalThis.fetch,
   deadline: AbortSignal = deadlineOf(input),
 ): typeof fetch {
-  const end = Date.now() + input.limits.timeoutMs;
-  return async (resource, init) => {
-    const signal = AbortSignal.any([
-      deadline,
-      ...(init?.signal ? [init.signal] : []),
-      ...(resource instanceof Request ? [resource.signal] : []),
-    ]);
-    const method = (
-      init?.method ?? (resource instanceof Request ? resource.method : "GET")
-    ).toUpperCase();
-    // A stream can be read only once.
-    const once = init?.body instanceof ReadableStream;
-    for (let sent = 0; ; sent++) {
-      signal.throwIfAborted();
-      const again = resource instanceof Request ? resource.clone() : resource;
-      const reply = await send(again, { ...init, signal });
-      if (!repeatable(reply.status, method) || once || sent === RETRIES) return reply;
-      const wait = retryAfter(reply.headers?.get("retry-after")) ?? 500 * 2 ** sent;
-      if (Date.now() + wait >= end) return reply;
-      await reply.body?.cancel().catch(() => {});
-      await delay(wait, undefined, { signal });
-    }
-  };
+  return patientFetch(send, input.limits.timeoutMs, deadline);
 }

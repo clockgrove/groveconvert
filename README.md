@@ -160,7 +160,9 @@ Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.
 It is certainly very like the old portrait.
 ```
 
-[docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own speech service. To send recordings to the cloud instead, [Azure Content Understanding](docs/hosted.md#audio-and-video) takes WAV, MP3 and MP4.
+[docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own model.
+
+**In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
 
 ## Example, start to finish
 
@@ -304,7 +306,7 @@ for (const doc of [local, hosted]) {
 | Source anchors | Page and position, slide, cells      | None                          |
 | Better at      | Digital files, and citing the source | Scans with columns or tables  |
 
-A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
+A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; ElevenLabs or Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
 
 ## Untrusted input
 
@@ -326,10 +328,10 @@ The npm package carries the same folder, so the skills in `node_modules/@clockgr
 - [docs/api.md](docs/api.md): `convert`, `estimate`, every option, limit and [error](docs/api.md#errors); [`available()` and `describe()`](docs/api.md#available-and-describe) say what can run on this machine.
 - [docs/formats.md](docs/formats.md): each format's engine, anchors, metadata, warnings, licence and size.
 - [docs/format.md](docs/format.md): every field of the document, and its JSON Schema.
-- [docs/media.md](docs/media.md): audio and video on your machine: speech models, subtitles, decoding, frames.
+- [docs/media.md](docs/media.md): audio and video, on your machine or in the cloud: speech models, subtitles, decoding, frames, your own speech service.
 - [docs/capture.md](docs/capture.md): a web page by its address, with a picture.
 - [docs/hosted.md](docs/hosted.md): the hosted converters, by job: pictures, scans, audio and video.
-- [docs/recipes.md](docs/recipes.md): transcripts, photos, charts, streams, validation, search, assets, [your own converter](docs/recipes.md#add-your-own-converter).
+- [docs/recipes.md](docs/recipes.md): transcripts, photos, charts, streams, validation, search, assets, [your own converter](docs/recipes.md#add-your-own-converter), [a hosted service of your choice](docs/recipes.md#wrap-a-hosted-service).
 
 ## Built on
 

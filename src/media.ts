@@ -29,6 +29,7 @@ export type { AudioSamples } from "./media/wav.ts";
 export { encodeWav } from "./media/wav.ts";
 export type {
   AudioInput,
+  HourlyPrice,
   Transcriber,
   TranscribeOptions,
   Transcript,
@@ -51,6 +52,10 @@ export {
   speechModelInstalled,
   speechModels,
 } from "./media/models.ts";
+export type { ServiceTranscriberOptions, SpokenWord } from "./media/service.ts";
+export { serviceTranscriber, speechSegments } from "./media/service.ts";
+export type { ElevenLabsTranscriberOptions } from "./media/elevenlabs.ts";
+export { elevenLabsTranscriber } from "./media/elevenlabs.ts";
 export type { TranscriptionConverterOptions } from "./media/converter.ts";
 export { transcriptionConverter } from "./media/converter.ts";
 

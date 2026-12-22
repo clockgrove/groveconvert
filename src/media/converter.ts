@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Root } from "mdast";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
-import type { Converter, ConverterInput } from "../converter.ts";
+import type { Converter, ConverterInput, PriceQuote } from "../converter.ts";
 import { spoken } from "../converters/captions.ts";
 import type { Asset } from "../document.ts";
 import { ConvertError } from "../errors.ts";
@@ -50,6 +50,12 @@ export interface TranscriptionConverterOptions {
   frames?: Omit<VideoFrameOptions, keyof MediaOptions> | false;
 }
 
+function priceOf({ price }: Transcriber, durationS: number | undefined): PriceQuote | "unknown" {
+  if (price === undefined || durationS === undefined) return "unknown";
+  const { usdPerHour, source, read } = price;
+  return { usd: Math.round((durationS / 3600) * usdPerHour * 1e6) / 1e6, source, read };
+}
+
 /** A converter for audio and video: pass it in `converters` and name it. `paid`, `leavesMachine` and `retention` are the transcriber's. Its revision and options cover the transcriber, `mediaRevision` and the settings here. */
 export function transcriptionConverter(options: TranscriptionConverterOptions): Converter {
   const { transcriber, ffmpeg, language } = options;
@@ -72,6 +78,7 @@ export function transcriptionConverter(options: TranscriptionConverterOptions): 
     deterministic: false,
     options: {
       transcriber: transcriber.id,
+      ...(transcriber.retention ? { retention: transcriber.retention } : {}),
       language: language ?? null,
       frames: frames ? { ...frames } : null,
     },
@@ -91,7 +98,8 @@ export function transcriptionConverter(options: TranscriptionConverterOptions): 
         ...(about?.durationS === undefined
           ? {}
           : { durationS: about.durationS, durationExact: about.durationExact }),
-        ...(transcriber.paid ? { price: "unknown" as const } : {}),
+        ...(transcriber.transcribeFile ? { calls: 1 } : {}),
+        ...(transcriber.paid ? { price: priceOf(transcriber, about?.durationS) } : {}),
       };
     },
     async convert(input) {
