@@ -14,6 +14,7 @@ import { validate } from "../support/json-schema.ts";
 const fixtureFiles: Record<VisionRoute, string> = {
   "vercel-ai-gateway": "vercel-ai-gateway-chat-completion.json",
   openrouter: "openrouter-chat-completion.json",
+  "cloudflare-ai-gateway": "cloudflare-ai-gateway-chat-completion.json",
 };
 const fixture = (route: VisionRoute) =>
   JSON.parse(
@@ -22,6 +23,8 @@ const fixture = (route: VisionRoute) =>
 const baseUrl: Record<VisionRoute, string> = {
   "vercel-ai-gateway": "https://ai-gateway.vercel.sh/v1",
   openrouter: "https://openrouter.ai/api/v1",
+  "cloudflare-ai-gateway":
+    "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1",
 };
 const pdfBytes = new Uint8Array(
   readFileSync(new URL("../fixtures/pdf/report.pdf", import.meta.url)),

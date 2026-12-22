@@ -124,6 +124,13 @@ export const priceTable: readonly PriceEntry[] = [
     source: "https://openrouter.ai/models",
     note: perToken,
   },
+  {
+    converter: "vision:cloudflare-ai-gateway",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://developers.cloudflare.com/ai/models/",
+    note: perToken,
+  },
 ];
 
 /** The row for the model, else the converter's `*` row. */

@@ -30,11 +30,13 @@ import {
   peerProblem,
 } from "../peers.ts";
 
-export type VisionRoute = "vercel-ai-gateway" | "openrouter";
+export type VisionRoute = "vercel-ai-gateway" | "openrouter" | "cloudflare-ai-gateway";
 
-const baseUrls: Record<VisionRoute, string> = {
-  "vercel-ai-gateway": "https://ai-gateway.vercel.sh/v1",
-  openrouter: "https://openrouter.ai/api/v1",
+const baseUrls: Record<VisionRoute, (accountId: string | undefined) => string> = {
+  "vercel-ai-gateway": () => "https://ai-gateway.vercel.sh/v1",
+  openrouter: () => "https://openrouter.ai/api/v1",
+  "cloudflare-ai-gateway": (accountId) =>
+    `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
 };
 
 const common =
@@ -51,15 +53,24 @@ export const visionPrompt: string = `${common} The image is one page of a docume
 
 /** The request body each route needs on top of the chat completion. */
 function routeBody(route: VisionRoute, retention: Retention): Record<string, unknown> {
-  if (retention === "provider-terms") return {};
+  if (retention === "provider-terms" || route === "cloudflare-ai-gateway") return {};
   return route === "vercel-ai-gateway"
     ? { providerOptions: { gateway: { zeroDataRetention: true } } }
     : { provider: { zdr: true } };
 }
 
+/** The request headers each route needs: Cloudflare is told not to log, and for zero retention not to cache. */
+function routeHeaders(route: VisionRoute, retention: Retention): Record<string, string> {
+  if (route !== "cloudflare-ai-gateway") return {};
+  return retention === "zero"
+    ? { "cf-aig-collect-log": "false", "cf-aig-zdr": "true", "cf-aig-skip-cache": "true" }
+    : { "cf-aig-collect-log": "false" };
+}
+
 /** Whether a failed reply says the route has no zero-data-retention host for the model. */
 function noZdrHost(route: VisionRoute, body: string | undefined): boolean {
   if (body === undefined) return false;
+  if (route === "cloudflare-ai-gateway") return /zero[ -]?data[ -]?retention|\bzdr\b/i.test(body);
   return route === "vercel-ai-gateway"
     ? body.includes("no_zdr_providers_available")
     : /data policy/i.test(body);
@@ -69,6 +80,8 @@ export interface VisionOptions extends HostedOptions {
   route: VisionRoute;
   /** The model id, as the route names it (e.g. "openai/gpt-5-mini"); the caller's choice. */
   model: string;
+  /** Cloudflare account id; required for route "cloudflare-ai-gateway", refused on the others. */
+  accountId?: string;
   /** Converter id; default "vision". */
   id?: string;
   /** DPI pages are rendered at; default 150. */
@@ -94,7 +107,7 @@ export function visionConverter(options: VisionOptions): Converter {
   if (!Object.hasOwn(baseUrls, route)) {
     throw new ConvertError(
       "unavailable",
-      `${id} route must be "vercel-ai-gateway" or "openrouter"`,
+      `${id} route must be "vercel-ai-gateway", "openrouter" or "cloudflare-ai-gateway"`,
       {
         converter: id,
       },
@@ -104,6 +117,22 @@ export function visionConverter(options: VisionOptions): Converter {
     throw new ConvertError("unavailable", `${id} needs the id of the model to use`, {
       converter: id,
     });
+  }
+  const { accountId } = options;
+  if (route === "cloudflare-ai-gateway") {
+    if (typeof accountId !== "string" || !/^[0-9a-f]{32}$/i.test(accountId)) {
+      throw new ConvertError(
+        "invalid_input",
+        `${id} route "cloudflare-ai-gateway" needs accountId, the 32-character Cloudflare account id`,
+        { converter: id, option: "accountId" },
+      );
+    }
+  } else if (accountId !== undefined) {
+    throw new ConvertError(
+      "invalid_input",
+      `${id} accountId applies only to route "cloudflare-ai-gateway"`,
+      { converter: id, option: "accountId" },
+    );
   }
   const keyEnv = checkKeyEnv(id, options.keyEnv);
   const retention = checkRetention(id, options.retention);
@@ -135,8 +164,9 @@ export function visionConverter(options: VisionOptions): Converter {
       const extra = routeBody(route, retention);
       const openai = provider.createOpenAICompatible({
         name: route,
-        baseURL: baseUrls[route],
+        baseURL: baseUrls[route](accountId),
         apiKey: key,
+        headers: routeHeaders(route, retention),
         transformRequestBody: (args) => ({ ...args, ...extra }),
         fetch: send,
       });
