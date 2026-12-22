@@ -13,7 +13,7 @@ import { type HeifDecoderModule, heifToPng, loadHeifDecoder } from "../heif-deco
 import { heifPictures } from "../heif.ts";
 import { heifPeer, loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
 import { imageMetadata } from "../image-metadata.ts";
-import { fittingDpi, imagePageArea, refuseHugeImage } from "../image-size.ts";
+import { fittingDpi, imagePageArea, refuseHugeImage, refuseHugeSize } from "../image-size.ts";
 import { inPages, targetPages } from "../pages.ts";
 import { svgExternalReference } from "../svg.ts";
 import { bundledTessdata } from "../tessdata.ts";
@@ -237,7 +237,9 @@ export function liteparseConverterWith(
       );
     }
     try {
-      return await heifToPng(decoder, input.bytes);
+      return await heifToPng(decoder, input.bytes, (width, height) =>
+        refuseHugeSize(width, height, input.limits),
+      );
     } catch (cause) {
       throw fail(cause, "decoded");
     }

@@ -117,8 +117,11 @@ export function refuseHugeImage(bytes: Uint8Array, mediaType: string, limits: Li
     mediaType === "image/heic" || mediaType === "image/heif"
       ? heifCodedSize(bytes)
       : imageSize(bytes, mediaType);
-  if (!size) return;
-  const [width, height] = size;
+  if (size) refuseHugeSize(...size, limits);
+}
+
+/** `refuseHugeImage` for a size that is already known. */
+export function refuseHugeSize(width: number, height: number, limits: Limits): void {
   const needed = Math.ceil((width * height * DECODED * 2) / (1024 * 1024));
   if (needed > limits.maxMemoryMb) {
     throw refuse(

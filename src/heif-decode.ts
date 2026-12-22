@@ -20,13 +20,14 @@ interface HeifChannel {
 
 /** The parts of libheif-js's Emscripten module this file uses; the version is pinned in `src/peers.ts`. */
 export interface HeifDecoderModule {
-  HeifDecoder: new () => { decode(bytes: Uint8Array): HeifImage[] };
+  HeifDecoder: new () => { decode(bytes: Uint8Array): HeifImage[]; decoder: unknown };
   heif_js_decode_image2(
     handle: unknown,
     colorspace: unknown,
     chroma: unknown,
   ): Promise<{ code?: unknown; image: unknown; channels: HeifChannel[] } | null | undefined>;
   heif_image_release(image: unknown): void;
+  heif_context_free(context: unknown): void;
   heif_colorspace: { heif_colorspace_RGB: unknown };
   heif_chroma: { heif_chroma_interleaved_RGBA: unknown };
   heif_channel: { heif_channel_interleaved: unknown };
@@ -79,17 +80,21 @@ function encodePng(rgba: Uint8ClampedArray, width: number, height: number): Uint
   );
 }
 
-/** The main picture of a HEIC or HEIF file as a PNG, turned and mirrored as the file says. Throws when there is none or it cannot be shown. */
+/** The main picture of a HEIC or HEIF file as a PNG, turned and mirrored as the file says. Throws when there is none or it cannot be shown. `check` gets the size as the decoder reads it, before the pixels are decoded, and may throw. */
 export async function heifToPng(
   decoder: HeifDecoderModule,
   bytes: Uint8Array,
+  check?: (width: number, height: number) => void,
 ): Promise<Uint8Array> {
-  const images = quietly(() => new decoder.HeifDecoder().decode(bytes));
+  const reader = new decoder.HeifDecoder();
+  let images: HeifImage[] = [];
   try {
+    images = quietly(() => reader.decode(bytes));
     const image = images.find((i) => i.is_primary()) ?? images[0];
     if (!image) throw new Error("the file holds no picture");
     const width = image.get_width();
     const height = image.get_height();
+    check?.(width, height);
     // As libheif-js's `display` does, without its `console.log` on failure.
     const decoded = await decoder.heif_js_decode_image2(
       image.handle,
@@ -115,6 +120,9 @@ export async function heifToPng(
     }
   } finally {
     for (const image of images) image.free();
+    // The context holds a copy of the file, and libheif-js frees it only when the same reader decodes again.
+    if (reader.decoder) decoder.heif_context_free(reader.decoder);
+    reader.decoder = null;
   }
 }
 

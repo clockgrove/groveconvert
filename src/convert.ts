@@ -262,6 +262,7 @@ function keepAssetBytes(result: ConverterResult, store: AssetStore, limits: Limi
       result.warnings.push({
         code: "asset_over_limit",
         message: `Asset "${asset.name}" (${b.byteLength} bytes) was left out: it would pass the ${which} limit of ${limits[which]} bytes.`,
+        asset: asset.id,
       });
       continue;
     }

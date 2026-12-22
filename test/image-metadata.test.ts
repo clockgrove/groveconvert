@@ -190,3 +190,32 @@ test("a workbook gives its authors and dates", async () => {
     ["Plan", ["Ada"], "2024-03-01T10:00:00Z", "2024-03-02T10:00:00Z"],
   );
 });
+
+const xmpWith = (attributes: string) =>
+  `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" ${attributes}/></rdf:RDF></x:xmpmeta>`;
+
+test("Exif tags repeated in a HEIC's XMP do not take the place of the camera's own", async () => {
+  const exif = block(true);
+  const alone = await imageMetadata(buildHeif([coded], { exif }), "image/heic");
+  assert.equal(alone.created, "2024-03-14T09:30:00+02:00");
+  for (const attributes of [
+    'exif:ExifVersion="0232"',
+    'exif:DateTimeOriginal="2024-03-14T09:30:00"',
+  ]) {
+    const both = buildHeif([coded], { exif, xmp: xmpWith(attributes) });
+    assert.deepEqual(await imageMetadata(both, "image/heic"), alone);
+  }
+});
+
+test("an XMP date without a zone takes the one that Exif gives", async () => {
+  const exif = tiffBlock([], [[0x9010, "+03:00"]], []);
+  const modified = async (said: string, withExif = true) => {
+    const xmp = xmpWith(`xmp:ModifyDate="${said}"`);
+    const file = buildHeif([coded], { xmp, ...(withExif ? { exif } : {}) });
+    return (await imageMetadata(file, "image/heic")).modified;
+  };
+  assert.equal(await modified("2023-02-21T14:33:08"), "2023-02-21T14:33:08+03:00");
+  assert.equal(await modified("2023-02-21T14:33:08", false), "2023-02-21T14:33:08Z");
+  assert.equal(await modified("2023-02-21T14:33:08-05:00"), "2023-02-21T14:33:08-05:00");
+  assert.equal(await modified("2023-02-21T14:33:08GMT+02:00"), "2023-02-21T14:33:08+02:00");
+});

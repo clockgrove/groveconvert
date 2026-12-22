@@ -116,10 +116,16 @@ export function heifCoded(bytes: Uint8Array): Coded {
   };
 }
 
-/** A HEIF file of these pictures; the first is the primary one unless `options.primary` says. `exif` is a TIFF block. */
+/** A HEIF file of these pictures; the first is the primary one unless `options.primary` says. `exif` is a TIFF block. `gainMap` adds the `tmap` item that makes an HDR rendition of the first picture. */
 export function buildHeif(
   pictures: Picture[],
-  options: { primary?: number; exif?: Uint8Array; xmp?: string; brand?: string } = {},
+  options: {
+    primary?: number;
+    exif?: Uint8Array;
+    xmp?: string;
+    brand?: string;
+    gainMap?: boolean;
+  } = {},
 ): Uint8Array {
   const brand = options.brand ?? "heic";
   const exifItem = options.exif ? pictures.length + 1 : 0;
@@ -130,7 +136,9 @@ export function buildHeif(
     ...pictures.map((p) => p.data),
     ...(exifData ? [exifData] : []),
     ...(xmpData ? [xmpData] : []),
+    ...(options.gainMap ? [Buffer.alloc(62)] : []),
   ];
+  const tmapItem = options.gainMap ? payloads.length : 0;
 
   const infe = (id: number, type: string, hidden: boolean, ...rest: string[]) =>
     full("infe", 2, hidden ? 1 : 0, u16(id), u16(0), type, ...rest);
@@ -138,6 +146,7 @@ export function buildHeif(
     ...pictures.map((p, i) => infe(i + 1, "hvc1", p.hidden === true, "\0")),
     ...(exifData ? [infe(exifItem, "Exif", false, "\0")] : []),
     ...(xmpData ? [infe(xmpItem, "mime", false, "\0application/rdf+xml\0")] : []),
+    ...(tmapItem ? [infe(tmapItem, "tmap", false, "\0")] : []),
   ];
 
   const properties: Buffer[] = [];
@@ -157,14 +166,17 @@ export function buildHeif(
     "ipma",
     0,
     0,
-    u32(pictures.length),
+    u32(pictures.length + (tmapItem ? 1 : 0)),
     ...associations.map((list, i) => cat(u16(i + 1), Buffer.from([list.length, ...list]))),
+    // The rendition is as large as the first picture, whose `ispe` is the second property.
+    ...(tmapItem ? [cat(u16(tmapItem), Buffer.from([1, 2]))] : []),
   );
 
   const thumbnails = pictures.flatMap((p, i) =>
     p.thumbnailOf === undefined ? [] : [box("thmb", u16(i + 1), u16(1), u16(p.thumbnailOf + 1))],
   );
-  const iref = thumbnails.length > 0 ? [full("iref", 0, 0, ...thumbnails)] : [];
+  const refs = [...thumbnails, ...(tmapItem ? [box("dimg", u16(tmapItem), u16(1), u16(1))] : [])];
+  const iref = refs.length > 0 ? [full("iref", 0, 0, ...refs)] : [];
 
   const meta = (starts: number[]) =>
     full(

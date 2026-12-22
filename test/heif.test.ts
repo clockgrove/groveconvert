@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
@@ -151,4 +152,50 @@ test("the memory guard takes the coded size of a picture cropped small, as the d
     /1280 x 400/,
   );
   assert.deepEqual(heifCodedSize(upright), [1280, 400]);
+});
+
+test("the main picture keeps its size when an HDR rendition is made from it", () => {
+  const hdr = buildHeif([coded, { ...coded, hidden: true }], { gainMap: true });
+  assert.deepEqual(heifPictures(hdr), [{ id: 1, width: 1275, height: 400, primary: true }]);
+  assert.deepEqual(heifCodedSize(hdr), [1280, 400]);
+});
+
+test("a small file that claims hundreds of millions of empty extents is read at once, in little memory", () => {
+  const u16 = (n: number) => Buffer.from([n >> 8, n & 255]);
+  const box = (type: string, ...body: Uint8Array[]) => {
+    const inner = Buffer.concat(body);
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(inner.length + 8);
+    return Buffer.concat([size, Buffer.from(type), inner]);
+  };
+  const plain = Buffer.alloc(4);
+  const infe = box("infe", Buffer.from([2, 0, 0, 0]), u16(1), u16(0), Buffer.from("hvc1\0"));
+  // Every size is 0, so an extent takes no bytes.
+  const items = Array.from({ length: 10_000 }, (_, i) => [u16(i + 1), u16(0), u16(65535)]).flat();
+  const file = Buffer.concat([
+    ftyp("heic"),
+    box(
+      "meta",
+      plain,
+      box("pitm", plain, u16(1)),
+      box("iinf", plain, u16(1), infe),
+      box("iloc", plain, u16(0), u16(10_000), ...items),
+    ),
+  ]);
+  assert.ok(file.length < 61_000);
+  // In a process of its own, so that a miss fails here and does not take the machine's memory.
+  const run = spawnSync(
+    process.execPath,
+    [
+      "--max-old-space-size=128",
+      "--input-type=module",
+      "-e",
+      `import { readFileSync } from "node:fs";
+      const { readHeader } = await import(${JSON.stringify(new URL("../src/header.ts", import.meta.url).href)});
+      console.log(JSON.stringify(readHeader(new Uint8Array(readFileSync(0)))));`,
+    ],
+    { input: file, encoding: "utf8", timeout: 20_000 },
+  );
+  assert.equal(run.status, 0, run.stderr.slice(0, 500));
+  assert.equal(run.stdout.trim(), '{"mediaType":"image/heic"}');
 });

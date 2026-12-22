@@ -277,3 +277,34 @@ test("decoder: a HEIC it cannot read or decode writes nothing to standard output
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the decoder's own size is checked before the pixels are decoded, and its memory is freed", async () => {
+  const decoder = await loadHeifDecoder();
+  assert.ok(decoder);
+  let freed = 0;
+  let decoded = 0;
+  const watched = Object.create(decoder, {
+    heif_context_free: {
+      value: (context: unknown) => {
+        freed++;
+        decoder.heif_context_free(context);
+      },
+    },
+    heif_js_decode_image2: {
+      value: (...args: Parameters<typeof decoder.heif_js_decode_image2>) => {
+        decoded++;
+        return decoder.heif_js_decode_image2(...args);
+      },
+    },
+  });
+  const sizes: number[][] = [];
+  await heifToPng(watched, upright, (...size) => sizes.push(size));
+  assert.deepEqual([sizes, decoded, freed], [[[1275, 400]], 1, 1]);
+  const no = () => {
+    throw new Error("too large");
+  };
+  await assert.rejects(heifToPng(watched, upright, no), /too large/);
+  assert.deepEqual([decoded, freed], [1, 2]);
+  await assert.rejects(heifToPng(watched, upright.subarray(0, 300)));
+  assert.equal(freed, 3);
+});
