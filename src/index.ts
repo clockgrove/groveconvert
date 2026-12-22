@@ -18,6 +18,8 @@ export type {
 export { convert } from "./convert.ts";
 export {
   anydocConverter,
+  archiveConverter,
+  calendarConverter,
   captionsConverter,
   csvConverter,
   defaultRegistry,

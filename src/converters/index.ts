@@ -1,5 +1,7 @@
 import { Registry } from "../registry.ts";
 import { anydocConverter } from "./anydoc.ts";
+import { archiveConverter } from "./archive.ts";
+import { calendarConverter } from "./calendar.ts";
 import { captionsConverter } from "./captions.ts";
 import { csvConverter } from "./csv.ts";
 import { emailConverter } from "./email.ts";
@@ -21,6 +23,8 @@ export const builtinConverters = [
   anydocConverter,
   emailConverter,
   textConverter,
+  calendarConverter,
+  archiveConverter,
 ];
 
 /** A registry with every built-in converter. */
@@ -30,6 +34,8 @@ export function defaultRegistry(): Registry {
 
 export {
   anydocConverter,
+  archiveConverter,
+  calendarConverter,
   captionsConverter,
   csvConverter,
   emailConverter,

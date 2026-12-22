@@ -38,6 +38,8 @@ const textTypes = new Set([
   "application/json",
   "application/xml",
   "application/yaml",
+  "text/calendar",
+  "application/mbox",
 ]);
 
 const rasterImagesAndMedia = new Set([
@@ -80,6 +82,8 @@ const extensions: Record<string, string> = {
   atom: "application/xml",
   yaml: "application/yaml",
   yml: "application/yaml",
+  ics: "text/calendar",
+  mbox: "application/mbox",
 };
 
 /** Control characters that no text file holds, in a file that detection would otherwise take for text. */
@@ -87,7 +91,7 @@ const extensions: Record<string, string> = {
 const binary = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/;
 
 const binaryExtensions = new Set(
-  "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip mp3 mp4 wav".split(
+  "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip tar gz tgz mp3 mp4 wav".split(
     " ",
   ),
 );
@@ -148,6 +152,11 @@ function detectZip(bytes: Uint8Array, fallback: string): string {
   const declared = mimetypeEntry(bytes);
   if (declared && odf.has(declared)) return declared;
   if (odf.has(fallback)) return fallback;
+  // Apple iWork, and Office Open XML packages of other kinds, are documents rather than archives.
+  const iwork = names.some((n) => n.endsWith(".iwa") || n === "Index.zip" || n === "index.apxl");
+  if (fallback === "application/zip" && !iwork && !has("[Content_Types].xml") && !declared) {
+    return fallback;
+  }
   throw unsupported(fallback);
 }
 
@@ -159,6 +168,8 @@ function isText(bytes: Uint8Array, encoding?: string): string | undefined {
 function sniff(text: string): string | undefined {
   const head = text.replace(/^\uFEFF/, "").trimStart();
   if (head.startsWith("WEBVTT")) return "text/vtt";
+  if (/^BEGIN:VCALENDAR\s/i.test(head)) return "text/calendar";
+  if (/^From [^\r\n]*\d{4}[^\r\n]*\r?\n[A-Za-z-]+:/.test(head)) return "application/mbox";
   const prolog = /^(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!doctype[^>[]*(?:\[[^\]]*\][^>]*)?>)\s*/i;
   let rest = head;
   for (let m = prolog.exec(rest); m; m = prolog.exec(rest)) rest = rest.slice(m[0].length);
@@ -188,6 +199,7 @@ export async function detectMediaType(
     return detectZip(bytes, mime ?? "application/zip");
   }
   if (mime && rasterImagesAndMedia.has(mime)) return mime;
+  if (mime === "application/x-tar" || mime === "application/gzip") return mime;
 
   const text = isText(bytes, hints?.encoding);
   const textish = mime === undefined || mime.startsWith("text/") || /xml|json/.test(mime);

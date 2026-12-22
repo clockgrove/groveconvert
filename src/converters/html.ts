@@ -28,6 +28,7 @@ export function toRfc3339(value: string): string | undefined {
 
 /** Plain text of an mdast node. */
 export function plainText(node: Nodes): string {
+  if (node.type === "html") return "";
   if ("value" in node && typeof node.value === "string") return node.value;
   if ("children" in node) return node.children.map((c) => plainText(c)).join("");
   return "";
@@ -44,8 +45,10 @@ export function anchorSections(tree: Root, book: AnchorBook): void {
   for (const block of tree.children) {
     if (block.type === "heading") {
       while (path.length > 0 && (path.at(-1)?.depth ?? 0) >= block.depth) path.pop();
-      path.push({ depth: block.depth, text: plainText(block).replace(/\s+/g, " ").trim() });
-      current = path.map((p) => p.text).join(" > ");
+      const text = plainText(block).replace(/\s+/g, " ").trim();
+      // A heading with no text ends the sections below it and names none.
+      if (text !== "") path.push({ depth: block.depth, text });
+      current = path.length > 0 ? path.map((p) => p.text).join(" > ") : undefined;
     }
     if (current !== undefined) anchorBlock(block, book.add({ section: current }));
   }
@@ -434,7 +437,7 @@ export function htmlToMdast(
 
 export const htmlConverter: Converter = {
   id: "html",
-  revision: "2",
+  revision: "3",
   accepts: [htmlMediaType],
   leavesMachine: false,
   paid: false,

@@ -11,16 +11,16 @@
 
 `convert` and `estimate` reject with `ConvertError`. Branch on `code` and `details`; messages are for people and may change.
 
-| `code`               | Means                                                | Do                                                                                                          |
-| -------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `unsupported_media`  | No converter reads the type in `details.mediaType`   | The file is damaged, or of another type than its name says. Skip the file and report the type                                   |
+| `code`               | Means                                                                                                                                 | Do                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `unsupported_media`  | No converter reads the type in `details.mediaType`                                                                                    | The file is damaged, or of another type than its name says. Skip the file and report the type                              |
 | `input_refused`      | `details.reason` is `encrypted`, `path_traversal`, `external_reference` or `invalid_limit`, or `details.limit` names the limit passed | Encrypted: ask for an unlocked copy. A limit: raise that one limit if the file is trusted. The rest: do not work around it |
-| `convert_failed`     | The file is malformed, or a hosted service failed    | Report the file. Retrying a local converter gives the same result                                           |
-| `unavailable`        | The converter cannot run here                        | Read `details.reasons`: a missing package with its install command, or a missing OCR language               |
-| `converter_missing`  | `converter` names an unknown id, or one that does not accept this type | Fix the id, or name a converter only for the types it accepts                             |
-| `hosted_not_named`   | Only a hosted converter reads this type              | Ask the user before uploading; see `groveconvert-hosted`                                                    |
-| `credential_missing` | A hosted converter's environment variable is unset   | Tell the user which variable, `details.keyEnv`                                                              |
-| `invalid_input`      | A bad option: `pages`, `maxChars`, or one of a hosted converter | Fix `details.option`                                                                                        |
+| `convert_failed`     | The file is malformed, or a hosted service failed                                                                                     | Report the file. Retrying a local converter gives the same result                                                          |
+| `unavailable`        | The converter cannot run here                                                                                                         | Read `details.reasons`: a missing package with its install command, or a missing OCR language                              |
+| `converter_missing`  | `converter` names an unknown id, or one that does not accept this type                                                                | Fix the id, or name a converter only for the types it accepts                                                              |
+| `hosted_not_named`   | Only a hosted converter reads this type                                                                                               | Ask the user before uploading; see `groveconvert-hosted`                                                                   |
+| `credential_missing` | A hosted converter's environment variable is unset                                                                                    | Tell the user which variable, `details.keyEnv`                                                                             |
+| `invalid_input`      | A bad option: `pages`, `maxChars`, or one of a hosted converter                                                                       | Fix `details.option`                                                                                                       |
 
 A path string or other wrong input type throws a `TypeError`, not a `ConvertError`. That is a bug in the calling code.
 
@@ -41,19 +41,19 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `asset_over_limit`, `image_missing`, `page_not_rendered`                     | An asset's bytes, or a page sent to a vision model, are missing   |
 | `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata                 |
 
-`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action, except that for an XLS `hidden_text_removed` names whole hidden sheets that were left out. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
+`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action, except that for an XLS `hidden_text_removed` names whole hidden sheets that were left out. `comments_ignored` counts reviewers' comments in a DOCX or ODT that are not in the Markdown. `hidden_text_kept` says that the source itself hides some of the text, such as a hidden slide, row or column; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
 
 ## Limits
 
-| Limit                | Default  | Note                                                            |
-| -------------------- | -------- | --------------------------------------------------------------- |
-| `maxBytes`           | 100 MiB  | Input size, and each attachment's                               |
-| `maxInflatedBytes`   | 512 MiB  | Zip-based files after inflating                                 |
-| `maxZipEntries`      | 10,000   |                                                                 |
-| `maxPages`           | 10,000   | Enforced only when the page count is exact                      |
-| `maxAttachmentDepth` | 3        | Deeper attachments are listed, not converted                    |
-| `timeoutMs`          | 60,000   | The whole call. OCR of a long scan often needs more             |
-| `maxMemoryMb`        | 1024     | Memory of the call. Images past about 59 megapixels need more   |
+| Limit                | Default | Note                                                          |
+| -------------------- | ------- | ------------------------------------------------------------- |
+| `maxBytes`           | 100 MiB | Input size, and each attachment's                             |
+| `maxInflatedBytes`   | 512 MiB | Zip-based files and archives, inflated                        |
+| `maxZipEntries`      | 10,000  |                                                               |
+| `maxPages`           | 10,000  | Enforced only when the page count is exact                    |
+| `maxAttachmentDepth` | 3       | Deeper attachments are listed, not converted                  |
+| `timeoutMs`          | 60,000  | The whole call. OCR of a long scan often needs more           |
+| `maxMemoryMb`        | 1024    | Memory of the call. Images past about 59 megapixels need more |
 
 Raise only the limit a file hit, for that call. `estimate()` returns `pages` and, for PDFs and images, `pagesNeedingOcr`; use them to choose `timeoutMs`, or convert a long file in parts with `pages`. An aborted `signal` rejects with the signal's own reason, not a `ConvertError`.
 

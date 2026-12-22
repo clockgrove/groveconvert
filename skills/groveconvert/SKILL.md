@@ -51,35 +51,37 @@ To read a file yourself rather than write code, run the command: `npx @clockgrov
 
 ## Formats
 
-| Input                                | Anchor on each segment                      |
-| ------------------------------------ | ------------------------------------------- |
-| PDF, scanned or with text            | `{ page, bbox }`                            |
-| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR          |
-| DOC, DOCX, DOCM, ODT, RTF, EPUB      | `{ section }`, such as `Results > North`    |
-| PPT, PPTX, PPTM, ODP                 | `{ slide }`; for PPT `{ section }`          |
-| XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV | `{ sheet, range }`                          |
-| HTML                                 | `{ section }` and `{ fragment }`            |
-| Markdown                             | `{ section }`                               |
-| EML, MSG                             | `{ section }`, attachments in `children`    |
-| WebVTT, SRT                          | `{ startS, endS }` in seconds               |
-| Plain text, code, JSON, XML, YAML    | None: cite the file alone                   |
+| Input                                | Anchor on each segment                          |
+| ------------------------------------ | ----------------------------------------------- |
+| PDF, scanned or with text            | `{ page, bbox }`                                |
+| PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR              |
+| DOC, DOCX, DOCM, ODT, RTF, EPUB      | `{ section }`, such as `Results > North`        |
+| PPT, PPTX, PPTM, ODP                 | `{ slide }`; for PPT `{ section }`              |
+| XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV | `{ sheet, range }`                              |
+| HTML                                 | `{ section }` and `{ fragment }`                |
+| Markdown                             | `{ section }`                                   |
+| EML, MSG                             | `{ section }`, attachments in `children`        |
+| WebVTT, SRT                          | `{ startS, endS }` in seconds                   |
+| Plain text, code, JSON, XML, YAML    | None: cite the file alone                       |
+| iCalendar                            | `{ section }`, one per event                    |
+| ZIP, TAR, GZIP, mbox                 | None on the text: read `children`, one per file |
 
 Plain text is escaped, so `# note` stays those characters. For a `.txt` that holds Markdown, pass `hints: { mediaType: "text/markdown" }`.
 
-Audio, video and AVIF images need a hosted converter (see below). Anything else, such as a zip or `.pages`, fails with `unsupported_media`.
+Audio, video and AVIF images need a hosted converter (see below). Anything else, such as `.heic` or `.pages`, fails with `unsupported_media`.
 
 ## Options worth knowing
 
-| Need                            | Option                                                                       |
-| ------------------------------- | ---------------------------------------------------------------------------- |
+| Need                            | Option                                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | OCR in another language         | `ocr: { tessdataPath: "/path", language: "eng+deu" }`; every language's `.traineddata` file must be in that folder |
-| Large or slow files             | `limits: { maxBytes, timeoutMs, maxMemoryMb }` for that call                 |
-| Size, pages and OCR pages first | `await estimate(bytes, { name })`                                            |
-| Part of a long file             | `pages: "1-3,7,12-"`: pages, slides or sheets, counted from 1                |
-| Cancel a call                   | `signal: controller.signal`                                                  |
-| Image and attachment bytes      | `assets: true`                                                               |
-| Text in a legacy encoding       | `hints: { encoding: "windows-1252" }`                                        |
-| Which converter will run        | `await describe()`; `await available()` for what is missing on this machine  |
+| Large or slow files             | `limits: { maxBytes, timeoutMs, maxMemoryMb }` for that call                                                       |
+| Size, pages and OCR pages first | `await estimate(bytes, { name })`                                                                                  |
+| Part of a long file             | `pages: "1-3,7,12-"`: pages, slides or sheets, counted from 1                                                      |
+| Cancel a call                   | `signal: controller.signal`                                                                                        |
+| Image and attachment bytes      | `assets: true`                                                                                                     |
+| Text in a legacy encoding       | `hints: { encoding: "windows-1252" }`                                                                              |
+| Which converter will run        | `await describe()`; `await available()` for what is missing on this machine                                        |
 
 ## Chunk, outline and cite
 

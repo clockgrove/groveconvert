@@ -35,7 +35,7 @@ function laidOut(lines: string[]): boolean {
 }
 
 /** Text with its web addresses as links; as plain text each would be written with escapes. */
-function withLinks(text: string): PhrasingContent[] {
+export function withLinks(text: string): PhrasingContent[] {
   const out: PhrasingContent[] = [];
   let at = 0;
   for (const { 0: url, index } of text.matchAll(/\bhttps?:\/\/[^\s<>"]*[\w/=#&%-]/gi)) {

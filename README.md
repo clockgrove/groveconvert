@@ -139,6 +139,8 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | EML, MSG                             | `{ section }`; each attachment becomes a child document |
 | WebVTT, SRT                          | `{ startS, endS }`                                      |
 | Plain text, code, JSON, XML, YAML    | None                                                    |
+| iCalendar                            | `{ section }`                                           |
+| ZIP, TAR, GZIP, mbox                 | Each file inside becomes a child document               |
 
 Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
 
@@ -274,7 +276,7 @@ After a plain install it prints no missing package:
 
 ```console
 $ node peers.mjs
-markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email, text
+markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email, text, calendar, archive
 {
   mediaType: 'application/pdf',
   converter: 'liteparse',

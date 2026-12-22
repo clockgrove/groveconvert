@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { strToU8 } from "fflate";
 import type { ConverterInput } from "../../src/converter.ts";
 import { captionsConverter } from "../../src/converters/captions.ts";
-import { canonicalDocumentSchema } from "../../src/index.ts";
+import { canonicalDocumentSchema, convert } from "../../src/index.ts";
 import { defaultLimits } from "../../src/limits.ts";
 import { toCanonical } from "../../src/serialize.ts";
 import { validate } from "../support/json-schema.ts";
@@ -104,4 +105,31 @@ test("a long run of dots after <v is matched in linear time", async () => {
     bytes: new TextEncoder().encode(vtt),
   });
   assert.ok(Date.now() - started < 2000);
+});
+
+test("rolling captions are read once, and an ordinary repeated line is kept", async () => {
+  const cue = (from: number, to: number, text: string) =>
+    `00:00:0${from}.000 --> 00:00:0${to}.000\n${text}\n\n`;
+  const rolling = await convert(
+    strToU8(
+      `WEBVTT\n\n${cue(0, 1, "hello<00:00:00.500><c> there</c>")}${cue(1, 2, "hello there\n&nbsp;")}${cue(2, 3, "hello there\nhow are you")}${cue(3, 4, "how are you")}${cue(4, 5, "how are you\nfine")}`,
+    ),
+    { name: "a.vtt" },
+  );
+  assert.equal(rolling.markdown, "hello there\n\nhow are you\n\nfine\n");
+  assert.deepEqual(
+    rolling.anchors.map((a) => "startS" in a && [a.startS, a.endS]),
+    [
+      [0, 1],
+      [2, 3],
+      [4, 5],
+    ],
+  );
+  const chorus = await convert(
+    strToU8(
+      `WEBVTT\n\n${cue(0, 1, "No.")}${cue(1, 2, "No.")}${cue(2, 3, "Why?")}${cue(3, 4, "Because.")}${cue(4, 5, "Fine.")}`,
+    ),
+    { name: "a.vtt" },
+  );
+  assert.equal(chorus.markdown, "No.\n\nNo.\n\nWhy?\n\nBecause.\n\nFine.\n");
 });

@@ -57,6 +57,7 @@ export interface DocumentWithAssets {
 }
 
 const zipTypes = new Set([
+  "application/zip",
   "application/epub+zip",
   "application/vnd.oasis.opendocument.text",
   "application/vnd.oasis.opendocument.spreadsheet",
@@ -84,6 +85,23 @@ function tooBig(limits: Limits): ConvertError {
   return refuse("maxBytes", `Input is larger than the limit of ${limits.maxBytes} bytes`);
 }
 
+/** Refuses options of the wrong type, which would otherwise fail far from their cause. */
+function checkOptions(options: ConvertOptions): void {
+  if (options === null || typeof options !== "object") {
+    throw new TypeError("options must be an object");
+  }
+  const { name, converters, signal } = options;
+  const wrong =
+    name !== undefined && typeof name !== "string"
+      ? "name must be a string"
+      : converters !== undefined && !Array.isArray(converters)
+        ? "converters must be an array"
+        : signal !== undefined && !(signal instanceof AbortSignal)
+          ? "signal must be an AbortSignal"
+          : undefined;
+  if (wrong) throw new TypeError(wrong);
+}
+
 /** Reads the whole input, refusing as soon as it passes `maxBytes`. Always returns a fresh buffer. */
 export async function readInput(
   input: ConvertInput,
@@ -91,6 +109,17 @@ export async function readInput(
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
   signal?.throwIfAborted();
+  const kind = input as Partial<ReadableStream & AsyncIterable<Uint8Array>> | null | undefined;
+  if (
+    !(input instanceof Uint8Array || input instanceof ArrayBuffer) &&
+    typeof kind?.getReader !== "function" &&
+    typeof kind?.[Symbol.asyncIterator] !== "function"
+  ) {
+    const got = input === null ? "null" : Array.isArray(input) ? "an array" : typeof input;
+    throw new TypeError(
+      `input must be a Uint8Array, an ArrayBuffer or a stream of bytes, not ${got}${got === "string" ? "; read the file first, or encode the text" : ""}`,
+    );
+  }
   if (input instanceof Uint8Array || input instanceof ArrayBuffer) {
     const view = input instanceof Uint8Array ? input : new Uint8Array(input);
     if (view.byteLength > limits.maxBytes) throw tooBig(limits);
@@ -474,6 +503,7 @@ export async function dispatch<T>(
   input: ConvertInput,
   options: ConvertOptions,
 ): Promise<T> {
+  checkOptions(options);
   const limits = resolveLimits(options.limits);
   const pages = options.pages === undefined ? undefined : parsePages(options.pages);
   const { signal } = options;
@@ -562,6 +592,6 @@ export function convert(
   input: ConvertInput,
   options: ConvertOptions | ConvertAssetsOptions = {},
 ): Promise<CanonicalDocument | DocumentWithAssets> {
-  const withAssets = (options as { assets?: unknown }).assets === true;
+  const withAssets = (options as { assets?: unknown } | null)?.assets === true;
   return dispatch(withAssets ? "convertAssets" : "convert", input, options);
 }

@@ -1338,6 +1338,102 @@
         "phrases": ["```json", "\"Series\""],
         "anchors": []
       }
+    },
+    {
+      "id": "ics-jazz",
+      "name": "testICalendar.ics",
+      "mediaType": "text/calendar",
+      "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testICalendar.ics",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "45dfe80f7391f4edc87df58405b8125fa6d0570d167f4392416c4edce0b72265",
+      "size": 957,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Festival International de Jazz", "When: 2001-07-01 21:30 UTC"],
+        "anchors": ["section"]
+      }
+    },
+    {
+      "id": "zip-documents",
+      "name": "test-documents.zip",
+      "mediaType": "application/zip",
+      "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pkg-module/src/test/resources/test-documents/test-documents.zip",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "0b0605e151a065c9196f7c9afd952d65dc6bee4199e6220c65e0fae8855da4b5",
+      "size": 68403,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["testPDF.pdf", "testEXCEL.xls"],
+        "anchors": ["section"]
+      }
+    },
+    {
+      "id": "tar-documents",
+      "name": "test-documents.tar",
+      "mediaType": "application/x-tar",
+      "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pkg-module/src/test/resources/test-documents/test-documents.tar",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "eb1b4b338227e34dec416de239ec1d271bf740085239118d24b745fed2b48c70",
+      "size": 133120,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["testPDF.pdf", "testEXCEL.xls"],
+        "anchors": ["section"]
+      }
+    },
+    {
+      "id": "tgz-documents",
+      "name": "test-documents.tgz",
+      "mediaType": "application/gzip",
+      "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-app/src/test/resources/test-data/test-documents.tgz",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "c0adfa472f96a8b99e96a384a00b27cfab0296c9e30b27470020eb9608c180c5",
+      "size": 69060,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["testPDF.pdf", "testEXCEL.xls"],
+        "anchors": ["section"]
+      }
+    },
+    {
+      "id": "gzip-quine",
+      "name": "quine.gz",
+      "mediaType": "application/gzip",
+      "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pkg-module/src/test/resources/test-documents/quine.gz",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "74d8c6721497c7103c082d489ed913d5cf509ed44520f0e15a55302e1faacb8f",
+      "size": 204,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["quine"],
+        "anchors": ["section"]
+      }
+    },
+    {
+      "id": "mbox-simple",
+      "name": "simple.mbox",
+      "mediaType": "application/mbox",
+      "url": "https://raw.githubusercontent.com/apache/tika/724c585d6ca5da02d3f68a139b0d9d3576be2e43/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-mail-module/src/test/resources/test-documents/simple.mbox",
+      "source": "Apache Tika test documents",
+      "license": "Apache-2.0",
+      "sha256": "0519c18318bab368368d09c433052efea476af9bf2f704ba199843a68220aa56",
+      "size": 150,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["message 1.eml", "message 2.eml"],
+        "anchors": ["section"]
+      }
     }
   ]
 }

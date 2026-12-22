@@ -51,11 +51,41 @@ function paragraph(text: string): Paragraph {
   return { type: "paragraph", children };
 }
 
+const lineBreak = /\r\n|\r|\n/;
+/** The lines of a cue that a rolling caption moves up into the next one. */
+const linesOf = (text = ""): string[] =>
+  text
+    .split(lineBreak)
+    .map((l) => l.trim())
+    .filter((l) => l !== "");
+
+/** A cue without the lines it starts with that already ended the cue before. */
+function withoutRepeat(text: string, previous: string | undefined): string {
+  const lines = linesOf(text);
+  const before = linesOf(previous);
+  for (let n = Math.min(lines.length, before.length); n > 0; n--) {
+    if (before.slice(-n).every((line, i) => line === lines[i])) return lines.slice(n).join("\n");
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Whether the captions roll, as automatic captions do: each cue shows the last line again above the
+ * new one. A person's captions repeat a line now and then, so most cues have to.
+ */
+function isRolling(texts: string[]): boolean {
+  const cues = texts.filter((t) => t !== "");
+  const repeats = cues.filter(
+    (t, i) => i > 0 && withoutRepeat(t, cues[i - 1]) !== linesOf(t).join("\n"),
+  );
+  return cues.length > 3 && repeats.length * 2 > cues.length;
+}
+
 const isSrt = (input: ConverterInput) => input.mediaType === "application/x-subrip";
 
 export const captionsConverter: Converter = {
   id: "captions",
-  revision: "1",
+  revision: "2",
   accepts: ["text/vtt", "application/x-subrip"],
   leavesMachine: false,
   paid: false,
@@ -85,8 +115,10 @@ export const captionsConverter: Converter = {
       message: `line ${e.line}: ${e.message}`,
     }));
     const tree: Root = { type: "root", children: [] };
-    for (const cue of parsed.cues) {
-      const text = plain(cue.text).trim();
+    const texts = parsed.cues.map((cue) => plain(cue.text).trim());
+    const rolling = isRolling(texts);
+    for (const [i, cue] of parsed.cues.entries()) {
+      const text = rolling ? withoutRepeat(texts[i] as string, texts[i - 1]) : (texts[i] as string);
       if (text === "") continue;
       const id = book.add({ startS: cue.startTime, endS: cue.endTime });
       tree.children.push(anchorBlock(paragraph(text), id));
