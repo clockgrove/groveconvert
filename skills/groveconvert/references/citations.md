@@ -41,6 +41,7 @@ Each chunk is `{ path, start, end, text, headings, kinds, anchors, header? }`:
 - `path` says which attachment it is in: `[]` is the file itself, `[0]` its first child.
 - `headings` are the titles above it. Put them in front of the text you embed, since "It rose 4%" means little alone.
 - `kinds` names the blocks in it, such as `table`, for filters.
+- `text` is Markdown, so `R&D` is written `R\&D`. For keyword search or a snippet, index `markdownToText(text)` beside it.
 - For a sheet, `anchors` cite the chunk's own rows.
 
 `chunk(doc, { maxChars: 1200 })` sets the size; the default is 2000. `maxChars` counts characters. For a token budget, pick it from the embedding model's limit: about four characters a token for English prose, fewer for tables, code and many other languages.

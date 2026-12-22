@@ -42,7 +42,7 @@ export interface Captions {
 }
 
 /** Character references, by name or number, as the characters they stand for; each is read once. */
-function decodeReferences(text: string): string {
+export function decodeReferences(text: string): string {
   return text.replace(
     /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]{1,31}));/g,
     (whole, decimal?: string, hex?: string, name?: string) => {

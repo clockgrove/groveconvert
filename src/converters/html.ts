@@ -11,6 +11,8 @@ import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
+import { decodeReferences } from "../captions.ts";
+import { textOf } from "../plain.ts";
 import { decodeHtml } from "../text.ts";
 import { unsafeUrl, unsafeUrlWarning } from "../urls.ts";
 
@@ -97,11 +99,11 @@ interface Collected {
   modified?: string;
 }
 
-const textOf = (node: ElementContent | HastRootContent): string =>
+const rawText = (node: ElementContent | HastRootContent): string =>
   node.type === "text"
     ? node.value
     : node.type === "element"
-      ? node.children.map(textOf).join("")
+      ? node.children.map(rawText).join("")
       : "";
 
 function collect(node: HastRoot | Element, into: Collected): void {
@@ -111,7 +113,7 @@ function collect(node: HastRoot | Element, into: Collected): void {
     if (child.tagName === "html" && typeof p.lang === "string" && p.lang && !into.language) {
       into.language = p.lang;
     } else if (child.tagName === "title" && into.title === undefined) {
-      const t = textOf(child).replace(/\s+/g, " ").trim();
+      const t = rawText(child).replace(/\s+/g, " ").trim();
       if (t) into.title = t;
     } else if (child.tagName === "meta" && typeof p.content === "string") {
       const key = String(p.name ?? p.property ?? "").toLowerCase();
@@ -294,7 +296,7 @@ function hiddenByStyle(tree: HastRoot, css: string): boolean {
   return has(tree, (el) => {
     const names = Array.isArray(el.properties.className) ? el.properties.className : [];
     return (
-      textOf(el).trim() !== "" &&
+      rawText(el).trim() !== "" &&
       rules.some(
         ({ tag, parts }) =>
           (tag === undefined || tag === el.tagName) &&
@@ -309,7 +311,7 @@ function hiddenByStyle(tree: HastRoot, css: string): boolean {
 function styleText(node: HastRoot | Element): string {
   return (node.children as ElementContent[])
     .filter(isElement)
-    .map((c) => (c.tagName === "style" ? textOf(c) : styleText(c)))
+    .map((c) => (c.tagName === "style" ? rawText(c) : styleText(c)))
     .join("\n");
 }
 
@@ -372,6 +374,23 @@ export function htmlFragment(html: string): { children: RootContent[]; warnings:
     children: (toMdast(hast, { document: true }) as Root).children,
     warnings: removals(found, unsafe),
   };
+}
+
+const scriptBlock = /<(script|style|template|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
+
+/**
+ * The plain text of a piece of HTML, as a browser shows it: scripts, styles and hidden parts left out, entities
+ * decoded, and paragraphs, list items, table rows and line breaks on lines of their own. It never throws: HTML
+ * nested too deep to read as a tree has its tags removed instead.
+ */
+export function htmlToText(html: string): string {
+  try {
+    return textOf({ type: "root", children: htmlFragment(html).children }).trim();
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+    const text = html.replace(scriptBlock, " ").replace(/<\/?[a-z][^<>]*>/gi, " ");
+    return decodeReferences(text).replace(/\s+/g, " ").trim();
+  }
 }
 
 /**
