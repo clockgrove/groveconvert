@@ -120,7 +120,7 @@ test("through convert() the document validates and records the producer", async 
     assets: true,
   });
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
-  assert.equal(document.producer.converter, "mistral-ocr@1");
+  assert.equal(document.producer.converter, "mistral-ocr@2");
   assert.equal(document.producer.leavesMachine, true);
   assert.equal(document.producer.retention, "provider-terms");
   assert.match(document.markdown, /# Quarterly report/);
@@ -194,7 +194,7 @@ test("a converter that is not named is never used", async () => {
   const s = stub(ok(ocrPdf));
   const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   const document = await convert(pdfBytes, { converters: [c], cache: memoryCache() });
-  assert.notEqual(document.producer.converter, "mistral-ocr@1");
+  assert.notEqual(document.producer.converter, "mistral-ocr@2");
   assert.equal(s.seen.length, 0);
 });
 

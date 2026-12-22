@@ -4,10 +4,11 @@ import { mathToMarkdown } from "mdast-util-math";
 import { type Options, toMarkdown } from "mdast-util-to-markdown";
 import type { ConverterResult } from "./converter.ts";
 import type { CanonicalDocument, Producer, Segment } from "./document.ts";
+import { dropUnsafeUrls } from "./urls.ts";
 
 /**
- * The fixed options every converter's markdown is written with. GFM tables keep
- * the default `tablePipeAlign: true` so columns line up.
+ * The fixed options every converter's markdown is written with. Table columns are not padded
+ * to line up: one long cell would widen every row, so a small file could grow a thousandfold.
  */
 export const toMarkdownOptions: Options = {
   bullet: "-",
@@ -21,7 +22,7 @@ export const toMarkdownOptions: Options = {
   closeAtx: false,
   resourceLink: false,
   incrementListMarker: true,
-  extensions: [gfmToMarkdown(), mathToMarkdown()],
+  extensions: [gfmToMarkdown({ tablePipeAlign: false }), mathToMarkdown()],
 };
 
 function collect(node: Nodes, into: string[]): void {
@@ -93,6 +94,7 @@ export function toCanonical(
   mediaType: string,
   producer: Producer,
 ): CanonicalDocument {
+  const unsafe = dropUnsafeUrls(result.tree);
   const { markdown, segments } = serialize(result.tree);
   const doc: CanonicalDocument = {
     markdown,
@@ -100,7 +102,7 @@ export function toCanonical(
     anchors: result.anchors,
     segments,
     assets: result.assets,
-    warnings: result.warnings,
+    warnings: [...result.warnings, ...unsafe],
     producer,
   };
   if (result.children && result.children.length > 0) doc.children = result.children;

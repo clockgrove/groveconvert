@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { strToU8, unzipSync, zipSync } from "fflate";
+import { convert } from "../../src/convert.ts";
 import { anydocConverter } from "../../src/converters/anydoc.ts";
 import type { CanonicalDocument } from "../../src/document.ts";
 import { ConvertError } from "../../src/errors.ts";
@@ -72,9 +74,9 @@ Revenue grew, see [the summary](https://example.com/summary).
 - South
 
 | Region | Revenue |
-| ------ | ------- |
-| North  | 12      |
-| South  | 9       |
+| - | - |
+| North | 12 |
+| South | 9 |
 `;
 
 const people = {
@@ -118,10 +120,7 @@ for (const [file, mediaType, macros] of [
       },
     ]);
     const codes = doc.warnings.map((w) => w.code);
-    assert.deepEqual(
-      codes,
-      macros ? ["macros_ignored", "external_reference_ignored"] : ["external_reference_ignored"],
-    );
+    assert.deepEqual(codes, macros ? ["macros_ignored"] : []);
     assert.deepEqual(doc.assets, []);
   });
 }
@@ -187,7 +186,7 @@ test("sales.ods: tables anchored by sheet and range", async () => {
   const doc = await run("sales.ods", types.ods);
   assert.equal(
     doc.markdown,
-    "## Sales\n\n| Region | Revenue |\n| ------ | ------- |\n| North  | 12      |\n\n## Costs\n\n| Item | Cost |\n| ---- | ---- |\n| Rent | 5    |\n",
+    "## Sales\n\n| Region | Revenue |\n| - | - |\n| North | 12 |\n\n## Costs\n\n| Item | Cost |\n| - | - |\n| Rent | 5 |\n",
   );
   assert.deepEqual(doc.anchors, [
     { id: "a1", sheet: "Sales", range: "A1:B2" },
@@ -204,7 +203,7 @@ test("budget.xlsb: tables anchored by sheet and range", async () => {
   const doc = await run("budget.xlsb", types.xlsb);
   assert.equal(
     doc.markdown,
-    "## Budget\n\n| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n\n## Notes\n\n| Topic  | Owner |\n| ------ | ----- |\n| Review | Ada   |\n",
+    "## Budget\n\n| Item | Amount |\n| - | - |\n| Rent | 1200 |\n| Food | 450 |\n\n## Notes\n\n| Topic | Owner |\n| - | - |\n| Review | Ada |\n",
   );
   assert.deepEqual(doc.anchors, [
     { id: "a1", sheet: "Budget", range: "A1:B3" },
@@ -219,10 +218,7 @@ test("budget.xlsb: tables anchored by sheet and range", async () => {
 
 test("single.xlsb: a lone sheet still anchors by its name", async () => {
   const doc = await run("single.xlsb", types.xlsb);
-  assert.equal(
-    doc.markdown,
-    "| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |\n",
-  );
+  assert.equal(doc.markdown, "| Item | Amount |\n| - | - |\n| Rent | 1200 |\n| Food | 450 |\n");
   assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "Budget", range: "A1:B3" }]);
   assert.deepEqual(
     slices(doc).map((s) => s.anchors),
@@ -345,4 +341,35 @@ test("an xlsb with Excel 2007 beta sheet records converts like its published lay
       })
     ).anchors;
   assert.deepEqual(await convert(buildXlsb(false, 0, true)), await convert(buildXlsb()));
+});
+
+test("a document that holds only an image says that its text was not read", async () => {
+  const ns =
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const picture =
+    '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="9525" cy="9525"/><wp:docPr id="1" name="scan"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="scan"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId50"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+  const build = (extra: string) => {
+    const parts = unzipSync(
+      readFileSync(new URL("../fixtures/office/report.docx", import.meta.url)),
+    );
+    parts["word/document.xml"] = strToU8(
+      `<w:document ${ns}><w:body>${picture}${extra}</w:body></w:document>`,
+    );
+    parts["word/_rels/document.xml.rels"] = strToU8(
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId50" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/scan.png"/></Relationships>',
+    );
+    parts["word/media/scan.png"] = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    return zipSync(parts);
+  };
+  const scan = await convert(build(""));
+  assert.equal(scan.assets.length, 1);
+  assert.deepEqual(
+    scan.warnings.map((w) => w.code),
+    ["needs_ocr"],
+  );
+  const captioned = await convert(build("<w:p><w:r><w:t>Figure 1</w:t></w:r></w:p>"));
+  assert.deepEqual(captioned.warnings, []);
 });

@@ -52,13 +52,13 @@ test("Context.dev sends raw PDF bytes for OCR and maps the GFM reply through con
   assert.equal(request.headers.get("content-type"), "application/octet-stream");
   assert.deepEqual(Buffer.from(await request.arrayBuffer()), pdf);
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
-  assert.equal(document.producer.converter, "context-dev@1");
+  assert.equal(document.producer.converter, "context-dev@2");
   assert.equal(document.producer.retention, "provider-terms");
   assert.equal(document.producer.leavesMachine, true);
   assert.deepEqual(document.metadata.properties, { type: "pdf" });
   assert.equal(
     document.markdown,
-    "# Scanned invoice\n\n| Item  | Amount |\n| ----- | -----: |\n| Paper |     42 |\n",
+    "# Scanned invoice\n\n| Item | Amount |\n| - | -: |\n| Paper | 42 |\n",
   );
   assert.deepEqual(document.assets, []);
   assert.deepEqual(document.anchors, []);

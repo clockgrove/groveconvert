@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { convert } from "../../src/convert.ts";
 import { defaultLimits } from "../../src/limits.ts";
 import { toCanonical } from "../../src/serialize.ts";
 import { canonicalDocumentSchema } from "../../src/schema.ts";
@@ -33,11 +34,11 @@ test("csv fixture: markdown, anchors, segments, schema", async () => {
   assert.equal(
     doc.markdown,
     [
-      "| Region     | Revenue |",
-      "| ---------- | ------- |",
-      "| North      | 12      |",
-      "| South      | 9       |",
-      "| East, West | 7       |",
+      "| Region | Revenue |",
+      "| - | - |",
+      "| North | 12 |",
+      "| South | 9 |",
+      "| East, West | 7 |",
       "",
     ].join("\n"),
   );
@@ -59,13 +60,7 @@ test("tsv fixture: markdown and anchor", async () => {
   const doc = toCanonical(result, mediaType, { ...producer });
   assert.equal(
     doc.markdown,
-    [
-      "| Region | Revenue |",
-      "| ------ | ------- |",
-      "| North  | 12      |",
-      "| South  | 9       |",
-      "",
-    ].join("\n"),
+    ["| Region | Revenue |", "| - | - |", "| North | 12 |", "| South | 9 |", ""].join("\n"),
   );
   assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "regions", range: "A1:B3" }]);
   assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
@@ -120,4 +115,30 @@ test("text is decoded as decodeText does: the encoding hint, then UTF-8, then wi
     producer,
   );
   assert.match(hinted.markdown, /\u0105/);
+});
+
+test("blank lines count in the range, so it names the rows the text is on", async () => {
+  const text = "\nRegion,Revenue\nNorth,12\n\nSouth,9\n\n";
+  const doc = await convert(new TextEncoder().encode(text), { name: "r.csv" });
+  assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "r", range: "A2:B5" }]);
+  assert.equal(doc.markdown, "| Region | Revenue |\n| - | - |\n| North | 12 |\n| South | 9 |\n");
+});
+
+test("one long cell does not widen every row", async () => {
+  const text = `a,b\n${"x".repeat(5000)},1\n${"y,2\n".repeat(1000)}`;
+  const doc = await convert(new TextEncoder().encode(text), { name: "wide.csv" });
+  assert.ok(doc.markdown.length < 3 * text.length);
+});
+
+test("a table with more rows than a call takes arguments converts", async () => {
+  const rows = 150_000;
+  const bytes = new TextEncoder().encode(`a\n${"1\n".repeat(rows)}`);
+  const result = await csvConverter.convert({
+    bytes,
+    mediaType: "text/csv",
+    hints: {},
+    limits: defaultLimits,
+    depth: 0,
+  });
+  assert.deepEqual(result.anchors, [{ id: "a1", sheet: "Sheet1", range: `A1:A${rows + 1}` }]);
 });

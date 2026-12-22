@@ -27,7 +27,7 @@ test("Reducto preserves blockless chunks and maps each table to its own segment"
   );
   assert.deepEqual(result.anchors, [{ id: "a1", page: 2, bbox: [0.25, 0, 0.75, 0.5] }]);
   const { markdown, segments } = serialize(result.tree);
-  assert.equal(markdown, "# Summary\n\n| Name |\n| ---- |\n| Joe  |\n");
+  assert.equal(markdown, "# Summary\n\n| Name |\n| - |\n| Joe |\n");
   assert.deepEqual(segments, [{ start: 11, end: markdown.length - 1, anchors: ["a1"] }]);
 });
 

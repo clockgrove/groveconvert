@@ -181,7 +181,7 @@ export function azureDocumentIntelligenceConverter(
   const settings = azureSettings(id, options);
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts: ["application/pdf", "image/png", "image/jpeg", "image/bmp", "image/tiff"],
     leavesMachine: true,
     paid: true,

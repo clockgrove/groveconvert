@@ -20,7 +20,14 @@ import { math } from "micromark-extension-math";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { ConverterResult } from "../converter.ts";
 import type { Asset, DocumentMetadata, Warning } from "../document.ts";
-import type { LayoutBlock, LayoutCell, LiteParseResult, Rect } from "../liteparse-types.ts";
+import type {
+  LayoutBlock,
+  LayoutCell,
+  LiteParsePage,
+  LiteParseResult,
+  Rect,
+} from "../liteparse-types.ts";
+import { parseInline } from "./liteparse-inline.ts";
 
 const round = (n: number): number => Math.round(n * 100) / 100;
 
@@ -37,11 +44,37 @@ const parseMarkdown = (markdown: string): RootContent[] =>
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   }).children;
 
+/** OCR below this mean confidence is mostly wrong characters: a sideways page, another script. */
+export const MIN_OCR_CONFIDENCE = 0.75;
+
+/**
+ * The OCR text on a page: its length, its mean confidence weighted by length, and whether its
+ * words mostly run up or down the page; undefined without any.
+ */
+export function ocrQuality(
+  page: LiteParsePage,
+): { chars: number; confidence: number; sideways: boolean } | undefined {
+  let chars = 0;
+  let sum = 0;
+  let upright = 0;
+  let sideways = 0;
+  for (const item of page.textItems ?? []) {
+    if (item.confidence === undefined) continue;
+    chars += item.text.length;
+    sum += item.confidence * item.text.length;
+    // A box around three letters or more is wider than high, unless the word is on its side.
+    if (item.text.length < 3 || item.width === undefined || item.height === undefined) continue;
+    if (item.height > item.width) sideways += item.text.length;
+    else upright += item.text.length;
+  }
+  return chars === 0 ? undefined : { chars, confidence: sum / chars, sideways: sideways > upright };
+}
+
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 const cell = (text: string): TableCell => ({
   type: "tableCell",
-  children: text === "" ? [] : [{ type: "text", value: text }],
+  children: parseInline(text, { cell: true }),
 });
 
 const toTable = (grid: string[][]): Table => {
@@ -80,10 +113,10 @@ function expandSpans(rows: LayoutCell[][]): string[][] {
 }
 
 function paragraphOf(block: LayoutBlock): Paragraph {
-  let child: PhrasingContent = { type: "text", value: block.text ?? "" };
-  if (block.italic) child = { type: "emphasis", children: [child] };
-  if (block.bold) child = { type: "strong", children: [child] };
-  return { type: "paragraph", children: [child] };
+  let children: PhrasingContent[] = parseInline(block.text ?? "");
+  if (block.italic) children = [{ type: "emphasis", children }];
+  if (block.bold) children = [{ type: "strong", children }];
+  return { type: "paragraph", children };
 }
 
 interface Item {
@@ -131,7 +164,7 @@ function buildList(items: Item[], from: number, base: number): [List, number] {
 /** Maps a LiteParse result to a converter result; pure and deterministic. */
 export function mapLiteParse(
   result: LiteParseResult,
-  options: { needsOcr?: ReadonlySet<number>; keepAssets?: boolean } = {},
+  options: { needsOcr?: ReadonlySet<number>; ocrRan?: boolean; keepAssets?: boolean } = {},
 ): ConverterResult {
   const book = new AnchorBook();
   const tree: Root = { type: "root", children: [] };
@@ -161,10 +194,7 @@ export function mapLiteParse(
           if (text.trim() === "") break;
           const depth = Math.min(6, Math.max(1, Math.trunc(block.level ?? 1))) as Heading["depth"];
           tree.children.push(
-            anchorBlock(
-              { type: "heading", depth, children: [{ type: "text", value: text }] },
-              id(),
-            ),
+            anchorBlock({ type: "heading", depth, children: parseInline(text) }, id()),
           );
           break;
         }
@@ -223,8 +253,21 @@ export function mapLiteParse(
     if (blank.has(n) || !present.has(n)) {
       warnings.push({
         code: "needs_ocr",
-        message: `page ${n} has no text layer; its text needs OCR`,
+        message:
+          options.ocrRan && present.has(n)
+            ? `page ${n} has no text layer, and OCR found no text on it`
+            : `page ${n} has no text layer; its text needs OCR`,
         anchor: book.add({ page: n }),
+      });
+    }
+  }
+  for (const page of result.pages) {
+    const quality = ocrQuality(page);
+    if (quality && quality.confidence < MIN_OCR_CONFIDENCE) {
+      warnings.push({
+        code: "ocr_low_confidence",
+        message: `page ${page.pageNum} was read by OCR with a mean confidence of ${quality.confidence.toFixed(2)}; its text is likely wrong`,
+        anchor: book.add({ page: page.pageNum }),
       });
     }
   }

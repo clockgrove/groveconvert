@@ -7,6 +7,7 @@ import type {
   BlockContent,
   FootnoteDefinition,
   ListItem as MdListItem,
+  Nodes,
   PhrasingContent,
   Root,
   RootContent,
@@ -23,7 +24,7 @@ import { scanZip, zipEntryNames } from "../zip.ts";
 import { a1Column } from "./csv.ts";
 
 type Anydoc = typeof import("@firecrawl/anydoc-wasm");
-type Doc = ReturnType<Anydoc["toDocument"]>;
+export type Doc = ReturnType<Anydoc["toDocument"]>;
 type Blk = Doc["blocks"][number];
 type Inl = NonNullable<Blk["content"]>[number];
 
@@ -55,7 +56,7 @@ const formats: Record<string, Format> = {
 let loading: Promise<Anydoc> | undefined;
 
 /** Loads the package and instantiates its wasm once. */
-function load(): Promise<Anydoc> {
+export function load(): Promise<Anydoc> {
   loading ??= (async () => {
     const mod = await import("@firecrawl/anydoc-wasm");
     const wasm = readFileSync(
@@ -296,7 +297,11 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
   if (isOoxml(mediaType)) {
     for (const [name, xml] of Object.entries(parts)) {
       if (name.endsWith(".rels"))
-        info.external += (xml.match(/TargetMode\s*=\s*["']External["']/g) ?? []).length;
+        info.external += (xml.match(/<(?:\w+:)?Relationship\b[^>]*>/g) ?? []).filter(
+          (r) =>
+            /TargetMode\s*=\s*["']External["']/.test(r) &&
+            !/Type\s*=\s*["'][^"']*\/hyperlink["']/.test(r),
+        ).length;
     }
     const core = parts["docProps/core.xml"] ?? "";
     const title = tagTexts(core, "dc:title")[0];
@@ -358,7 +363,7 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
 
 const fallbackPages = (bytes: number) => Math.max(1, Math.ceil(bytes / 3000));
 
-const plain = (inlines: readonly Inl[] | undefined): string =>
+export const plain = (inlines: readonly Inl[] | undefined): string =>
   (inlines ?? [])
     .map((i) => {
       if (i.kind === "text" || i.kind === "math") return i.text ?? "";
@@ -527,7 +532,7 @@ function block(b: Blk, ctx: Ctx): RootContent[] {
           row.flatMap((slot) => (slot.cell ? slot.cell.blocks.flatMap((x) => block(x, ctx)) : [])),
         );
       }
-      const columns = Math.max(...table.grid.map((r) => r.length));
+      const columns = table.grid.reduce((n, r) => Math.max(n, r.length), 0);
       const rows: TableRow[] = table.grid.map((row) => {
         const cells: TableCell[] = [];
         for (let c = 0; c < columns; c++) {
@@ -588,6 +593,17 @@ type Placement =
   | { kind: "slide"; slide: number }
   | { kind: "sheet"; first?: string; ranges?: Map<string, string> };
 
+/** True when the blocks hold an image and no text. */
+function imagesOnly(blocks: RootContent[]): boolean {
+  let images = 0;
+  const hasText = (node: Nodes): boolean => {
+    if (node.type === "image") images++;
+    if ("value" in node) return node.value.trim() !== "";
+    return "children" in node && node.children.some(hasText);
+  };
+  return !blocks.some(hasText) && images > 0;
+}
+
 class Mapper {
   readonly book = new AnchorBook();
   readonly tree: Root = { type: "root", children: [] };
@@ -628,6 +644,7 @@ class Mapper {
 
   /** Maps a document's blocks into the tree and anchors them. */
   add(doc: Doc, place: Placement, notePrefix = ""): void {
+    const before = this.tree.children.length;
     const ctx: Ctx = {
       assetNames: this.#addAssets(doc),
       notePrefix,
@@ -694,6 +711,14 @@ class Mapper {
       this.tree.children.push(def);
     }
     this.droppedImages += ctx.droppedImages;
+    if (imagesOnly(this.tree.children.slice(before))) {
+      const slide = place.kind === "slide" ? place.slide : undefined;
+      this.warnings.push({
+        code: "needs_ocr",
+        message: `${slide === undefined ? "the document" : `slide ${slide}`} holds only images, which are not read`,
+        ...(slide === undefined ? {} : { anchor: this.book.add({ slide }) }),
+      });
+    }
   }
 }
 
@@ -761,7 +786,7 @@ function failure(error: unknown, id: string): ConvertError {
 
 export const anydocConverter: Converter = {
   id: "anydoc",
-  revision: "1",
+  revision: "2",
   accepts: Object.keys(formats),
   leavesMachine: false,
   paid: false,

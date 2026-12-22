@@ -19,18 +19,18 @@ GroveConvert reads 28 formats and returns the same JSON document for every one: 
 
 [`budget.xlsx`](test/fixtures/xlsx/budget.xlsx) is a workbook with two sheets. GroveConvert turns it into this Markdown:
 
-```markdown
+```text
 ## Budget
 
-| Item | Amount | Due        | Paid  |
-| ---- | ------ | ---------- | ----- |
-| Rent | 1200.5 | 2024-01-01 | TRUE  |
-| Food | 300    | 2024-02-01 | FALSE |
+| Item | Amount | Due | Paid |
+| - | - | - | - |
+| Rent | 1200.5 | 2024-01-01 | TRUE |
+| Food | 300 | 2024-02-01 | FALSE |
 
 ## Notes
 
-| Note     |
-| -------- |
+| Note |
+| - |
 | Reviewed |
 ```
 
@@ -38,7 +38,7 @@ The Markdown comes inside one JSON document. This is all of it:
 
 ```json
 {
-  "markdown": "## Budget\n\n| Item | Amount | Due        | Paid  |\n| ---- | ------ | ---------- | ----- |\n| Rent | 1200.5 | 2024-01-01 | TRUE  |\n| Food | 300    | 2024-02-01 | FALSE |\n\n## Notes\n\n| Note     |\n| -------- |\n| Reviewed |\n",
+  "markdown": "## Budget\n\n| Item | Amount | Due | Paid |\n| - | - | - | - |\n| Rent | 1200.5 | 2024-01-01 | TRUE |\n| Food | 300 | 2024-02-01 | FALSE |\n\n## Notes\n\n| Note |\n| - |\n| Reviewed |\n",
   "metadata": {
     "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "title": "Budget & plan",
@@ -49,21 +49,21 @@ The Markdown comes inside one JSON document. This is all of it:
     { "id": "a2", "sheet": "Notes", "range": "A1:A2" }
   ],
   "segments": [
-    { "start": 0, "end": 166, "anchors": ["a1"] },
-    { "start": 168, "end": 216, "anchors": ["a2"] }
+    { "start": 0, "end": 133, "anchors": ["a1"] },
+    { "start": 135, "end": 172, "anchors": ["a2"] }
   ],
   "assets": [],
   "warnings": [],
   "producer": {
     "name": "@clockgrove/groveconvert",
     "version": "1.1.1",
-    "converter": "xlsx@1",
+    "converter": "xlsx@2",
     "leavesMachine": false
   }
 }
 ```
 
-A search that finds “Rent” at offset 91 lands in the first segment, `[0, 166)`. Its anchor, `a1`, says where the text came from: sheet Budget, cells B2:E4.
+A search that finds “Rent” at offset 62 lands in the first segment, `[0, 133)`. Its anchor, `a1`, says where the text came from: sheet Budget, cells B2:E4.
 
 ## Quick start
 

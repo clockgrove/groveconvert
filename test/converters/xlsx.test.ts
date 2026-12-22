@@ -29,15 +29,15 @@ const input = (bytes: Uint8Array, mediaType: string) => ({
 const markdown = [
   "## Budget",
   "",
-  "| Item | Amount | Due        | Paid  |",
-  "| ---- | ------ | ---------- | ----- |",
-  "| Rent | 1200.5 | 2024-01-01 | TRUE  |",
-  "| Food | 300    | 2024-02-01 | FALSE |",
+  "| Item | Amount | Due | Paid |",
+  "| - | - | - | - |",
+  "| Rent | 1200.5 | 2024-01-01 | TRUE |",
+  "| Food | 300 | 2024-02-01 | FALSE |",
   "",
   "## Notes",
   "",
-  "| Note     |",
-  "| -------- |",
+  "| Note |",
+  "| - |",
   "| Reviewed |",
   "",
 ].join("\n");
@@ -83,7 +83,7 @@ test("a sheet that fails to parse is a warning and the rest converts", async () 
   const doc = toCanonical(result, XLSX, producer);
   assert.deepEqual(
     doc.warnings.map((w) => w.code),
-    ["sheet_failed"],
+    ["cell_formats_ignored", "sheet_failed"],
   );
   assert.ok(doc.markdown.startsWith("## Notes"));
   assert.deepEqual(doc.anchors, [{ id: "a1", sheet: "Notes", range: "A1:A2" }]);
@@ -128,4 +128,84 @@ test("a workbook with no sheets is convert_failed, not an empty document", async
   await assert.rejects(xlsxConverter.convert(input(zipSync(parts), XLSX)), {
     code: "convert_failed",
   });
+});
+
+/** budget.xlsx with its first sheet and styles replaced; the sheet is hidden, and so are row 3 and column B. */
+function formattedWorkbook(cells: string): Uint8Array {
+  const parts = unzipSync(fixture("budget.xlsx"));
+  const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  const formats = ["&quot;$&quot;#,##0.00", "0.0%", "00000", "h:mm", "[h]:mm:ss", "yyyy-mm-dd"];
+  parts["xl/styles.xml"] = strToU8(
+    `<styleSheet ${ns}><numFmts count="${formats.length}">${formats
+      .map((code, i) => `<numFmt numFmtId="${200 + i}" formatCode="${code}"/>`)
+      .join("")}</numFmts><fonts count="1"><font/></fonts><fills count="1"><fill/></fills>` +
+      `<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>` +
+      `<cellXfs count="${formats.length + 1}"><xf numFmtId="0"/>${formats
+        .map((_, i) => `<xf numFmtId="${200 + i}" applyNumberFormat="1"/>`)
+        .join("")}</cellXfs></styleSheet>`,
+  );
+  parts["xl/worksheets/sheet1.xml"] = strToU8(
+    `<worksheet ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+      `<cols><col hidden="1" min="2" max="2"/></cols><sheetData>${cells}</sheetData>` +
+      `<hyperlinks><hyperlink ref="A3" r:id="rId1"/></hyperlinks></worksheet>`,
+  );
+  parts["xl/worksheets/_rels/sheet1.xml.rels"] = strToU8(
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/spec" TargetMode="External"/></Relationships>',
+  );
+  const workbook = new TextDecoder().decode(parts["xl/workbook.xml"]);
+  parts["xl/workbook.xml"] = strToU8(
+    workbook.replace('<sheet name="Budget"', '<sheet state="hidden" name="Budget"'),
+  );
+  return zipSync(parts);
+}
+
+test("cells read as shown, links and hidden content are kept, blank formulas are counted", async () => {
+  const bytes = formattedWorkbook(
+    '<row r="2"><c r="A2" s="1"><v>1234567.891</v></c><c r="B2" s="2"><v>0.1234</v></c><c r="C2" s="3"><v>2134</v></c></row>' +
+      '<row r="3" hidden="1"><c r="A3" t="inlineStr"><is><t>Spec</t></is></c><c r="B3" s="4"><v>0.385416666666667</v></c><c r="C3" s="5"><v>1.75</v></c></row>' +
+      '<row r="4"><c r="A4" t="e"><f>1/0</f><v>#DIV/0!</v></c><c r="B4" s="6"><v>46095</v></c><c r="C4"><f>SUM(A2:B2)</f><v></v></c></row>',
+  );
+  const doc = toCanonical(await xlsxConverter.convert(input(bytes, XLSX)), XLSX, producer);
+  assert.equal(
+    doc.markdown.slice(0, doc.markdown.indexOf("\n\n## Notes")),
+    [
+      "## Budget",
+      "",
+      "| \\$1,234,567.89 | 12.3% | 02134 |",
+      "| - | - | - |",
+      "| [Spec](https://example.com/spec) | 09:15:00 | 42:00:00 |",
+      "| #DIV/0! | 2026-03-14 | |",
+    ].join("\n"),
+  );
+  assert.deepEqual(doc.anchors[0], { id: "a1", sheet: "Budget", range: "A2:C4" });
+  assert.deepEqual(doc.metadata.properties?.hiddenSheets, ["Budget"]);
+  assert.deepEqual(
+    doc.warnings.map((w) => [w.code, w.anchor]),
+    [["formula_not_cached", "a1"]],
+  );
+});
+
+test("formulas without a result at the edge of the table keep the other cells in place", async () => {
+  const none = (ref: string) => `<c r="${ref}"><f>1+1</f><v></v></c>`;
+  const read = async (cells: string) => {
+    const bytes = formattedWorkbook(cells);
+    const doc = toCanonical(await xlsxConverter.convert(input(bytes, XLSX)), XLSX, producer);
+    const end = doc.markdown.indexOf("\n\n## Notes");
+    return [doc.markdown.slice("## Budget\n\n".length, end), doc.anchors[0], doc.warnings.length];
+  };
+  assert.deepEqual(
+    await read(
+      `<row r="1">${none("A1")}</row><row r="3"><c r="B3"><v>7</v></c>${none("D3")}</row><row r="4">${none("B4")}</row>`,
+    ),
+    [
+      "| | | | |\n| - | - | - | - |\n| | | | |\n| | 7 | | |\n| | | | |",
+      { id: "a1", sheet: "Budget", range: "A1:D4" },
+      1,
+    ],
+  );
+  assert.deepEqual(await read(`<row r="2">${none("B2")}</row>`), [
+    "| |\n| - |",
+    { id: "a1", sheet: "Budget", range: "B2:B2" },
+    1,
+  ]);
 });

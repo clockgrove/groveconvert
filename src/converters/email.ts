@@ -330,7 +330,7 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
 
 export const emailConverter: Converter = {
   id: "email",
-  revision: "1",
+  revision: "2",
   accepts: [EML, MSG],
   leavesMachine: false,
   paid: false,

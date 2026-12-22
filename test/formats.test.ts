@@ -39,14 +39,14 @@ interface Row {
 }
 
 const reportBody =
-  "## Results\n\nRevenue grew, see [the summary](https://example.com/summary).\n\n- North\n- South\n\n| Region | Revenue |\n| ------ | ------- |\n| North  | 12      |\n| South  | 9       |\n";
+  "## Results\n\nRevenue grew, see [the summary](https://example.com/summary).\n\n- North\n- South\n\n| Region | Revenue |\n| - | - |\n| North | 12 |\n| South | 9 |\n";
 const docxMarkdown = `# Quarterly report\n\n${reportBody}`;
 const slides =
   "## Welcome\n\nOpening remarks\n\nUntitled slide body text\n\n## Wrap up\n\nThank you\n";
 const cues =
   "Welcome to the talk.\n\nAlice: Thanks for coming, everyone.\n\nFirst line of the cue\\\nsecond line of the cue\n";
 const budget =
-  "## Budget\n\n| Item | Amount | Due        | Paid  |\n| ---- | ------ | ---------- | ----- |\n| Rent | 1200.5 | 2024-01-01 | TRUE  |\n| Food | 300    | 2024-02-01 | FALSE |\n\n## Notes\n\n| Note     |\n| -------- |\n| Reviewed |\n";
+  "## Budget\n\n| Item | Amount | Due | Paid |\n| - | - | - | - |\n| Rent | 1200.5 | 2024-01-01 | TRUE |\n| Food | 300 | 2024-02-01 | FALSE |\n\n## Notes\n\n| Note |\n| - |\n| Reviewed |\n";
 const slideSlices: Row["slices"] = [
   [{ slide: 1 }, "## Welcome\n\nOpening remarks"],
   [{ slide: 2 }, "Untitled slide body text"],
@@ -55,9 +55,9 @@ const slideSlices: Row["slices"] = [
 const sheetSlices: Row["slices"] = [
   [
     { sheet: "Budget" },
-    "## Budget\n\n| Item | Amount | Due        | Paid  |\n| ---- | ------ | ---------- | ----- |\n| Rent | 1200.5 | 2024-01-01 | TRUE  |\n| Food | 300    | 2024-02-01 | FALSE |",
+    "## Budget\n\n| Item | Amount | Due | Paid |\n| - | - | - | - |\n| Rent | 1200.5 | 2024-01-01 | TRUE |\n| Food | 300 | 2024-02-01 | FALSE |",
   ],
-  [{ sheet: "Notes" }, "## Notes\n\n| Note     |\n| -------- |\n| Reviewed |"],
+  [{ sheet: "Notes" }, "## Notes\n\n| Note |\n| - |\n| Reviewed |"],
 ];
 const docxSlices: Row["slices"] = [
   [{ section: "Quarterly report" }, "# Quarterly report"],
@@ -73,7 +73,7 @@ const rows: Row[] = [
   {
     file: "markdown/report.mdown",
     type: T.md,
-    converter: "markdown@1",
+    converter: "markdown@2",
     slices: [
       [{ section: "Quarterly report" }, "# Quarterly report"],
       [
@@ -86,7 +86,7 @@ const rows: Row[] = [
   {
     file: "html/report.html",
     type: T.html,
-    converter: "html@1",
+    converter: "html@2",
     slices: [
       [{ fragment: "quarterly-report" }, "# Quarterly report"],
       [{ fragment: "results" }, "## Results"],
@@ -97,36 +97,36 @@ const rows: Row[] = [
   {
     file: "csv/regions.csv",
     type: T.csv,
-    converter: "csv@1",
+    converter: "csv@2",
     slices: [
       [
         { sheet: "regions", range: "A1:B4" },
-        "| Region     | Revenue |\n| ---------- | ------- |\n| North      | 12      |\n| South      | 9       |\n| East, West | 7       |",
+        "| Region | Revenue |\n| - | - |\n| North | 12 |\n| South | 9 |\n| East, West | 7 |",
       ],
     ],
   },
   {
     file: "csv/regions.tsv",
     type: T.tsv,
-    converter: "csv@1",
+    converter: "csv@2",
     slices: [
       [
         { sheet: "regions", range: "A1:B3" },
-        "| Region | Revenue |\n| ------ | ------- |\n| North  | 12      |\n| South  | 9       |",
+        "| Region | Revenue |\n| - | - |\n| North | 12 |\n| South | 9 |",
       ],
     ],
   },
   {
     file: "xlsx/budget.xlsx",
     type: T.xlsx,
-    converter: "xlsx@1",
+    converter: "xlsx@2",
     slices: sheetSlices,
     markdown: budget,
   },
   {
     file: "xlsx/budget.xlsm",
     type: T.xlsm,
-    converter: "xlsx@1",
+    converter: "xlsx@2",
     slices: sheetSlices,
     markdown: budget,
   },
@@ -147,7 +147,7 @@ const rows: Row[] = [
   {
     file: "pdf/report.pdf",
     type: T.pdf,
-    converter: "pdf@1",
+    converter: "pdf@2",
     slices: [
       [{ page: 1 }, "## Quarterly report\n\n## Revenue grew steadily across all regions."],
       [{ page: 2 }, "Costs stayed flat while headcount held steady."],
@@ -156,35 +156,35 @@ const rows: Row[] = [
   {
     file: "office/report.docx",
     type: T.docx,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: docxSlices,
     markdown: docxMarkdown,
   },
   {
     file: "office/report.docm",
     type: T.docm,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: docxSlices,
     markdown: docxMarkdown,
   },
   {
     file: "office/update.pptx",
     type: T.pptx,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/update.pptm",
     type: T.pptm,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/notes.odt",
     type: T.odt,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: [
       [
         { section: "Field notes" },
@@ -196,48 +196,42 @@ const rows: Row[] = [
   {
     file: "office/sales.ods",
     type: T.ods,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: [
-      [
-        { sheet: "Sales" },
-        "## Sales\n\n| Region | Revenue |\n| ------ | ------- |\n| North  | 12      |",
-      ],
-      [{ sheet: "Costs" }, "## Costs\n\n| Item | Cost |\n| ---- | ---- |\n| Rent | 5    |"],
+      [{ sheet: "Sales" }, "## Sales\n\n| Region | Revenue |\n| - | - |\n| North | 12 |"],
+      [{ sheet: "Costs" }, "## Costs\n\n| Item | Cost |\n| - | - |\n| Rent | 5 |"],
     ],
   },
   {
     file: "office/update.odp",
     type: T.odp,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/budget.xlsb",
     type: T.xlsb,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: [
       [
         { sheet: "Budget" },
-        "## Budget\n\n| Item | Amount |\n| ---- | ------ |\n| Rent | 1200   |\n| Food | 450    |",
+        "## Budget\n\n| Item | Amount |\n| - | - |\n| Rent | 1200 |\n| Food | 450 |",
       ],
-      [
-        { sheet: "Notes" },
-        "## Notes\n\n| Topic  | Owner |\n| ------ | ----- |\n| Review | Ada   |",
-      ],
+      [{ sheet: "Notes" }, "## Notes\n\n| Topic | Owner |\n| - | - |\n| Review | Ada |"],
     ],
   },
   {
     file: "office/plain.rtf",
     type: T.rtf,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: [],
     markdown: "First paragraph of plain text.\n\nSecond paragraph.\n",
   },
   {
     file: "office/book.epub",
     type: T.epub,
-    converter: "anydoc@1",
+    converter: "anydoc@2",
     slices: [
       [{ section: "A short book" }, "# A short book"],
       [{ section: "Chapter two" }, "# Chapter two\n\nIt ended loudly."],
@@ -246,7 +240,7 @@ const rows: Row[] = [
   {
     file: "email/note.eml",
     type: T.eml,
-    converter: "email@1",
+    converter: "email@2",
     slices: [[{ section: "attachments" }, "## Attachments\n\n- regions.csv\n- forward.eml"]],
     markdown:
       "# Quarterly note\n\nTotals are **up**.\n\n## Attachments\n\n- regions.csv\n- forward.eml\n",
@@ -254,7 +248,7 @@ const rows: Row[] = [
   {
     file: "email/note.msg",
     type: T.msg,
-    converter: "email@1",
+    converter: "email@2",
     slices: [
       [{ section: "Quarterly note" }, "# Quarterly note\n\nTotals are **up**.\n\n- North\n- South"],
     ],

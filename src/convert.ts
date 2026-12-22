@@ -326,10 +326,24 @@ function runInWorker<T>(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearInterval(watch);
       void worker.terminate();
       fn();
     };
     const timer = setTimeout(() => finish(() => reject(timeoutError(limits))), limits.timeoutMs);
+    const tooMuchMemory = () =>
+      refuse("maxMemoryMb", `Conversion used more than ${limits.maxMemoryMb} MiB`);
+    // `--max-old-space-size` on the host process overrides `resourceLimits`, so the heap is watched too.
+    const watch = setInterval(() => {
+      worker.getHeapStatistics().then(
+        ({ used_heap_size }) => {
+          if (used_heap_size > limits.maxMemoryMb * 1024 * 1024) {
+            finish(() => reject(tooMuchMemory()));
+          }
+        },
+        () => {},
+      );
+    }, 100);
     worker.once("message", (reply: WorkerReply) =>
       finish(() => (reply.ok ? resolve(reply.result as T) : reject(fromErrorRecord(reply.error)))),
     );
@@ -337,7 +351,7 @@ function runInWorker<T>(
       finish(() =>
         reject(
           e.code === "ERR_WORKER_OUT_OF_MEMORY"
-            ? refuse("maxMemoryMb", `Conversion used more than ${limits.maxMemoryMb} MiB`)
+            ? tooMuchMemory()
             : new ConvertError("convert_failed", e.message, {}, { cause: e }),
         ),
       ),
@@ -404,7 +418,8 @@ export async function dispatch<T>(
       converter: chosen.options ?? {},
       hints: options.hints ?? {},
       ocr: options.ocr ?? null,
-      limits,
+      // How long a call may take and how much heap it may use do not change its result.
+      limits: { ...limits, timeoutMs: undefined, maxMemoryMb: undefined },
       assets: task === "convertAssets",
     }),
   });

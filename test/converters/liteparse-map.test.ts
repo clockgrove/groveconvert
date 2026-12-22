@@ -9,6 +9,7 @@ import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 import { math } from "micromark-extension-math";
 import type { ConverterInput } from "../../src/converter.ts";
+import { parseInline } from "../../src/converters/liteparse-inline.ts";
 import { mapLiteParse } from "../../src/converters/liteparse-map.ts";
 import { pdfConverter } from "../../src/converters/pdf.ts";
 import { canonicalDocumentSchema } from "../../src/index.ts";
@@ -248,7 +249,7 @@ test("every block kind maps to its markdown and anchors", () => {
       "# One",
       "###### Deep",
       "# Flat",
-      "plain \\*star\\*",
+      "plain *star*",
       "**bold**",
       "**_both_**",
       "- first\n\n  3. nested\n  4. nested two\n- second",
@@ -257,9 +258,9 @@ test("every block kind maps to its markdown and anchors", () => {
       "```\nx  y\n```",
       "---",
       "unknown",
-      "| H1 | H2 |\n| -- | -- |\n| a  | b  |\n| c  |    |",
-      "| T1 | T2 | T3 |\n| -- | -- | -- |\n| d  | e  |    |",
-      "| Wide |   | Tall |\n| ---- | - | ---- |\n| l    | r |      |\n| x    | y | z    |",
+      "| H1 | H2 |\n| - | - |\n| a | b |\n| c | |",
+      "| T1 | T2 | T3 |\n| - | - | - |\n| d | e | |",
+      "| Wide | | Tall |\n| - | - | - |\n| l | r | |\n| x | y | z |",
       "## From markdown\n\n- one\n- two",
     ].join("\n\n") + "\n",
   );
@@ -379,4 +380,25 @@ test("keepAssets returns the bytes of every listed screenshot and image, by sha2
 test("assetBytes is absent unless keepAssets is asked", () => {
   assert.equal("assetBytes" in mapLiteParse(everything), false);
   assert.equal("assetBytes" in mapLiteParse(everything, { keepAssets: false }), false);
+});
+
+test("inline markup in block text becomes Markdown, and escapes and lone marks stay text", () => {
+  const plain = (text: string) =>
+    toMarkdown(
+      { type: "root", children: [{ type: "paragraph", children: parseInline(text) }] },
+      toMarkdownOptions,
+    ).trim();
+  assert.equal(plain("***Key*** and **b** and *i*"), "**_Key_** and **b** and *i*");
+  assert.equal(plain("10<sup>6</sup> H<sub>2</sub>O <u>x</u>"), "10<sup>6</sup> H<sub>2</sub>O x");
+  assert.equal(plain("a\\*b \\_\\_ $5 and $6"), "a\\*b \\_\\_ \\$5 and \\$6");
+  assert.equal(plain("sum $\\{i_{2}\\}$ here"), "sum $\\{i_{2}\\}$ here");
+  assert.deepEqual(parseInline("2 * 3 <u>x &amp; `y`"), [
+    { type: "text", value: "2 * 3 <u>x &amp; `y`" },
+  ]);
+  assert.deepEqual(parseInline("a **b *c** d"), [
+    { type: "text", value: "a " },
+    { type: "strong", children: [{ type: "text", value: "b *c" }] },
+    { type: "text", value: " d" },
+  ]);
+  assert.deepEqual(parseInline("<u>a*b*</u>", { cell: true }), [{ type: "text", value: "a*b*" }]);
 });

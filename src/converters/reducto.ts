@@ -70,7 +70,7 @@ export function reductoConverter(options: ReductoOptions): Converter {
   }
   return {
     id,
-    revision: "1",
+    revision: "2",
     accepts: ["application/pdf"],
     leavesMachine: true,
     paid: true,

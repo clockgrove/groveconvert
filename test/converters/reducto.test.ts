@@ -71,12 +71,12 @@ test("Reducto uploads only when named and maps Parse blocks, tables and figure c
     settings: { return_images: ["figure"] },
   });
   assert.deepEqual(validate(canonicalDocumentSchema, document), []);
-  assert.equal(document.producer.converter, "reducto@1");
+  assert.equal(document.producer.converter, "reducto@2");
   assert.equal(document.producer.retention, "provider-terms");
   assert.equal(document.metadata.pageCount, 1);
   assert.equal(
     document.markdown,
-    "Quarterly results\n\n| Quarter | Revenue |\n| ------- | ------- |\n| Q1      | 75      |\n\nBar chart showing quarterly revenue growth from Q1 to Q4...\n\n![Figure](page-1-figure-1.png)\n",
+    "Quarterly results\n\n| Quarter | Revenue |\n| - | - |\n| Q1 | 75 |\n\nBar chart showing quarterly revenue growth from Q1 to Q4...\n\n![Figure](page-1-figure-1.png)\n",
   );
   assert.deepEqual(document.anchors, [
     { id: "a1", page: 1, bbox: [0, 0, 1, 0.1] },

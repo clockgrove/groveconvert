@@ -46,16 +46,13 @@ test("Reader uploads only the scanned PDF and returns canonical Markdown and met
   assert.deepEqual(await request.json(), { pdf: pdf.toString("base64") });
 
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
-  assert.equal(document.producer.converter, "jina-reader@1");
+  assert.equal(document.producer.converter, "jina-reader@2");
   assert.equal(document.producer.leavesMachine, true);
   assert.equal(document.producer.retention, "provider-terms");
   assert.equal(document.metadata.mediaType, "application/pdf");
   assert.equal(document.metadata.title, "Quarterly report");
   assert.deepEqual(document.metadata.properties, { description: "Totals by region" });
-  assert.equal(
-    document.markdown,
-    "# Revenue\n\n| Region | Total |\n| ------ | ----: |\n| North  |   420 |\n",
-  );
+  assert.equal(document.markdown, "# Revenue\n\n| Region | Total |\n| - | -: |\n| North | 420 |\n");
   assert.deepEqual(document.assets, []);
   assert.deepEqual(document.anchors, []);
 });

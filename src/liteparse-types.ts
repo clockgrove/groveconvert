@@ -7,6 +7,10 @@ export interface LiteParseConfig {
   tessdataPath?: string | undefined;
   maxPages?: number | undefined;
   extractBlocks?: boolean | undefined;
+  keepHeadersFooters?: boolean | undefined;
+  /** 1-based page numbers separated by commas. */
+  targetPages?: string | undefined;
+  pageOrientationCorrections?: { page: number; angle: 90 | 180 | 270 }[] | undefined;
   extractScreenshots?: boolean | undefined;
   extractImages?: boolean | undefined;
   imageMode?: "off" | undefined;
@@ -56,6 +60,15 @@ export interface LiteParsePage {
   text: string;
   markdown: string;
   blocks?: LayoutBlock[] | undefined;
+  /** `confidence`, 0 to 1, is set on text read by OCR. */
+  textItems?:
+    | {
+        text: string;
+        confidence?: number | undefined;
+        width?: number | undefined;
+        height?: number | undefined;
+      }[]
+    | undefined;
 }
 
 export interface LiteParseImage {
