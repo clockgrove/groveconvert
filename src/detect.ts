@@ -119,7 +119,7 @@ const extensions: Record<string, string> = {
   mbox: "application/mbox",
 };
 
-/** Control characters, of which a text file holds a stray one at most, in a file taken for text so far. */
+/** Control characters that no text needs. A text may hold stray ones, such as a bell in a log. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: finding them is the point
 const control = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/g;
 
@@ -245,8 +245,11 @@ export async function detectMediaType(
   if (hinted && textTypes.has(hinted)) return hinted;
   const sniffed = sniff(text);
   if (sniffed) return sniffed;
+  // About one in nine random bytes is a control character, so one in twenty is too many for a text. A short
+  // text may still hold one.
   const head = text.slice(0, 8192);
-  if (text.trim() === "" || (head.match(control)?.length ?? 0) * 1000 > head.length) {
+  const strays = head.match(control)?.length ?? 0;
+  if (strays * (strays === 1 ? 10 : 20) > head.length) {
     throw unsupported("application/octet-stream");
   }
   // A known binary extension on something else means a damaged file, not a text.

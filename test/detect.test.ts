@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { zipSync } from "fflate";
+import { convert } from "../src/convert.ts";
 import { detectMediaType } from "../src/detect.ts";
 import { ConvertError } from "../src/errors.ts";
 import { decodeHtml, decodeText } from "../src/text.ts";
@@ -121,7 +122,8 @@ test("text of no other type is text/plain, and structured text goes by extension
   for (const [bytes, name] of [
     [enc("oops"), "x.pdf"],
     [enc("a\x01\x02b"), "x.txt"],
-    [enc(" \n"), undefined],
+    [enc(""), "x.pdf"],
+    [enc("\x01"), undefined],
   ] as const) {
     const e = await unsupported(bytes, name);
     assert.equal(e.details.mediaType, "application/octet-stream");
@@ -187,9 +189,31 @@ test("UTF-16 without a BOM is read, and a binary file with zero bytes is not", a
   await unsupported(numbers);
 });
 
+test("a blank file is an empty document", async () => {
+  for (const [bytes, name] of [
+    [enc(""), "empty.txt"],
+    [enc(""), undefined],
+    [enc(" \n\n"), "dependency_links.txt"],
+    [enc(""), "run.sh"],
+    [enc(""), "empty.csv"],
+    [enc(""), "empty.md"],
+    [enc(""), "empty.html"],
+    [enc(""), "empty.json"],
+  ] as const) {
+    const doc = await convert(bytes, name ? { name } : {});
+    assert.equal(doc.markdown.trim(), "", name);
+    assert.deepEqual(doc.segments, [], name);
+  }
+});
+
 test("a stray control character does not make a text binary, and many do", async () => {
   const page = "An ordinary line of text.\n".repeat(100);
   assert.equal(await detectMediaType(enc(`${page}\x02${page}`), "a.txt.bak"), "text/plain");
+  assert.equal(await detectMediaType(enc("a bell \x07 rang"), "bell.log"), "text/plain");
+  const progress = "10%\b\b\b20%, then on to the next of the files that are left to read\n".repeat(
+    9,
+  );
+  assert.equal(await detectMediaType(enc(progress)), "text/plain");
   await unsupported(enc("\x01\x02\x03 ab ".repeat(40)));
 });
 
