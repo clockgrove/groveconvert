@@ -26,7 +26,7 @@ export const hosted = visionConverter({
 });
 ```
 
-- Route `"cloudflare-ai-gateway"` also needs `accountId` (the 32-character hex Cloudflare account id), a Cloudflare API token in `keyEnv`, and the model's exact Cloudflare catalog id. Request logging is always off. It has not been tried against the live service.
+- Route `"cloudflare-ai-gateway"` also needs `accountId` (the 32-character hex Cloudflare account id), a Cloudflare API token in `keyEnv`, and the model's exact Cloudflare catalog id. Request logging is turned off, so the gateway log keeps no request or response body; Cloudflare still keeps a metadata and billing entry for each request. It has not been tried against the live service.
 - Reads PDF, PNG, JPEG, WebP, GIF. Anchors: `{ page }`.
 - Returns the text of each page plus one short italic line for each chart, diagram, photo or drawing on it. It is the only converter that describes a picture.
 - One request per PDF page, so a long file is slow: raise `timeoutMs`.
