@@ -5,9 +5,10 @@ import { canonicalDocumentSchema, cite, convert, estimate } from "../../src/inde
 import { probeMedia, type Transcriber, videoConverter } from "../../src/media.ts";
 import { readScenes, type VideoConverterOptions } from "../../src/media/video.ts";
 import { validate } from "../support/json-schema.ts";
-import { ffmpeg, mediaFolder, skip } from "../support/media.ts";
+import { ffmpeg, mediaFolder, ownTemporaryFolder, skip } from "../support/media.ts";
 
-const { make } = mediaFolder();
+const { dir, make } = mediaFolder();
+const leftovers = ownTemporaryFolder(dir);
 const KEY = "video-secret-123";
 process.env.GC_VIDEO_KEY = KEY;
 const account = "0123456789abcdef0123456789abcdef";
@@ -173,6 +174,7 @@ test("a long video is cut, and its times stay those of the whole", { skip }, asy
   const starts = doc.anchors.map((a) => ("startS" in a ? a.startS : -1));
   assert.deepEqual(starts, [0, 1, 2, 8, 9, 10, 17, 18, 19]);
   assert.deepEqual(doc.metadata.properties, { costUsd: 0.03 });
+  assert.deepEqual(leftovers(), []);
 });
 
 test("a part that fails leaves a warning, and the rest is kept", { skip }, async () => {
