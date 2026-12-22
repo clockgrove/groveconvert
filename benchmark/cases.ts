@@ -290,6 +290,7 @@ export const cases: Case[] = [
     files: [
       { file: "policy.pdf", place: "page" },
       { file: "policy.docx" },
+      { file: "policy.doc" },
       { file: "policy.odt" },
       { file: "policy.rtf" },
       { file: "policy.html" },
@@ -335,6 +336,7 @@ export const cases: Case[] = [
     parts: workbook,
     files: [
       { file: "workbook.xlsx", place: "sheet" },
+      { file: "workbook.xls", place: "sheet" },
       { file: "workbook.ods", place: "sheet" },
     ],
   },
@@ -344,6 +346,7 @@ export const cases: Case[] = [
     parts: deck,
     files: [
       { file: "deck.pptx", place: "slide" },
+      { file: "deck.ppt" },
       { file: "deck.odp", place: "slide" },
       { file: "deck.pdf", place: "page" },
     ],

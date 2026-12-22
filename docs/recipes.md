@@ -8,6 +8,7 @@ Each recipe runs on Node 26 or later with `@clockgrove/groveconvert` installed, 
 - [Validate a document in TypeScript](#validate-a-document-in-typescript)
 - [Check what the schema cannot](#check-what-the-schema-cannot)
 - [Cite the source of a search hit](#cite-the-source-of-a-search-hit)
+- [Chunk a document for search](#chunk-a-document-for-search)
 - [Save a document's assets](#save-a-documents-assets)
 - [Add your own converter](#add-your-own-converter)
 - [Export the schema as a JSON file](#export-the-schema-as-a-json-file)
@@ -22,7 +23,7 @@ import { ConvertError, convert } from "@clockgrove/groveconvert";
 
 for (const [name, options] of [
   ["notes.md", { limits: { maxBytes: 10 } }],
-  ["notes.txt", {}],
+  ["notes.pdf", {}],
 ]) {
   try {
     await convert(await readFile("notes.md"), { name, ...options });
@@ -37,10 +38,10 @@ Output:
 
 ```console
 input_refused { limit: 'maxBytes' }
-unsupported_media { mediaType: 'text/plain' }
+unsupported_media { mediaType: 'application/octet-stream' }
 ```
 
-The second call fails because the `.txt` name gives no text format, and plain text is not a supported type.
+The second call fails because the name says PDF and the bytes are not one.
 
 ## Convert a large file from a stream
 
@@ -205,7 +206,30 @@ Output:
 
 For a PDF the same lookup gives a page; for captions, `startS` and `endS`, which a player can seek to.
 
-To index by chunk, split `markdown` along segment boundaries. Each chunk then carries its anchors with it.
+## Chunk a document for search
+
+`chunk` splits a document, and its attachments, into pieces that keep their place; `cite` writes a place for a person.
+
+```js
+import { readFileSync } from "node:fs";
+import { chunk, cite, outline } from "@clockgrove/groveconvert";
+
+const doc = JSON.parse(readFileSync("guide.json", "utf8"));
+for (const c of chunk(doc, { maxChars: 60 })) {
+  console.log(cite(c.anchors), "|", c.headings.join(" > "), "|", JSON.stringify(c.text.trim()));
+}
+console.log(outline(doc).map((o) => `${"#".repeat(o.level)} ${o.title}`));
+```
+
+Output:
+
+```console
+Owls, Owls > Barn owl | Owls | "# Owls\n\nOwls hunt at night.\n\n## Barn owl"
+Owls > Barn owl | Owls > Barn owl | "The barn owl has a heart-shaped face."
+[ '# Owls', '## Barn owl' ]
+```
+
+Embed `headings`, then `header` when the chunk has one, then `text`; store `start`, `end` and `anchors` beside it. [api.md](api.md#chunks-outlines-and-citations) lists every field.
 
 ## Save a document's assets
 

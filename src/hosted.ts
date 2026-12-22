@@ -1,4 +1,5 @@
 import type { Retention } from "./document.ts";
+import { setTimeout as delay } from "node:timers/promises";
 import type { ConverterInput, Estimate, PriceQuote } from "./converter.ts";
 import { pdfConverter } from "./converters/pdf.ts";
 import { ConvertError } from "./errors.ts";
@@ -184,4 +185,62 @@ export async function uploadEstimate(input: ConverterInput, provider: string): P
 
 export function dataUrl(mediaType: string, bytes: Uint8Array): string {
   return `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
+/**
+ * Whether to send a request again. A 429 refuses it before any work. A 503 may come after an upload
+ * was taken and charged, so only a request that reads is repeated then.
+ */
+const repeatable = (status: number, method: string): boolean =>
+  status === 429 || (status === 503 && method === "GET");
+
+/** Times one request is sent again after such a reply. */
+const RETRIES = 3;
+
+/** Milliseconds a `Retry-After` header asks for, as seconds or a date. */
+function retryAfter(header: string | null | undefined): number | undefined {
+  if (!header) return undefined;
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
+}
+
+/** Aborts when the call's time is up or its caller cancels it. */
+export function deadlineOf(input: ConverterInput): AbortSignal {
+  const timeout = AbortSignal.timeout(input.limits.timeoutMs);
+  return input.signal ? AbortSignal.any([timeout, input.signal]) : timeout;
+}
+
+/**
+ * The fetch every hosted request of one call goes through. It stops at the call's deadline and, when the
+ * service is busy, sends the request again after the time `Retry-After` names, or
+ * half a second that doubles each time, as long as that leaves time before the deadline.
+ */
+export function hostedFetch(
+  input: ConverterInput,
+  send: typeof fetch = globalThis.fetch,
+  deadline: AbortSignal = deadlineOf(input),
+): typeof fetch {
+  const end = Date.now() + input.limits.timeoutMs;
+  return async (resource, init) => {
+    const signal = AbortSignal.any([
+      deadline,
+      ...(init?.signal ? [init.signal] : []),
+      ...(resource instanceof Request ? [resource.signal] : []),
+    ]);
+    const method = (
+      init?.method ?? (resource instanceof Request ? resource.method : "GET")
+    ).toUpperCase();
+    // A stream can be read only once.
+    const once = init?.body instanceof ReadableStream;
+    for (let sent = 0; ; sent++) {
+      signal.throwIfAborted();
+      const again = resource instanceof Request ? resource.clone() : resource;
+      const reply = await send(again, { ...init, signal });
+      if (!repeatable(reply.status, method) || once || sent === RETRIES) return reply;
+      const wait = retryAfter(reply.headers?.get("retry-after")) ?? 500 * 2 ** sent;
+      if (Date.now() + wait >= end) return reply;
+      await reply.body?.cancel().catch(() => {});
+      await delay(wait, undefined, { signal });
+    }
+  };
 }

@@ -6,7 +6,9 @@ import {
   checkKeyEnv,
   checkRetention,
   countPages,
+  deadlineOf,
   hostedFailure,
+  hostedFetch,
   quote,
   readKey,
 } from "../hosted.ts";
@@ -104,8 +106,8 @@ export function reductoConverter(options: ReductoOptions): Converter {
           { converter: id },
         );
       const { timeoutMs, maxPages, maxInflatedBytes } = input.limits;
-      const signal = AbortSignal.timeout(timeoutMs);
-      const send = options.fetch ?? globalThis.fetch;
+      const signal = deadlineOf(input);
+      const send = hostedFetch(input, options.fetch, signal);
       try {
         const client = new sdk.Reducto({
           baseURL,

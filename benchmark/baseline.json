@@ -39,6 +39,14 @@
     "cites": 1,
     "tables": 1
   },
+  "anydoc/policy.doc": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
   "anydoc/policy.odt": {
     "text": 1,
     "clean": 1,
@@ -130,6 +138,14 @@
     "cites": 1,
     "tables": 1
   },
+  "anydoc/workbook.xls": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 1,
+    "tables": 1
+  },
   "anydoc/workbook.ods": {
     "text": 1,
     "clean": 1,
@@ -145,6 +161,14 @@
     "numbers": 1,
     "cites": 1,
     "tables": 1
+  },
+  "anydoc/deck.ppt": {
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
+    "cites": 0,
+    "tables": 0
   },
   "anydoc/deck.odp": {
     "text": 1,

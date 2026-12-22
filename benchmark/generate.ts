@@ -225,9 +225,9 @@ try {
   print("ledger", page(caseOf("ledger")));
 
   office("invoices", "fodt", odfText(caseOf("invoices")), ["docx"]);
-  office("policy", "fodt", odfText(caseOf("policy")), ["docx", "odt", "rtf", "pdf"]);
-  office("workbook", "fods", odfSheets(caseOf("workbook")), ["xlsx", "ods"]);
-  office("deck", "fodp", odfSlides(caseOf("deck")), ["pptx", "odp", "pdf"]);
+  office("policy", "fodt", odfText(caseOf("policy")), ["docx", "doc", "odt", "rtf", "pdf"]);
+  office("workbook", "fods", odfSheets(caseOf("workbook")), ["xlsx", "xls", "ods"]);
+  office("deck", "fodp", odfSlides(caseOf("deck")), ["pptx", "ppt", "odp", "pdf"]);
 
   const pages = [0, 1].map((n) => scan(`invoice${n}`, caseOf("invoices"), n));
   const grey = ["-colorspace", "Gray"];

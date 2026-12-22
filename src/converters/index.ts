@@ -7,6 +7,7 @@ import { htmlConverter } from "./html.ts";
 import { liteparseConverter } from "./liteparse.ts";
 import { markdownConverter } from "./markdown.ts";
 import { pdfConverter } from "./pdf.ts";
+import { textConverter } from "./text.ts";
 import { xlsxConverter } from "./xlsx.ts";
 
 export const builtinConverters = [
@@ -19,6 +20,7 @@ export const builtinConverters = [
   pdfConverter,
   anydocConverter,
   emailConverter,
+  textConverter,
 ];
 
 /** A registry with every built-in converter. */
@@ -35,5 +37,6 @@ export {
   liteparseConverter,
   markdownConverter,
   pdfConverter,
+  textConverter,
   xlsxConverter,
 };

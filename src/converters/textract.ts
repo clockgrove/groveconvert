@@ -11,6 +11,8 @@ import {
   hostedFailure,
   quote,
   readKey,
+  deadlineOf,
+  hostedFetch,
 } from "../hosted.ts";
 import { loadPeer, peerProblem, textractPeer } from "../peers.ts";
 import { gfmTable } from "./csv.ts";
@@ -267,7 +269,8 @@ export function textractConverter(options: TextractOptions): Converter {
           peerProblem(textractPeer) ?? "Textract SDK unavailable",
           { converter: id },
         );
-      const signal = AbortSignal.timeout(input.limits.timeoutMs);
+      const signal = deadlineOf(input);
+      const send = hostedFetch(input, options.fetch, signal);
       try {
         const client = new sdk.TextractClient({
           region,
@@ -281,7 +284,7 @@ export function textractConverter(options: TextractOptions): Converter {
               headers: Record<string, string>;
               body: string;
             }) {
-              const response = await (options.fetch ?? globalThis.fetch)(endpoint + request.path, {
+              const response = await send(endpoint + request.path, {
                 method: request.method,
                 headers: request.headers,
                 body: request.body,

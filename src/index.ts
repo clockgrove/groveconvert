@@ -26,6 +26,7 @@ export {
   liteparseConverter,
   markdownConverter,
   pdfConverter,
+  textConverter,
   xlsxConverter,
 } from "./converters/index.ts";
 export type { AzureOptions } from "./azure.ts";
@@ -67,6 +68,7 @@ export type {
   Segment,
   SheetAnchor,
   SlideAnchor,
+  Source,
   TimeAnchor,
   Warning,
 } from "./document.ts";
@@ -78,5 +80,8 @@ export { defaultLimits } from "./limits.ts";
 export { Registry } from "./registry.ts";
 export type { CanonicalDocumentSchema } from "./schema.ts";
 export { canonicalDocumentSchema } from "./schema.ts";
+export type { BlockKind, Chunk, ChunkOptions, OutlineEntry } from "./chunk.ts";
+export { chunk, cite, outline } from "./chunk.ts";
+export type { PageRanges } from "./pages.ts";
 export { AnchorBook } from "./anchors.ts";
 export { serialize, toMarkdownOptions } from "./serialize.ts";

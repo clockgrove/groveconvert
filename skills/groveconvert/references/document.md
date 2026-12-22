@@ -15,6 +15,7 @@
 | `assets`   | `{ id, name, mediaType, byteLength?, sha256?, anchor? }`: embedded images, page screenshots, attachments. Never the bytes                  |
 | `warnings` | `{ code, message, anchor? }`                                                                                                               |
 | `producer` | `{ name, version, converter, leavesMachine, retention? }`: `converter` is `id@revision`, such as `html@1`                                  |
+| `source`   | `{ sha256, byteLength }` of the bytes converted. Compare it with stored documents to skip a file already converted |
 | `children` | Only when the source has converted attachments: one whole document each                                                                    |
 
 `metadata.properties` holds what is specific to a format: an email's `from`, `to`, `cc`, `subject` and `messageId`; a workbook's `sheets`; Markdown frontmatter keys.

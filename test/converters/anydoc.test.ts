@@ -86,9 +86,17 @@ const people = {
   language: "en-GB",
 };
 
-test("accepts the office, ODF, RTF and EPUB types", () => {
+test("accepts the office, legacy office, ODF, RTF and EPUB types", () => {
   assert.equal(anydocConverter.id, "anydoc");
-  assert.deepEqual([...anydocConverter.accepts].sort(), Object.values(types).sort());
+  const legacy = [
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
+  ];
+  assert.deepEqual(
+    [...anydocConverter.accepts].sort(),
+    [...Object.values(types), ...legacy].sort(),
+  );
 });
 
 test("the wasm loads", async () => {

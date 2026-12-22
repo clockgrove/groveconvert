@@ -60,6 +60,10 @@ into this document, saved as `guide.json`:
     "version": "1.2.0",
     "converter": "html@2",
     "leavesMachine": false
+  },
+  "source": {
+    "sha256": "6ab9c89dc8db94893db83eebb81722414ed24355d9a1d8b6a27798548176cba9",
+    "byteLength": 310
   }
 }
 ```
@@ -96,16 +100,17 @@ The segments slice to:
 
 ## Top level
 
-| Field      | Required | Type                        | Rule                                                                                                       |
-| ---------- | -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `markdown` | yes      | string                      | CommonMark with GFM extensions. May be empty.                                                              |
-| `metadata` | yes      | object                      | See [metadata](#metadata).                                                                                 |
-| `anchors`  | yes      | array of anchor             | See [anchors](#anchors).                                                                                   |
-| `segments` | yes      | array of segment            | See [segments](#segments).                                                                                 |
-| `assets`   | yes      | array of asset              | See [assets](#assets).                                                                                     |
-| `warnings` | yes      | array of warning            | See [warnings](#warnings).                                                                                 |
-| `producer` | yes      | object                      | See [producer](#producer).                                                                                 |
-| `children` | no       | array of canonical document | Documents embedded in the source, such as email attachments. Each is a full document with its own anchors. |
+| Field      | Required | Type                        | Rule                                                                                                            |
+| ---------- | -------- | --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `markdown` | yes      | string                      | CommonMark with GFM extensions. May be empty.                                                                   |
+| `metadata` | yes      | object                      | See [metadata](#metadata).                                                                                      |
+| `anchors`  | yes      | array of anchor             | See [anchors](#anchors).                                                                                        |
+| `segments` | yes      | array of segment            | See [segments](#segments).                                                                                      |
+| `assets`   | yes      | array of asset              | See [assets](#assets).                                                                                          |
+| `warnings` | yes      | array of warning            | See [warnings](#warnings).                                                                                      |
+| `producer` | yes      | object                      | See [producer](#producer).                                                                                      |
+| `source`   | no       | object                      | See [source](#source). `convert` always sets it; documents from an earlier version or another tool may lack it. |
+| `children` | no       | array of canonical document | Documents embedded in the source, such as email attachments. Each is a full document with its own anchors.      |
 
 Arrays may be empty. Every object in the format is closed: a key not listed here fails validation, except inside `metadata.properties`.
 
@@ -208,6 +213,15 @@ The tool that made the document.
 | `converter`     | yes      | string  | Non-empty. Which converter ran; `convert` writes `id@revision`, such as `html@1`.              |
 | `leavesMachine` | yes      | boolean | True when the converter sent the content off this machine.                                     |
 | `retention`     | no       | string  | `zero` or `provider-terms`: the retention terms of a hosted converter. Absent for a local one. |
+
+## source
+
+What was converted, so that a store can tell whether it already holds a file.
+
+| Field        | Required | Rule                                                         |
+| ------------ | -------- | ------------------------------------------------------------ |
+| `sha256`     | yes      | 64 lowercase hex characters: the hash of the bytes converted |
+| `byteLength` | yes      | Their number                                                 |
 
 ## What the schema does not check
 

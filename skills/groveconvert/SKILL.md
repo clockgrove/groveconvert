@@ -1,13 +1,13 @@
 ---
 name: groveconvert
-description: Converts PDFs, Word, PowerPoint, Excel, CSV, HTML, email, EPUB, captions, scans and photos of text to Markdown in Node.js with @clockgrove/groveconvert, keeping page, slide, cell and timestamp citations. Use when code needs to extract, parse, OCR, ingest, chunk or index documents, build RAG or search over files, cite answers to a page or cell, or handle a GroveConvert document, warning or ConvertError, even if the user only says "read these files" or "get the text out of this PDF".
+description: Converts PDFs, Word, PowerPoint, Excel, CSV, HTML, email, EPUB, captions, plain text, scans and photos of text to Markdown in Node.js with @clockgrove/groveconvert, keeping page, slide, cell and timestamp citations. Use when code needs to extract, parse, OCR, ingest, chunk or index documents, build RAG or search over files, cite answers to a page or cell, or handle a GroveConvert document, warning or ConvertError, even if the user only says "read these files" or "get the text out of this PDF".
 license: MIT
 compatibility: Node.js 26 or later, ESM
 ---
 
 # GroveConvert
 
-`convert(bytes, options)` turns 28 file formats into one JSON shape: Markdown, metadata, and anchors that tie ranges of the Markdown to places in the source. It runs locally, with English OCR included and no network access.
+`convert(bytes, options)` turns more than 30 file formats into one JSON shape: Markdown, metadata, and anchors that tie ranges of the Markdown to places in the source. It runs locally, with English OCR included and no network access.
 
 Do not add a PDF, Office or OCR library beside it, and do not write a parser per format: every format below already goes through the one call.
 
@@ -40,7 +40,7 @@ try {
 ## What goes wrong most often
 
 - **Pass bytes, not a path.** The input is a `Uint8Array`, `ArrayBuffer`, web stream or async iterable. A path string throws a plain `TypeError`.
-- **Always pass `name`.** Binary formats are detected from their bytes, but Markdown, CSV, TSV and HTML are told apart by the file extension. CSV also takes its sheet name from it.
+- **Always pass `name`.** Binary formats are detected from their bytes, but text formats such as Markdown, CSV, HTML, JSON and source code are told apart by the file extension. CSV also takes its sheet name from it.
 - **No error does not mean complete.** A failed page, slide, sheet or attachment becomes an entry in `doc.warnings` and the rest still converts. An unreadable scan resolves with empty Markdown and a `needs_ocr` warning. Report or store warnings; never drop them silently.
 - **Email attachments are in `doc.children`**, each a full document with its own Markdown, anchors and warnings. Reading only `doc.markdown` loses them. Recurse.
 - **`assets: true` changes the return value** to `{ document, assets }`. Without it, `convert` returns the document itself.
@@ -53,19 +53,18 @@ try {
 | ------------------------------------ | ------------------------------------------- |
 | PDF, scanned or with text            | `{ page, bbox }`                            |
 | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR          |
-| DOCX, DOCM, ODT, RTF, EPUB           | `{ section }`, such as `Results > North`    |
-| PPTX, PPTM, ODP                      | `{ slide }`                                 |
-| XLSX, XLSM, XLSB, ODS, CSV, TSV      | `{ sheet, range }`                          |
+| DOC, DOCX, DOCM, ODT, RTF, EPUB      | `{ section }`, such as `Results > North`    |
+| PPT, PPTX, PPTM, ODP                 | `{ slide }`; for PPT `{ section }`          |
+| XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV | `{ sheet, range }`                          |
 | HTML                                 | `{ section }` and `{ fragment }`            |
 | Markdown                             | `{ section }`                               |
 | EML, MSG                             | `{ section }`, attachments in `children`    |
 | WebVTT, SRT                          | `{ startS, endS }` in seconds               |
+| Plain text, code, JSON, XML, YAML    | None: cite the file alone                   |
 
-Not supported, and rejected with `unsupported_media`:
+Plain text is escaped, so `# note` stays those characters. For a `.txt` that holds Markdown, pass `hints: { mediaType: "text/markdown" }`.
 
-- `.doc`, `.xls`, `.ppt`: ask for a DOCX, XLSX or PPTX copy, or convert them first with a tool the user already has, such as LibreOffice.
-- Plain text: no conversion is needed, so read it directly. To get it in the same document shape, pass `hints: { mediaType: "text/markdown" }`, which reads the text as Markdown.
-- Audio and video, and AVIF images: only a hosted converter reads them (see below).
+Audio, video and AVIF images need a hosted converter (see below). Anything else, such as a zip or `.pages`, fails with `unsupported_media`.
 
 ## Options worth knowing
 
@@ -74,9 +73,21 @@ Not supported, and rejected with `unsupported_media`:
 | OCR in another language         | `ocr: { tessdataPath: "/path", language: "eng+deu" }`; every language's `.traineddata` file must be in that folder |
 | Large or slow files             | `limits: { maxBytes, timeoutMs, maxMemoryMb }` for that call                 |
 | Size, pages and OCR pages first | `await estimate(bytes, { name })`                                            |
+| Part of a long file             | `pages: "1-3,7,12-"`: pages, slides or sheets, counted from 1                |
+| Cancel a call                   | `signal: controller.signal`                                                  |
 | Image and attachment bytes      | `assets: true`                                                               |
 | Text in a legacy encoding       | `hints: { encoding: "windows-1252" }`                                        |
 | Which converter will run        | `await describe()`; `await available()` for what is missing on this machine  |
+
+## Chunk, outline and cite
+
+Use the exported functions; do not write your own splitter, which would lose the source of each piece.
+
+- `chunk(doc, { maxChars })`: pieces for search or RAG, with `headings`, `anchors` and offsets, attachments included.
+- `outline(doc)`: the headings with their ranges. For a long file, read the outline first, then only `doc.markdown.slice(entry.start, entry.end)`.
+- `cite(anchors)`: `page 4`, `Budget!A1:B3` or `00:01:05–00:02:10`.
+
+`doc.source.sha256` identifies the file, so skip a file whose hash is already stored.
 
 ## Files that must not leave the machine
 

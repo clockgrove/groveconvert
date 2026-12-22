@@ -12,6 +12,7 @@ import {
   hostedFailure,
   quote,
   readKey,
+  hostedFetch,
 } from "../hosted.ts";
 import { googlePeer, loadPeer, peerProblem } from "../peers.ts";
 
@@ -178,6 +179,7 @@ export function googleDocumentAiConverter(options: GoogleDocumentAiOptions): Con
       // The REST fallback accepts a fetch-based auth client. Supplying it prevents
       // GoogleAuth from discovering credentials or refreshing the caller's token.
       let status: number | undefined;
+      const send = hostedFetch(input, options.fetch);
       const auth = {
         async getRequestHeaders() {
           return new Headers({ authorization: `Bearer ${token}` });
@@ -185,7 +187,7 @@ export function googleDocumentAiConverter(options: GoogleDocumentAiOptions): Con
         async fetch(url: string, init: RequestInit) {
           const headers = new Headers(init.headers);
           (await this.getRequestHeaders()).forEach((value, key) => headers.set(key, value));
-          const reply = await (options.fetch ?? globalThis.fetch)(url, {
+          const reply = await send(url, {
             ...init,
             headers,
             redirect: "error",

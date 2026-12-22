@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
-import { type CanonicalDocument, convert, defaultLimits, errorCodes } from "../src/index.ts";
+import { convert, defaultLimits, errorCodes } from "../src/index.ts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const skillsDir = path.join(repoRoot, "skills");
@@ -152,84 +152,15 @@ test("the hosted examples construct their converters and send nothing without a 
   for (const name of services) run(`${name}.mjs`);
 });
 
-test("the chunker keeps every character, its offsets, its sources and the size limit", async () => {
-  const { chunk, cite } = await import(pathToFileURL(path.join(dir, "chunk.mjs")).href);
+test("locate finds the anchors that cover an offset", async () => {
   const { locate } = await import(pathToFileURL(path.join(dir, "locate.mjs")).href);
-  const inputs = [
-    "email/note.eml",
-    "html/report.html",
-    "pdf/report.pdf",
-    "xlsx/budget.xlsx",
-    "office/update.pptx",
-  ];
-  for (const file of inputs) {
-    const doc = await convert(fs.readFileSync(path.join(fixtures, file)), { name: file });
-    for (const max of [10, 40, 2000]) {
-      const at = (d: CanonicalDocument, p: number[]): CanonicalDocument =>
-        p.reduce((parent, i) => parent.children?.[i] as CanonicalDocument, d);
-      const seen = new Map<string, { start: number; end: number }[]>();
-      for (const c of chunk(doc, max)) {
-        const from = at(doc, c.path);
-        assert.equal(c.text, from.markdown.slice(c.start, c.end));
-        assert.ok(c.text.length <= max, `${file}: ${c.text.length} > ${max}`);
-        for (const a of c.anchors) assert.ok(from.anchors.some((b) => b.id === a.id));
-        if (c.anchors.length > 0) assert.ok(cite(c.anchors));
-        const places = c.anchors.map((a: Record<string, unknown>) => a.page ?? a.slide ?? a.sheet);
-        assert.ok(new Set(places).size <= 1, `${file}: a chunk stays on one page or sheet`);
-        for (const a of locate(from, c.start)) {
-          assert.ok(c.anchors.some((b: { id: string }) => b.id === a.id));
-        }
-        const key = c.path.join();
-        seen.set(key, [...(seen.get(key) ?? []), c]);
-      }
-      assert.equal(
-        seen.size,
-        1 + (doc.children?.length ?? 0),
-        `${file}: every document is chunked`,
-      );
-      for (const [key, ranges] of seen) {
-        const { markdown } = at(doc, key === "" ? [] : key.split(",").map(Number));
-        let end = 0;
-        for (const r of [...ranges, { start: markdown.length, end: markdown.length }]) {
-          assert.ok(r.start >= end, "chunks do not overlap");
-          assert.equal(markdown.slice(end, r.start).trim(), "", "no text is lost");
-          end = r.end;
-        }
-      }
-    }
-  }
-  const cues = [
-    { id: "a1", startS: 3725.5, endS: 3730 },
-    { id: "a2", startS: 3731, endS: 3740 },
-  ];
-  assert.equal(cite(cues), "01:02:05–01:02:20");
-});
-
-test("the chunker cites the rows a chunk of a sheet holds, and gives it the header", async () => {
-  const { chunk } = await import(pathToFileURL(path.join(dir, "chunk.mjs")).href);
-  const lines = Array.from({ length: 150 }, (_, i) => `Region ${i + 2},${i * 13}`);
-  const csv = new TextEncoder().encode(["Region,Revenue", ...lines].join("\n"));
-  const chunks = chunk(await convert(csv, { name: "sales.csv" }), 800);
-  assert.ok(chunks.length > 3);
-  let next = 1;
-  for (const c of chunks) {
-    const [, from, to] = /^A(\d+):B(\d+)$/.exec(c.anchors[0].range) ?? [];
-    assert.equal(Number(from), next, "the ranges follow on from each other");
-    next = Number(to) + 1;
-    const rows = [...c.text.matchAll(/Region (\d+)/g)].map((m) => Number(m[1]));
-    assert.equal(rows[0], Math.max(2, Number(from)));
-    assert.equal(rows.at(-1), Number(to));
-    if (Number(from) === 1) assert.equal(c.header, undefined);
-    else assert.match(c.header, /^\| Region +\| Revenue \|$/);
-  }
-  assert.equal(next, 152);
-
-  const xlsx = fs.readFileSync(path.join(fixtures, "xlsx", "budget.xlsx"));
-  const doc = await convert(xlsx, { name: "budget.xlsx" });
-  const food = chunk(doc, 60).find((c: { text: string }) => c.text.includes("Food"));
-  assert.equal(food.anchors[0].range, "B4:E4");
-
-  // Rows that do not match the range one to one keep the whole range.
-  const anchors = doc.anchors.map((a) => ("sheet" in a ? { ...a, range: "A1:Z99" } : a));
-  for (const c of chunk({ ...doc, anchors }, 60)) assert.equal(c.anchors[0].range, "A1:Z99");
+  const doc = await convert(fs.readFileSync(path.join(fixtures, "html", "report.html")), {
+    name: "report.html",
+  });
+  const last = doc.segments.at(-1);
+  assert.deepEqual(
+    locate(doc, last?.start).map((a: { id: string }) => a.id),
+    last?.anchors,
+  );
+  assert.deepEqual(locate(doc, doc.markdown.length), []);
 });

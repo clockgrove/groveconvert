@@ -156,35 +156,35 @@ const rows: Row[] = [
   {
     file: "office/report.docx",
     type: T.docx,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: docxSlices,
     markdown: docxMarkdown,
   },
   {
     file: "office/report.docm",
     type: T.docm,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: docxSlices,
     markdown: docxMarkdown,
   },
   {
     file: "office/update.pptx",
     type: T.pptx,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/update.pptm",
     type: T.pptm,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/notes.odt",
     type: T.odt,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: [
       [
         { section: "Field notes" },
@@ -196,7 +196,7 @@ const rows: Row[] = [
   {
     file: "office/sales.ods",
     type: T.ods,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: [
       [{ sheet: "Sales" }, "## Sales\n\n| Region | Revenue |\n| - | - |\n| North | 12 |"],
       [{ sheet: "Costs" }, "## Costs\n\n| Item | Cost |\n| - | - |\n| Rent | 5 |"],
@@ -205,14 +205,14 @@ const rows: Row[] = [
   {
     file: "office/update.odp",
     type: T.odp,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/budget.xlsb",
     type: T.xlsb,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: [
       [
         { sheet: "Budget" },
@@ -224,14 +224,14 @@ const rows: Row[] = [
   {
     file: "office/plain.rtf",
     type: T.rtf,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: [],
     markdown: "First paragraph of plain text.\n\nSecond paragraph.\n",
   },
   {
     file: "office/book.epub",
     type: T.epub,
-    converter: "anydoc@3",
+    converter: "anydoc@4",
     slices: [
       [{ section: "A short book" }, "# A short book"],
       [{ section: "Chapter two" }, "# Chapter two\n\nIt ended loudly."],
@@ -240,7 +240,7 @@ const rows: Row[] = [
   {
     file: "email/note.eml",
     type: T.eml,
-    converter: "email@2",
+    converter: "email@3",
     slices: [[{ section: "attachments" }, "## Attachments\n\n- regions.csv\n- forward.eml"]],
     markdown:
       "# Quarterly note\n\nTotals are **up**.\n\n## Attachments\n\n- regions.csv\n- forward.eml\n",
@@ -248,7 +248,7 @@ const rows: Row[] = [
   {
     file: "email/note.msg",
     type: T.msg,
-    converter: "email@2",
+    converter: "email@3",
     slices: [
       [{ section: "Quarterly note" }, "# Quarterly note\n\nTotals are **up**.\n\n- North\n- South"],
     ],

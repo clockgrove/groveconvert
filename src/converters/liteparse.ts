@@ -11,6 +11,7 @@ import type {
 } from "../liteparse-types.ts";
 import { loadNativePeer, native as nativePeer, peerProblem } from "../peers.ts";
 import { fittingDpi, imagePageArea, refuseHugeImage } from "../image-size.ts";
+import { inPages, targetPages } from "../pages.ts";
 import { svgExternalReference } from "../svg.ts";
 import { bundledTessdata } from "../tessdata.ts";
 import { tiffDirectories, tiffStartingAt } from "../tiff.ts";
@@ -86,6 +87,7 @@ function configFor(
     outputFormat: "json",
     quiet: true,
     maxPages: input.limits.maxPages,
+    ...(input.pages ? { targetPages: targetPages(input.pages, input.limits) } : {}),
     continueOnPageError: true,
     ocrFailureFatal: false,
   };
@@ -153,7 +155,12 @@ async function parseTiff(
   };
   for (const offset of tiffDirectories(input.bytes, input.limits.maxPages) ?? []) {
     const n = ++all.totalPages;
-    const one = await parseUpright(mod, config, tiffStartingAt(input.bytes, offset));
+    if (input.pages && !inPages(input.pages, n)) continue;
+    const one = await parseUpright(
+      mod,
+      { ...config, targetPages: undefined },
+      tiffStartingAt(input.bytes, offset),
+    );
     all.pages.push(...one.pages.map((p) => ({ ...p, pageNum: n })));
     all.images.push(...one.images.map((i) => ({ ...i, page: n, id: `${n}-${i.id}` })));
     all.screenshots.push(...one.screenshots.map((s) => ({ ...s, pageNum: n })));
@@ -222,7 +229,11 @@ export function liteparseConverterWith(
         return pages.map((_, i) => ({ pageNumber: i + 1, needsOcr: true }));
       }
     }
-    const probe = new mod.LiteParse({ ...config, maxPages: input.limits.maxPages + 1 });
+    const probe = new mod.LiteParse({
+      ...config,
+      targetPages: undefined,
+      maxPages: input.limits.maxPages + 1,
+    });
     const stats = await probe.isComplex(input.bytes);
     if (stats.length === 0 && input.mediaType !== "application/pdf") {
       return [{ pageNumber: 1, needsOcr: true }];
@@ -277,7 +288,9 @@ export function liteparseConverterWith(
       if (config.tessdataPath === undefined) config.ocrEnabled = false;
       let result: ConverterResult;
       try {
-        const stats = await complexity(mod, config, input);
+        const stats = (await complexity(mod, config, input)).filter(
+          (s) => !input.pages || inPages(input.pages, s.pageNumber),
+        );
         const wanted = config.ocrEnabled && stats.some((s) => s.needsOcr) ? OCR_DPI : DEFAULT_DPI;
         const area = stats.reduce(
           (most, s) => Math.max(most, s.pageArea ?? 0),
@@ -285,7 +298,7 @@ export function liteparseConverterWith(
         );
         config.dpi = fittingDpi(wanted, area, input.limits);
         const parsed =
-          input.mediaType === "image/tiff" && stats.length > 1
+          input.mediaType === "image/tiff" && (tiffDirectories(input.bytes, 2)?.length ?? 0) > 1
             ? await parseTiff(mod, config, input)
             : await parseUpright(mod, config, input.bytes);
         const needsOcr = new Set(stats.filter((s) => s.needsOcr).map((s) => s.pageNumber));

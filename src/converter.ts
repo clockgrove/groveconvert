@@ -8,6 +8,7 @@ import type {
   Warning,
 } from "./document.ts";
 import type { Limits } from "./limits.ts";
+import type { PageRanges } from "./pages.ts";
 
 /** Caller-supplied hints about the input. */
 export interface Hints {
@@ -28,6 +29,10 @@ export interface ConverterInput {
   depth: number;
   /** OCR the caller allows; absent means no OCR data is loaded or fetched. */
   ocr?: OcrOptions;
+  /** Pages, slides or sheets the caller asked for, as inclusive 1-based ranges. A converter may skip the others; the pipeline drops what it returns of them. */
+  pages?: PageRanges;
+  /** Aborts when the caller cancels the call; only set for a converter that runs in the calling thread. */
+  signal?: AbortSignal;
   /** When true, return the bytes of each listed asset in `ConverterResult.assetBytes`. */
   keepAssets?: boolean;
   /** Converts an embedded file through the same pipeline, one level deeper. */
@@ -99,6 +104,8 @@ export interface Converter {
   readonly paid: boolean;
   /** True when the same input and revision always give the same output. */
   readonly deterministic: boolean;
+  /** For a converter that leaves the machine: true when it sends only the pages in `ConverterInput.pages`. Without it, a call that selects pages is refused, since the whole file would be sent. */
+  readonly selectsPages?: boolean;
   /** Settings that shape the output (model, route, prompt mode); hashed into the cache key of a non-deterministic converter. Never holds a credential. */
   readonly options?: Readonly<Record<string, unknown>>;
   /** Whether the converter can run here (tool on PATH, key present). */

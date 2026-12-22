@@ -13,6 +13,7 @@ import {
   readKey,
   uploadEstimate,
   uploadExtensions,
+  hostedFetch,
 } from "../hosted.ts";
 
 export interface JinaReaderOptions extends HostedOptions {
@@ -53,7 +54,7 @@ export function jinaReaderConverter(options: JinaReaderOptions): Converter {
       }
       const key = readKey(id, keyEnv);
       try {
-        const fetcher = options.fetch ?? globalThis.fetch;
+        const fetcher = hostedFetch(input, options.fetch);
         const headers = new Headers({
           Authorization: `Bearer ${key}`,
           Accept: "application/json",
@@ -75,7 +76,6 @@ export function jinaReaderConverter(options: JinaReaderOptions): Converter {
           headers,
           body,
           redirect: "error",
-          signal: AbortSignal.timeout(input.limits.timeoutMs),
         });
         if (!response.ok) {
           throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });

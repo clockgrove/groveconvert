@@ -1,10 +1,14 @@
 import { fileTypeFromBuffer } from "file-type";
 import type { Hints } from "./converter.ts";
+import { readCfb } from "./cfb.ts";
 import { ConvertError } from "./errors.ts";
 import { decodeText } from "./text.ts";
 import { zipEntryNames } from "./zip.ts";
 
 const T = {
+  doc: "application/msword",
+  ppt: "application/vnd.ms-powerpoint",
+  xls: "application/vnd.ms-excel",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   docm: "application/vnd.ms-word.document.macroEnabled.12",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -30,6 +34,10 @@ const textTypes = new Set([
   "application/x-subrip",
   "message/rfc822",
   "image/svg+xml",
+  "text/plain",
+  "application/json",
+  "application/xml",
+  "application/yaml",
 ]);
 
 const rasterImagesAndMedia = new Set([
@@ -61,7 +69,28 @@ const extensions: Record<string, string> = {
   mkd: "text/markdown",
   mkdn: "text/markdown",
   svg: "image/svg+xml",
+  json: "application/json",
+  jsonl: "application/json",
+  ndjson: "application/json",
+  geojson: "application/json",
+  xml: "application/xml",
+  xsd: "application/xml",
+  xsl: "application/xml",
+  rss: "application/xml",
+  atom: "application/xml",
+  yaml: "application/yaml",
+  yml: "application/yaml",
 };
+
+/** Control characters that no text file holds, in a file that detection would otherwise take for text. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: finding them is the point
+const binary = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/;
+
+const binaryExtensions = new Set(
+  "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip mp3 mp4 wav".split(
+    " ",
+  ),
+);
 
 function unsupported(mediaType: string): ConvertError {
   return new ConvertError("unsupported_media", `Unsupported media type ${mediaType}`, {
@@ -69,59 +98,8 @@ function unsupported(mediaType: string): ConvertError {
   });
 }
 
-const END_OF_CHAIN = 0xfffffffe;
-
-/** Entry names from a compound file's directory, or undefined when the structure does not read. */
-export function cfbEntryNames(bytes: Uint8Array): string[] | undefined {
-  if (bytes.length < 512) return undefined;
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const shift = dv.getUint16(0x1e, true);
-  if (shift !== 9 && shift !== 12) return undefined;
-  const size = 1 << shift;
-  const sector = (n: number): number | undefined => {
-    const at = (n + 1) * size;
-    return at + size <= bytes.length ? at : undefined;
-  };
-  // FAT sector numbers: 109 in the header, the rest in the DIFAT chain.
-  const fatSectors: number[] = [];
-  for (let i = 0; i < 109; i++) fatSectors.push(dv.getUint32(0x4c + i * 4, true));
-  const seen = new Set<number>();
-  for (let n = dv.getUint32(0x44, true); n < END_OF_CHAIN && !seen.has(n); ) {
-    seen.add(n);
-    const at = sector(n);
-    if (at === undefined) return undefined;
-    for (let i = 0; i < size / 4 - 1; i++) fatSectors.push(dv.getUint32(at + i * 4, true));
-    n = dv.getUint32(at + size - 4, true);
-  }
-  const fatCount = dv.getUint32(0x2c, true);
-  const fat = fatSectors.slice(0, fatCount).map(sector);
-  if (fat.some((at) => at === undefined)) return undefined;
-  const next = (n: number): number | undefined => {
-    const at = fat[Math.floor((n * 4) / size)];
-    return at === undefined ? undefined : dv.getUint32(at + ((n * 4) % size), true);
-  };
-  const names: string[] = [];
-  const visited = new Set<number>();
-  for (
-    let n: number | undefined = dv.getUint32(0x30, true);
-    n !== undefined && n < END_OF_CHAIN;
-  ) {
-    if (visited.has(n)) return undefined;
-    visited.add(n);
-    const at = sector(n);
-    if (at === undefined) return undefined;
-    for (let e = at; e < at + size; e += 128) {
-      const length = dv.getUint16(e + 0x40, true);
-      if (bytes[e + 0x42] === 0 || length < 2 || length > 64) continue;
-      names.push(Buffer.from(bytes.subarray(e, e + length - 2)).toString("utf16le"));
-    }
-    n = next(n);
-  }
-  return names;
-}
-
 function detectCfb(bytes: Uint8Array): string {
-  const names = cfbEntryNames(bytes);
+  const names = readCfb(bytes)?.entries.map((e) => e.name);
   if (!names) throw unsupported("application/x-cfb");
   const has = (name: string) => names.includes(name);
   if (has("EncryptedPackage")) {
@@ -132,9 +110,11 @@ function detectCfb(bytes: Uint8Array): string {
   if (names.some((n) => n.startsWith("__substg1.0_")) || has("__properties_version1.0")) {
     return "application/vnd.ms-outlook";
   }
-  if (has("WordDocument")) throw unsupported("application/msword");
-  if (has("PowerPoint Document")) throw unsupported("application/vnd.ms-powerpoint");
-  if (has("Workbook") || has("Book")) throw unsupported("application/vnd.ms-excel");
+  if (has("WordDocument")) return T.doc;
+  if (has("PowerPoint Document")) return T.ppt;
+  if (has("Workbook")) return T.xls;
+  // Excel 95 and older.
+  if (has("Book")) throw unsupported(T.xls);
   throw unsupported("application/x-cfb");
 }
 
@@ -192,7 +172,7 @@ function sniff(text: string): string | undefined {
   return undefined;
 }
 
-/** Media type from the bytes (PDF, RTF, Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, WAV, MP3, MP4); the extension and hint only decide among text formats, which include SVG. Throws `unsupported_media` naming the type. */
+/** Media type from the bytes (PDF, RTF, Office, legacy Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, WAV, MP3, MP4); the extension and hint only decide among text formats, which include SVG; a text with neither is `text/plain`. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
   name?: string,
@@ -220,7 +200,13 @@ export async function detectMediaType(
   if (hinted && textTypes.has(hinted)) return hinted;
   const sniffed = sniff(text);
   if (sniffed) return sniffed;
-  throw unsupported("text/plain");
+  if (text.trim() === "" || binary.test(text.slice(0, 8192))) {
+    throw unsupported("application/octet-stream");
+  }
+  // A known binary extension on something else means a damaged file, not a text.
+  if (ext && binaryExtensions.has(ext)) throw unsupported("application/octet-stream");
+  if (/^<\?xml\s/.test(text.trimStart())) return "application/xml";
+  return "text/plain";
 }
 
 function startsWith(bytes: Uint8Array, s: string): boolean {

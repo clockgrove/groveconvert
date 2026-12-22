@@ -11,6 +11,7 @@ import {
   readKey,
   uploadEstimate,
   uploadExtensions,
+  hostedFetch,
 } from "../hosted.ts";
 import { contextPeer, loadPeer, peerProblem } from "../peers.ts";
 
@@ -64,7 +65,7 @@ export function contextDevConverter(options: ContextDevOptions): Converter {
         const client = new sdk.ContextDev({
           apiKey: key,
           baseURL: "https://api.context.dev/v1",
-          fetch: options.fetch ?? globalThis.fetch,
+          fetch: hostedFetch(input, options.fetch),
           fetchOptions: { redirect: "error" },
           maxRetries: 0,
           timeout: input.limits.timeoutMs,
