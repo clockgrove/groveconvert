@@ -56,7 +56,7 @@ The Markdown comes inside one JSON document. This is all of it:
   "warnings": [],
   "producer": {
     "name": "@clockgrove/groveconvert",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "converter": "xlsx@1",
     "leavesMachine": false
   }
