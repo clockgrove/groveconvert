@@ -229,3 +229,13 @@ test("an encrypted Office file is refused as encrypted", async () => {
   assert.equal(e.code, "input_refused");
   assert.equal(e.details.reason, "encrypted");
 });
+
+test("long runs of spaces in a text file or a page selection are read in linear time", async () => {
+  const spaces = " ".repeat(400_000);
+  const started = performance.now();
+  const doc = await convert(strToU8(`a${spaces}b\nc`), { name: "a.txt" });
+  await refusal(convert(strToU8("x"), { name: "a.txt", pages: `1-${spaces}x` }));
+  assert.match(doc.markdown, /c\n/);
+  // Quadratic matching takes about a minute.
+  assert.ok(performance.now() - started < 10_000);
+});

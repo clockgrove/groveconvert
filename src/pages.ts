@@ -14,7 +14,7 @@ function invalid(message: string, details: Record<string, unknown> = {}): Conver
 export function parsePages(text: unknown): PageRanges {
   const ranges: [number, number][] = [];
   for (const part of typeof text === "string" ? text.split(",") : [""]) {
-    const m = /^\s*(\d{1,9})\s*(?:(-)\s*(\d{1,9})?\s*)?$/.exec(part);
+    const m = /^(\d{1,9}) ?(?:(-) ?(\d{1,9})?)?$/.exec(part.trim());
     const from = Number(m?.[1]);
     const to = m?.[2] ? (m[3] === undefined ? Number.POSITIVE_INFINITY : Number(m[3])) : from;
     if (!m || from < 1 || to < from) {

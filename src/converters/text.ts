@@ -1,4 +1,4 @@
-import type { Paragraph, PhrasingContent, Root } from "mdast";
+import type { PhrasingContent, Root } from "mdast";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { decodeText } from "../text.ts";
 
@@ -76,11 +76,14 @@ export const textConverter: Converter = {
       const value = text.replace(/^(?:[ \t]*\n)+/, "").trimEnd();
       tree.children.push({ type: "code", lang: language || null, value });
     } else {
-      tree.children = text
-        .split(/\n[ \t]*\n\s*/)
-        .map((block) => block.trim().replace(/[ \t]*\n[ \t]*/g, "\n"))
-        .filter((block) => block !== "")
-        .map((value): Paragraph => ({ type: "paragraph", children: withLinks(value) }));
+      let block: string[] = [];
+      for (const line of [...lines.map((l) => l.trim()), ""]) {
+        if (line !== "") block.push(line);
+        else if (block.length > 0) {
+          tree.children.push({ type: "paragraph", children: withLinks(block.join("\n")) });
+          block = [];
+        }
+      }
     }
     return { tree, anchors: [], warnings: [], assets: [] };
   },
