@@ -1,6 +1,6 @@
 # API
 
-Every export comes from `@clockgrove/groveconvert`. The package is ESM and needs Node 26 or later.
+Every export here comes from `@clockgrove/groveconvert`. [media.md](media.md) covers `@clockgrove/groveconvert/media`, for audio and video. The package is ESM and needs Node 26 or later.
 
 - [convert](#convert)
 - [estimate](#estimate)
@@ -66,6 +66,8 @@ interface Estimate {
   pages: number; // pages, slides or sheets
   pagesExact: boolean;
   pagesNeedingOcr?: number; // pages with no usable text layer, when the converter can tell
+  durationS?: number; // length of a recording in seconds, when the converter can tell
+  durationExact?: boolean; // present with durationS: false when it is guessed
   calls?: number; // requests a hosted service would receive; absent for local converters
   price?: { usd: number; source: string; read: string } | "unknown"; // hosted converters only
 }
@@ -165,12 +167,12 @@ No built-in converter opens a network connection, runs a macro or script, or fet
 
 The media type comes from the bytes. The file name and `hints.mediaType` matter only for text formats.
 
-1. PDF, RTF, WAV, MP3, MP4, PNG, JPEG, TIFF, WebP, BMP, GIF and AVIF (the `avif` and `avis` brands) by their signatures.
+1. PDF, RTF, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF (the `avif` and `avis` brands), and [audio and video](formats.md#audio-and-video) by their signatures.
 2. Compound binary files (the legacy Office container): DOC, PPT, XLS and Outlook MSG. Any other, including Excel 95 and older, fails with `unsupported_media`.
 3. Zip files by their entries: DOCX, DOCM, PPTX, PPTM, XLSX, XLSM, XLSB, ODT, ODS, ODP, EPUB. A macro-enabled file is told apart by its macro part. A zip that is none of these is an archive, except that Apple iWork files and Office packages of other kinds, such as Visio, fail with `unsupported_media`. Tar and gzip files are archives too.
 4. Text, by file extension first (Markdown, CSV, TSV, HTML, EML, WebVTT, SRT, SVG, JSON, XML, YAML, iCalendar, mbox and close relatives such as `.jsonl` and `.rss`), then `hints.mediaType`, then the content (`WEBVTT`, an `<svg>` root after any XML prolog, comments or doctype, an HTML doctype, an SRT cue, `BEGIN:VCALENDAR`, an mbox `From ` line, email headers, an XML declaration). Any other text, such as a log or source code, is `text/plain`.
 
-Anything else fails with `unsupported_media`: other image types, an empty file, text with control characters that no text holds, and text under the name of a binary format, such as `report.pdf`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF, and only the hosted `azure-content-understanding` converter accepts WAV, MP3 and MP4: with it in `converters` but not named the call fails with `hosted_not_named`, and with no converter that accepts the type it fails with `converter_missing`.
+Anything else fails with `unsupported_media`: other image types, an empty file, text with control characters that no text holds, and text under the name of a binary format, such as `report.pdf`. An image is detected even when LiteParse cannot load here; converting it then fails with `unavailable`, whose message and `details.reasons` give the load error. `details.mediaType` names the type that was found. Only the hosted `mistral-ocr` converter accepts AVIF, and audio and video need [`transcriptionConverter`](media.md#transcribe) or the hosted `azure-content-understanding` converter: with only a hosted one in `converters`, not named, the call fails with `hosted_not_named`, and with no converter that accepts the type it fails with `converter_missing`.
 
 `detectMediaType(bytes, name?, hints?)` exports this step on its own.
 
@@ -192,7 +194,7 @@ class ConvertError extends Error {
 | `convert_failed`     | The parser failed on malformed input, every slide of a presentation failed, or a hosted service failed or refused the key (HTTP 401 or 403)                                                                                                                                                    | `converter`, `mediaType`; from a hosted service, `status`, and for a refused key `reason: "credential_rejected"` and `keyEnv`                                                                                                                                                                                                       |
 | `converter_missing`  | No converter has the id in `converter`, or that converter does not accept the type                                                                                                                                                                                                             | `converter`, `mediaType`                                                                                                                                                                                                                                                                                                            |
 | `unavailable`        | The chosen converter reports it cannot run here, such as LiteParse or a hosted SDK peer that is missing or fails to load, or an OCR language missing from `ocr.tessdataPath` or not `eng` without it; or a vision model has no zero-data-retention host (with the default `retention: "zero"`) | `converter` or `mediaType`; for a vision model `reason` (`"no_zdr_host"`), `route` and `model`; `reasons`, each converter's own explanation (a missing hosted peer with its install command, or a load error); with `mediaType`, when hosted converters also accept the type, `hint` (how to name one) and `converters` (their ids) |
-| `hosted_not_named`   | Only converters that leave the machine accept the type, and `converter` names none of them                                                                                                                                                                                                     | `mediaType`, `hint` and `converters`: the hosted converters that accept the type, and how to name one                                                                                                                                                                                                                               |
+| `hosted_not_named`   | Only converters that leave the machine or cost money accept the type, and `converter` names none of them                                                                                                                                                                                       | `mediaType`, `hint` and `converters`: the hosted converters that accept the type, and how to name one                                                                                                                                                                                                                               |
 | `invalid_input`      | A converter option is invalid, such as a `retention` value, or a Mistral OCR or Reducto converter built without `retention: "provider-terms"`                                                                                                                                                  | `converter`, `option`                                                                                                                                                                                                                                                                                                               |
 | `credential_missing` | A credential variable or Azure’s `endpointEnv` is unset or empty. No request was made                                                                                                                                                                                                          | `converter`; `keyEnv` (the name, never the value) when it is a conventional name                                                                                                                                                                                                                                                    |
 
@@ -213,7 +215,7 @@ A `Converter` turns bytes of the media types it accepts into a Markdown tree wit
 | `accepts`             | Media types it handles.                                                                                                                                                                                                                                                                                  |
 | `leavesMachine`       | True when content is sent off this machine.                                                                                                                                                                                                                                                              |
 | `retention`           | Optional. For a converter that leaves the machine, its retention terms (`"zero"` or `"provider-terms"`); recorded in `producer.retention`, as `"provider-terms"` when omitted.                                                                                                                           |
-| `paid`                | True when using it costs money.                                                                                                                                                                                                                                                                          |
+| `paid`                | True when using it costs money; it then runs only when named.                                                                                                                                                                                                                                            |
 | `options`             | Optional. The settings that change the output (a model, say); they are part of the cache key of a non-deterministic converter.                                                                                                                                                                           |
 | `selectsPages`        | Optional. True for a converter that leaves the machine and honours `input.pages`. Without it a call with `pages` fails with `invalid_input`, so that a whole file is never sent and paid for by mistake. A local converter may ignore `input.pages`: the pipeline drops the other pages from its result. |
 | `deterministic`       | True when the same input and revision always give the same output.                                                                                                                                                                                                                                       |
@@ -224,15 +226,15 @@ A `Converter` turns bytes of the media types it accepts into a Markdown tree wit
 
 When `ConverterInput.keepAssets` is true, return the bytes of each listed asset in `ConverterResult.assetBytes`, a `Map<string, Uint8Array>` keyed by `sha256`. A converter that ignores `keepAssets` is allowed: its assets have no entry. The built-in `anydoc` (office and EPUB images) `email` (attachments) and `archive` (files) converters return their bytes.
 
-`ConverterInput.signal`, when the caller passed one, ends the call; hand it to any request or child process.
+`ConverterInput.signal` aborts when the caller cancels or the time limit passes; hand it to any request or child process.
 
 A converter returns a tree, not a string. Each top-level block carries its anchor ids in `data.anchors`. The package writes the Markdown with one serializer and fixed options (`-` bullets, `*` emphasis, fenced code, ATX headings) and computes the segments, so every converter's output has the same style and exact offsets. Adjacent blocks with the same anchors share one segment.
 
 Selection, for the detected type:
 
 1. With `converter` set, that converter is used. It must exist, accept the type and be available.
-2. Otherwise the first available converter that stays on the machine is used, in registration order.
-3. A converter that leaves the machine is never picked on its own. If only such converters accept the type, the call fails with `hosted_not_named`.
+2. Otherwise the first available converter that stays on the machine and is free is used, in registration order.
+3. A converter that leaves the machine or is `paid` is never picked on its own. If only such converters accept the type, the call fails with `hosted_not_named`.
 
 The built-in converters are all local, free and deterministic:
 
@@ -305,7 +307,7 @@ markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email, text, calend
 
 ## Hosted converters
 
-Nine converters send the file to a hosted service. One transcribes audio and video, one asks a vision model to describe pictures and charts, and the others are OCR and layout services. They run only when you pass them in `converters` and name one in `converter`. [hosted.md](hosted.md) helps you choose one and covers each service, its options, keys, retention, prices and caching.
+Nine converters send the file to a hosted service. One transcribes audio and video in the cloud, one asks a vision model to describe pictures and charts, and the others are OCR and layout services. They run only when you pass them in `converters` and name one in `converter`. [hosted.md](hosted.md) helps you choose one and covers each service, its options, keys, retention, prices and caching.
 
 ## Chunks, outlines and citations
 
@@ -457,6 +459,8 @@ export interface Estimate {
   pages: number;
   pagesExact: boolean;
   pagesNeedingOcr?: number;
+  durationS?: number;
+  durationExact?: boolean;
   calls?: number;
   price?: PriceQuote | "unknown";
 }

@@ -82,6 +82,20 @@ export const openaiCompatiblePeer: Peer = {
   install: aiInstall,
 };
 
+/** Peers of the local speech models. */
+export const transformersPeer: Peer = {
+  name: "@huggingface/transformers",
+  version: "^4.3.2",
+  converter: "transcription",
+  install: "npm install @huggingface/transformers@4.3.2",
+};
+export const sherpaPeer: Peer = {
+  name: "sherpa-onnx-node",
+  version: "^2.0.4",
+  converter: "transcription",
+  install: "npm install sherpa-onnx-node@2.0.4",
+};
+
 export interface PeerState {
   peer: Peer;
   installed: boolean;
@@ -96,11 +110,13 @@ export function peerState(
   resolve: (specifier: string) => string = require.resolve,
 ): PeerState {
   try {
-    // context.dev does not export its manifest, which sits beside its entry point.
+    // These do not export their manifest, which sits beside their entry point or one folder up.
     const path =
       peer.name === contextPeer.name
         ? join(dirname(resolve(peer.name)), "package.json")
-        : resolve(`${peer.name}/package.json`);
+        : peer.name === transformersPeer.name
+          ? join(dirname(resolve(peer.name)), "..", "package.json")
+          : resolve(`${peer.name}/package.json`);
     const manifest = JSON.parse(readFileSync(path, "utf8"));
     const found = typeof manifest.version === "string" ? manifest.version : undefined;
     return found === undefined

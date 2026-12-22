@@ -168,6 +168,12 @@ test("the default install of the packed tarball is measured, permissive and scri
     }
     assert.deepEqual(offenders, []);
 
+    // The speech models' packages are for those who add them.
+    const names = found.packages.map((directory) => path.basename(directory));
+    for (const heavy of ["transformers", "onnxruntime-node", "sherpa-onnx-node", "sharp"]) {
+      assert.ok(!names.includes(heavy), `${heavy} is not in the default install`);
+    }
+
     const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
     const stated = /about ([\d.]+) MB in (\d+) packages/.exec(readme);
     assert.ok(stated, "README states the install size as 'about X MB in N packages'");
@@ -189,20 +195,23 @@ test("the default install of the packed tarball is measured, permissive and scri
         `import("@clockgrove/groveconvert").then(async (m) => {
           const doc = await m.convert(new TextEncoder().encode("a,b\\n1,2\\n"), { name: "x.csv" });
           const a = await m.available();
-          console.log(JSON.stringify([typeof m.canonicalDocumentSchema, typeof m.convert, typeof m.estimate, doc.markdown, a.converters, a.missing]));
+          const media = await import("@clockgrove/groveconvert/media");
+          const { segments } = await media.parseCaptions("WEBVTT\\n\\n00:01.000 --> 00:02.000\\nIt&#39;s\\n");
+          console.log(JSON.stringify([typeof m.canonicalDocumentSchema, typeof m.convert, typeof m.estimate, doc.markdown, a.converters, a.missing, segments, media.speechModels[media.defaultSpeechModel].id]));
         })`,
       ],
       { cwd: installDir, encoding: "utf8" },
     );
-    const [schemaType, convertType, estimateType, markdown, converters, missing] = JSON.parse(
-      probe.trim().split("\n").at(-1) as string,
-    );
+    const [schemaType, convertType, estimateType, markdown, converters, missing, segments, model] =
+      JSON.parse(probe.trim().split("\n").at(-1) as string);
     assert.equal(schemaType, "object");
     assert.equal(convertType, "function");
     assert.equal(estimateType, "function");
     assert.match(markdown, /\| a \| b \|/);
     assert.ok(converters.includes("liteparse"));
     assert.deepEqual(missing, []);
+    assert.deepEqual(segments, [{ startS: 1, endS: 2, text: "It's" }]);
+    assert.equal(model, "parakeet-tdt-0.6b-v3");
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { available } from "../src/index.ts";
+import { ffmpeg, skip, speech } from "./support/media.ts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file: string) => fs.readFileSync(path.join(repoRoot, file), "utf8");
@@ -61,7 +62,16 @@ const mediaRecipes = fencedBlocks(read("docs/recipes.md")).filter(
       : b.lang === "console" && b.body.startsWith(`$ node ${b.saveAs} `)),
 );
 /** The samples that print something, wherever they are shown. */
-const samples = [...blocks, ...hosted, ...fencedBlocks(read("docs/api.md")), ...mediaRecipes];
+const samples = [
+  ...blocks,
+  ...hosted,
+  ...fencedBlocks(read("docs/api.md")),
+  ...fencedBlocks(read("docs/media.md")),
+  ...mediaRecipes,
+];
+/** The samples that load a speech model run where one is installed, as in the release suite. */
+const models = process.env.GROVECONVERT_TEST_MODELS;
+const needsModel = (command: string) => /^node (?:transcribe|subtitles)\.mjs /.test(command);
 
 // Every fenced block in the README is claimed here. Add a sample to the README and this list must
 // change with it, so no sample goes untested.
@@ -69,8 +79,11 @@ const claimed = [
   "sh", // the command, on a PDF, an image and captions
   "js", // convert.mjs
   "json", // the MCP configuration
+  "sh", // a speech model's package, FFmpeg and a recording
   "js", // transcribe.mjs
-  "console", // its transcript, from the canned reply
+  "console", // its transcript
+  "js", // subtitles.mjs
+  "console", // the same as SRT
   "sh", // npm install, and the downloads: the install itself is run by install-size.test.ts
   "js", // find.mjs
   "console", // on a workbook
@@ -89,7 +102,7 @@ test("every code block in the README is claimed by this test", () => {
 });
 
 /** The lines of the sh blocks, without their comments. */
-const shellLines = [...blocks, ...hosted]
+const shellLines = [...blocks, ...hosted, ...fencedBlocks(read("docs/media.md"))]
   .filter((b) => b.lang === "sh")
   .flatMap((b) => b.body.split("\n"))
   .map((line) => line.replace(/\s+#.*$/, "").trim())
@@ -129,7 +142,7 @@ const azureEnv = {
   AZURE_CU_ENDPOINT: "https://example.cognitiveservices.azure.com",
   AZURE_CU_KEY: "key",
 };
-const sendsRecording = (command: string) => /\.(wav|mp3|mp4)\b/.test(command);
+const sendsRecording = (command: string) => /^node (?:transcript|video)\.mjs /.test(command);
 
 /** Runs a command the way a reader would, with the network cut off. */
 function runCommand(
@@ -148,7 +161,7 @@ function runCommand(
   } else {
     assert.equal(program, "node", command);
   }
-  const env = { ...process.env, ...extraEnv };
+  const env: NodeJS.ProcessEnv = { ...process.env, FFMPEG: ffmpeg, ...extraEnv };
   delete env.MISTRAL_API_KEY;
   delete env.OPENROUTER_API_KEY;
   if (key !== undefined) env.CONTEXT_API_KEY = key;
@@ -172,7 +185,9 @@ test("the JSON shown is what the command before it prints", () => {
   const [config, json] = blocks.filter((b) => b.lang === "json") as [Block, Block];
   const command = shellLines.find((line) => line === "npx groveconvert budget.xlsx --json");
   assert.ok(command);
-  const printed = JSON.parse(runCommand(command, path.dirname(downloads[0] as string)));
+  const printed = JSON.parse(
+    runCommand(command, path.dirname(downloads.find((f) => f.endsWith("budget.xlsx")) ?? "")),
+  );
   const shown = JSON.parse(json.body);
   // Each release writes its own version.
   shown.producer.version = printed.producer.version;
@@ -248,6 +263,12 @@ test("npm install commands name this package and each peer at its tested minimum
   }
 });
 
+/** The video of 8 seconds that docs/media.md takes frames from. */
+const eightSeconds = [
+  ...["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=8:r=10"],
+  ...["-i", speech, "-c:v", "mpeg4", "-c:a", "aac"],
+];
+
 test("every sample runs and prints what is shown", () => {
   const dir = fs.mkdtempSync(path.join(repoRoot, "test", ".readme-"));
   try {
@@ -257,13 +278,19 @@ test("every sample runs and prints what is shown", () => {
     }
     for (const file of downloads) fs.copyFileSync(file, path.join(dir, path.basename(file)));
     writeRecordings(dir);
+    if (models) fs.symlinkSync(path.resolve(models), path.join(dir, "models"), "junction");
 
     const runs = samples.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 9);
+    assert.equal(runs.length, 12);
     for (const block of runs) {
       const [first, ...output] = block.body.trimEnd().split("\n");
       const command = /^\$ (.+)$/.exec(first as string)?.[1];
       assert.ok(command, `a console block starts with "$ ": ${first}`);
+      if (needsModel(command) && !models) continue;
+      if (command.startsWith("node frames.mjs ")) {
+        if (skip) continue;
+        execFileSync(ffmpeg, [...eightSeconds, path.join(dir, "clip.mp4")]);
+      }
       const printed = sendsRecording(command)
         ? runCommand(command, dir, [azureReply], undefined, azureEnv)
         : runCommand(command, dir);

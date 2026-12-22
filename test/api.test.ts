@@ -8,10 +8,11 @@ import { fileURLToPath } from "node:url";
 import { isVariableDeclaration } from "typescript/unstable/ast/is";
 import { API, type Symbol as TsSymbol, SymbolFlags } from "typescript/unstable/sync";
 import * as groveconvert from "../src/index.ts";
+import * as media from "../src/media.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-function declarations() {
+function declarations(file: "index" | "media") {
   const dir = mkdtempSync(join(tmpdir(), "grove-api-"));
   const api = new API();
   try {
@@ -34,11 +35,11 @@ function declarations() {
     const config = join(dir, "tsconfig.json");
     writeFileSync(
       config,
-      JSON.stringify({ files: ["index.d.ts"], compilerOptions: { module: "nodenext" } }),
+      JSON.stringify({ files: [`${file}.d.ts`], compilerOptions: { module: "nodenext" } }),
     );
     const project = api.updateSnapshot({ openProjects: [config] }).getProject(config);
     assert.ok(project);
-    const entry = project.program.getSourceFile(join(dir, "index.d.ts"));
+    const entry = project.program.getSourceFile(join(dir, `${file}.d.ts`));
     assert.ok(entry);
     const module = project.checker.getSymbolAtLocation(entry);
     assert.ok(module);
@@ -74,9 +75,10 @@ function declarations() {
   }
 }
 
-test("the API reference matches every package export and its declaration", async (t) => {
-  const { shapes, credentials } = declarations();
-  const page = readFileSync(join(root, "docs/api.md"), "utf8");
+/** Checks a page's "Public declarations" against an entry point's, and returns those. */
+function checkPage(file: "index" | "media", doc: string, exported: object) {
+  const { shapes, credentials } = declarations(file);
+  const page = readFileSync(join(root, doc), "utf8");
   const section = page.split("## Public declarations\n")[1];
   assert.ok(section);
   const entries = [...section.matchAll(/^```ts\n([\s\S]*?)\n```$/gm)].flatMap((match) =>
@@ -102,7 +104,17 @@ test("the API reference matches every package export and its declaration", async
     const name = entry?.match(/^export declare (?:class|const|function) (\w+)/)?.[1];
     if (name) values.add(name);
   }
-  assert.deepEqual(Object.keys(groveconvert).sort(), [...values].sort());
+  assert.deepEqual(Object.keys(exported).sort(), [...values].sort());
+
+  return { shapes, credentials };
+}
+
+test("the media reference matches every export and its declaration", () => {
+  checkPage("media", "docs/media.md", media);
+});
+
+test("the API reference matches every package export and its declaration", async (t) => {
+  const { shapes, credentials } = checkPage("index", "docs/api.md", groveconvert);
 
   await t.test("hosted factories take matching options and name credentials with Env", () => {
     const factories = [...shapes].filter(

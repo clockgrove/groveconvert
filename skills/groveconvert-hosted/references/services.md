@@ -103,7 +103,7 @@ export const hosted = azureContentUnderstandingConverter({
 });
 ```
 
-- The only converter for WAV, MP3 and MP4. Also reads PDF, PNG, JPEG, TIFF. M4A, MOV and other recordings fail with `unsupported_media`: convert them to MP3 or MP4 first.
+- The only hosted converter for audio and video, and only WAV, MP3 and MP4. Also reads PDF, PNG, JPEG, TIFF. Transcribe M4A, MOV and other recordings with the local converter in the `groveconvert` skill, or convert them to MP3 or MP4 first.
 - Anchors: `{ startS, endS }` in seconds for audio and video, `{ page }` for documents.
 - Audio comes back as one paragraph per transcript phrase. Video comes back as the service's Markdown, with each transcript cue as a paragraph that starts with the speaker; key frames are named there, and their images are not downloaded.
 - The call works only from code. The `groveconvert` command and MCP server do not take audio or video.

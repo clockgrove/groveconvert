@@ -3,7 +3,8 @@
 Turn documents, images, audio and video into Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp. Every input becomes one document format, with one way to cite it.
 
 - **On your machine, with no API key and no network:** PDFs, Office files, spreadsheets, email, web pages, captions and archives, and the text in scans, screenshots and photos, read by built-in OCR.
-- **Through a hosted service that you name, with your own key:** transcripts of audio and video with timestamps, and descriptions of pictures, charts and figures. This takes a few lines of code; the command and the MCP server convert locally only.
+- **On your machine, once you add a speech model and FFmpeg:** [audio and video](#audio-and-video), as transcripts with timestamps.
+- **Through a hosted service that you name, with your own key:** descriptions of pictures, charts and figures, and cloud transcription and OCR.
 
 ## Use it
 
@@ -55,7 +56,8 @@ What to know before you call it:
 - **Read `warnings`.** A page or attachment that fails does not throw. It is reported there, and the rest of the file still converts.
 - **Failures throw a `ConvertError`** with a [`code`](docs/api.md#errors). The command exits 1 and prints the code to standard error.
 - **A conversion stops after 60 seconds.** For a very large file, pass `limits: { timeoutMs: 300_000 }`, or `--timeout 300` to the command.
-- **Nothing leaves the machine** unless you pass a [hosted converter](#local-or-hosted) and name it. [Audio and video](#audio-and-video) always need one, so the command and the MCP server do not take them.
+- **Nothing leaves the machine** unless you pass a [hosted converter](#local-or-hosted) and name it.
+- **Audio and video take [a few more lines of code](#audio-and-video).** The command and the MCP server do not take them.
 - **Writing code with it?** `npx skills add clockgrove/groveconvert` installs its [agent skills](#agent-skills).
 
 ## What it reads
@@ -69,14 +71,14 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Spreadsheets             | XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV                      | Local                                              | `{ sheet, range }`                               |
 | Images: the text in them | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG                      | Local, by OCR                                      | `{ page, bbox }`                                 |
 | Images: what they show   | PNG, JPEG, WebP, GIF, and the pages of a PDF              | Hosted: `visionConverter`, with a model you choose | `{ page }`                                       |
-| Audio                    | WAV, MP3                                                  | Hosted: `azureContentUnderstandingConverter`       | `{ startS, endS }`                               |
-| Video                    | MP4                                                       | Hosted: `azureContentUnderstandingConverter`       | `{ startS, endS }`                               |
+| Audio                    | WAV, MP3, M4A, FLAC, OGG, AAC and more                    | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
+| Video                    | MP4, MOV, WebM, MKV, AVI and more                         | Local, with a speech model you add; or hosted      | `{ startS, endS }`                               |
 | Captions                 | WebVTT, SRT                                               | Local                                              | `{ startS, endS }`                               |
 | Email and calendars      | EML, MSG, iCalendar                                       | Local                                              | `{ section }`; an attachment is a child document |
 | Web pages and text       | HTML, Markdown; plain text, code, JSON, XML, YAML         | Local                                              | `{ section }`, `{ fragment }`; none for text     |
 | Archives and mailboxes   | ZIP, TAR, GZIP, mbox                                      | Local                                              | Each file inside is a child document             |
 
-**Local** rows need no key and no network, and are what the command and the MCP server convert. **Hosted** rows upload the file and run only from code, when you pass the converter and name it. Other types, such as HEIC, M4A and MOV, fail with `unsupported_media`; AVIF converts only through hosted Mistral OCR. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
+**Local** rows need no key and no network, and the command and the MCP server convert all of them but audio and video. **Hosted** rows upload the file and run only from code, when you pass the converter and name it. Other types, such as HEIC, fail with `unsupported_media`; AVIF converts only through hosted Mistral OCR. Pass `pages: "1-3,7"` to convert only some pages, slides or sheets. [docs/formats.md](docs/formats.md) gives each format's engine, metadata, warnings, licence and install size.
 
 **Scans, screenshots and photos.** PDFs and images go to LiteParse, which runs Tesseract OCR in English with no option, no extra package and no download. Each block of text gets its position on the page, and a photo's Exif, IPTC and XMP data becomes metadata. For another language, pass a folder of Tesseract data: `ocr: { tessdataPath: "/path", language: "eng+deu" }`. A page that still has no text gets a `needs_ocr` warning. [docs/api.md](docs/api.md#ocr) has the details.
 
@@ -84,34 +86,81 @@ The type comes from the file's bytes. The file name only tells text formats apar
 
 ## Audio and video
 
-Audio and video do not convert locally. One hosted converter takes them, `azureContentUnderstandingConverter`: it uploads the file to your own Azure resource and returns the transcript, each phrase with its time range in seconds. It needs no extra package. Set `AZURE_CU_ENDPOINT` to the resource's HTTPS origin and `AZURE_CU_KEY` to its key. Save this as `transcribe.mjs`:
+Speech is transcribed on your machine by a model that you add. This one is for English:
+
+```sh
+npm install @clockgrove/groveconvert sherpa-onnx-node@2.0.4
+export FFMPEG=$(command -v ffmpeg)   # reads every type but WAV; install it from your system's packages
+curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fixtures/speech/phoebe.wav
+```
+
+**Speech is taken to be English unless you choose another model.** The default, Parakeet v3, is meant for English and also transcribes 24 other European languages: Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. For any other language, such as Japanese or Arabic, install `@huggingface/transformers@4.3.2` and name Whisper, a 2.99 GB download: `const speech = { model: "whisper-large-v3-turbo", modelsDir: "models" };`.
+
+Without that, Parakeet writes wrong text for those languages. It usually adds the warning `language_unsupported`, but it can miss one, so check `warnings` and do not rely on it.
+
+Save this as `transcribe.mjs`. It turns a recording into the same document as any other file, so `chunk`, `cite` and your search code need no change:
 
 ```js
 import { readFile } from "node:fs/promises";
-import { azureContentUnderstandingConverter, cite, convert } from "@clockgrove/groveconvert";
+import { cite, convert } from "@clockgrove/groveconvert";
+import {
+  installSpeechModel,
+  loadTranscriber,
+  transcriptionConverter,
+} from "@clockgrove/groveconvert/media";
 
-const azure = azureContentUnderstandingConverter({
-  endpointEnv: "AZURE_CU_ENDPOINT",
-  keyEnv: "AZURE_CU_KEY",
-  retention: "provider-terms", // you accept your Azure terms for the upload
+const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
+await installSpeechModel(speech); // downloads 673 MB the first time, then does nothing
+const transcriber = await loadTranscriber(speech);
+const recordings = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+
+const name = process.argv[2];
+const doc = await convert(await readFile(name), {
+  name,
+  converters: [recordings],
+  limits: { timeoutMs: 600_000 },
 });
-const name = process.argv[2]; // a WAV, MP3 or MP4 file
-const doc = await convert(await readFile(name), { name, converters: [azure], converter: azure.id });
 for (const s of doc.segments) {
   const anchors = doc.anchors.filter((a) => s.anchors.includes(a.id));
   console.log(cite(anchors), doc.markdown.slice(s.start, s.end));
 }
 ```
 
-This output is not from a live recording. It is the script run offline on the canned reply that the tests use, [azure-content.json](test/fixtures/hosted/azure-content.json), which holds two phrases:
-
 ```console
-$ node transcribe.mjs call.wav
-00:00:00–00:00:01 Hello
-00:00:01–00:00:02 World
+$ node transcribe.mjs phoebe.wav
+00:00:00–00:00:04 Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.
+00:00:05–00:00:07 It is certainly very like the old portrait.
 ```
 
-The result is the same document as for any other file, so `chunk`, `cite` and your search code need no change. A video also carries the Markdown the service writes around its transcript, such as the speakers and a list of key frames. A long recording needs more than the default 60 seconds: pass `limits: { timeoutMs }`. [docs/hosted.md](docs/hosted.md#audio-and-video) covers analyzers, resuming a job and cost.
+When you want only the words and their times, `transcribe` skips the document. Save this as `subtitles.mjs`, which writes an SRT file for a video or a recording:
+
+```js
+import { installSpeechModel, loadTranscriber, transcribe } from "@clockgrove/groveconvert/media";
+
+const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
+await installSpeechModel(speech);
+const transcriber = await loadTranscriber(speech);
+const source = { path: process.argv[2] };
+const { segments } = await transcribe(source, { transcriber, ffmpeg: process.env.FFMPEG });
+
+const time = (s) => new Date(s * 1000).toISOString().slice(11, 23).replace(".", ",");
+for (const [i, s] of segments.entries()) {
+  console.log(`${i + 1}\n${time(s.startS)} --> ${time(s.endS)}\n${s.text}\n`);
+}
+```
+
+```console
+$ node subtitles.mjs phoebe.wav
+1
+00:00:00,518 --> 00:00:04,278
+Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.
+
+2
+00:00:05,062 --> 00:00:07,222
+It is certainly very like the old portrait.
+```
+
+[docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own speech service. To send recordings to the cloud instead, [Azure Content Understanding](docs/hosted.md#audio-and-video) takes WAV, MP3 and MP4.
 
 ## Example, start to finish
 
@@ -123,7 +172,7 @@ curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fi
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
 ```
 
-No install scripts and no native build. The default install is about 116.9 MB in 137 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+No install scripts and no native build. The default install is about 117.4 MB in 138 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
 
 ### Find a word and cite it
 
@@ -206,7 +255,7 @@ Each entry in `segments` ties a range of `markdown` to the `anchors` it came fro
 
 ## Local or hosted
 
-Documents, images and captions convert on your machine. Nine hosted converters plug into the same call and return the same document format, for what the local engines do not do: audio and video, describing pictures, and a service's own OCR and layout. For documents, [Context.dev](https://docs.context.dev/parse/overview), for example, takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
+Everything but describing pictures can run on your machine. Nine hosted converters plug into the same call and return the same document format: for pictures and charts, for transcription in the cloud, and for a service's own OCR and layout. For documents, [Context.dev](https://docs.context.dev/parse/overview), for example, takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
 
 ```sh
 npm install context.dev@3.44.1
@@ -240,7 +289,7 @@ for (const doc of [local, hosted]) {
 | Source anchors | Page and position, slide, cells      | None                          |
 | Better at      | Digital files, and citing the source | Scans with columns or tables  |
 
-A hosted converter runs only when you name it. Choose by the job: Azure Content Understanding for audio and video; a vision model for pictures and charts; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
+A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
 
 ## Untrusted input
 
@@ -262,12 +311,13 @@ The npm package carries the same folder, so the skills in `node_modules/@clockgr
 - [docs/api.md](docs/api.md): `convert`, `estimate`, every option, limit and [error](docs/api.md#errors); [`available()` and `describe()`](docs/api.md#available-and-describe) say what can run on this machine.
 - [docs/formats.md](docs/formats.md): each format's engine, anchors, metadata, warnings, licence and size.
 - [docs/format.md](docs/format.md): every field of the document, and its JSON Schema.
-- [docs/hosted.md](docs/hosted.md): the hosted converters, by job: audio and video, pictures, scans.
+- [docs/media.md](docs/media.md): audio and video on your machine: speech models, subtitles, decoding, frames.
+- [docs/hosted.md](docs/hosted.md): the hosted converters, by job: pictures, scans, audio and video.
 - [docs/recipes.md](docs/recipes.md): transcripts, photos, charts, streams, validation, search, assets, [your own converter](docs/recipes.md#add-your-own-converter).
 
 ## Built on
 
-GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading: [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex with [Tesseract](https://github.com/tesseract-ocr/tesseract) (PDF layout, images and OCR); [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl (Office files, and the `pdf` converter); [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com) (XLSX and CSV); [unified](https://unifiedjs.com)'s mdast and hast tools (Markdown and HTML); [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader) (email); [media-captions](https://github.com/vidstack/media-captions) (captions); and [exifr](https://www.npmjs.com/package/exifr) (photo metadata). [docs/formats.md](docs/formats.md#licences-and-install-sizes) lists the licence of each.
+GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading: [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex with [Tesseract](https://github.com/tesseract-ocr/tesseract) (PDF layout, images and OCR); [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl (Office files, and the `pdf` converter); [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com) (XLSX and CSV); [unified](https://unifiedjs.com)'s mdast and hast tools (Markdown and HTML); [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader) (email); [media-captions](https://github.com/vidstack/media-captions) (captions); and [exifr](https://www.npmjs.com/package/exifr) (photo metadata). The speech models you can add run on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [Transformers.js](https://github.com/huggingface/transformers.js), and [FFmpeg](https://ffmpeg.org) decodes media. [docs/formats.md](docs/formats.md#licences-and-install-sizes) lists the licence of each.
 
 ## Version and license
 

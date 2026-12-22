@@ -135,6 +135,22 @@ test("the local examples run and use no network", () => {
   run("validate.mjs", [out]);
 });
 
+test("the transcription example says which model files are missing, and runs with them", () => {
+  const models = process.env.GROVECONVERT_TEST_MODELS;
+  if (!models) {
+    // The network is cut off, so the first download fails.
+    const r = spawnSync(process.execPath, ["--import", trap, "transcribe.mjs"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.match(r.stderr, /reason: 'download_failed'/);
+    return;
+  }
+  fs.symlinkSync(path.resolve(models), path.join(dir, "models"), "junction");
+  fs.copyFileSync(path.join(fixtures, "speech", "phoebe.wav"), path.join(dir, "talk.wav"));
+  assert.match(run("transcribe.mjs").stdout, /^00:00:00–00:00:07 Well, I don't wish/);
+});
+
 test("the hosted examples construct their converters and send nothing without a key", async () => {
   const { stderr } = run("hosted.mjs");
   assert.match(stderr, /1 pages, 1 requests, cost \$/);
