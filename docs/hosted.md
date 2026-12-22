@@ -1,6 +1,6 @@
 # Hosted converters
 
-GroveConvert converts documents, images and captions on your machine. Nine converters send a file to a hosted service instead, for what the local engines do not do: transcripts of audio and video, descriptions of pictures and charts, and a service's own OCR and layout analysis. Each returns the same [document format](format.md), so chunking, citing and search need no change.
+GroveConvert converts documents, images and captions on your machine, and [audio and video](media.md) once you add a speech model. Nine converters send a file to a hosted service instead: for descriptions of pictures and charts, which no local engine gives, for transcription in the cloud, and for a service's own OCR and layout analysis. Each returns the same [document format](format.md), so chunking, citing and search need no change.
 
 A hosted converter runs only from code, when you pass it in `converters` and name it in `converter`. The `groveconvert` command and its MCP server never use one. Until you name one the local converters run, and a type that only a hosted one accepts, such as audio, fails with `hosted_not_named`, whose `details` list the converters and say how to name one. With no hosted converter passed at all, such a type fails with `converter_missing`.
 
@@ -25,7 +25,7 @@ Start from the file you have and what you need from it.
 
 | Job                                                     | Input                           | Converter                                                                                                               | Anchors                        |
 | ------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Transcribe a recording, with timestamps                 | WAV, MP3, MP4                   | [`azureContentUnderstandingConverter`](#audio-and-video), the only one for audio and video                              | `{ startS, endS }`             |
+| Transcribe a recording in the cloud, with timestamps    | WAV, MP3, MP4                   | [`azureContentUnderstandingConverter`](#audio-and-video), the only hosted one for audio and video                       | `{ startS, endS }`             |
 | Describe pictures, charts and figures                   | PNG, JPEG, WebP, GIF, PDF pages | [`visionConverter`](#vision-models), with a model you choose                                                            | `{ page }`                     |
 | Read a scan or a hard layout, and cite the page         | PDF, PNG, JPEG, WebP, AVIF      | [`mistralOcrConverter`](#mistral-ocr), which has a known price per page                                                 | `{ page }`                     |
 | The same, inside a cloud account you already have       | PDF and images                  | [Azure Document Intelligence](#azure), [Google Document AI or Amazon Textract](#google-document-ai-and-amazon-textract) | `{ page }` or `{ page, bbox }` |
@@ -33,7 +33,7 @@ Start from the file you have and what you need from it.
 | A whole PDF or Office file as Markdown, with only a key | PDF, DOCX, PPTX, XLSX           | [`contextDevConverter` or `jinaReaderConverter`](#contextdev-and-jina-reader)                                           | None                           |
 | Zero data retention asked for on every request          | PDF, PNG, JPEG, WebP, GIF       | [`visionConverter`](#vision-models)                                                                                     | `{ page }`                     |
 
-Text in a scan, a screenshot or a photo needs no service: local OCR reads it. Reach for a hosted converter when the local result is not good enough, or when the job is not reading text at all, as with a recording or a chart.
+Text in a scan, a screenshot or a photo needs no service: local OCR reads it. Reach for a hosted converter when the local result is not good enough, or when the job is not reading text at all, as with a chart. A recording needs no service either: [a local speech model](media.md) transcribes it.
 
 For documents, [Context.dev](#contextdev-and-jina-reader) is a simple one to start with. It takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. It returns no anchors, so choose another service, such as Mistral OCR, when answers must cite a page. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
 
@@ -219,7 +219,7 @@ When the route reports what each reply cost (`usage.cost`, in US dollars; both r
 
 ## Audio and video
 
-`azureContentUnderstandingConverter` is the only converter that takes audio (WAV, MP3) and video (MP4). No local converter does, and neither does the command or the MCP server. It needs an Azure resource with Content Understanding, with the analyzer for the type you send configured on it, and no extra package. It picks the analyzer by type: `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video; set `analyzerId` to use your own.
+`azureContentUnderstandingConverter` is the only hosted converter that takes audio (WAV, MP3) and video (MP4). To transcribe on your own machine, and to read other types, see [media.md](media.md). It needs an Azure resource with Content Understanding, with the analyzer for the type you send configured on it, and no extra package. It picks the analyzer by type: `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video; set `analyzerId` to use your own.
 
 Set `AZURE_CU_ENDPOINT` to the resource's HTTPS origin and `AZURE_CU_KEY` to its key. Save this as `video.mjs`:
 
@@ -266,12 +266,12 @@ Key Frames
 
 What it returns:
 
-- **Audio:** one paragraph per transcript phrase, each with its own `{ startS, endS }` anchor, in seconds. The [README](../README.md#audio-and-video) shows one.
+- **Audio:** one paragraph per transcript phrase, each with its own `{ startS, endS }` anchor, in seconds. The [transcript recipe](recipes.md#transcribe-a-recording-with-timestamps) shows one.
 - **Video:** the Markdown the service writes for the video. Each cue of its transcript becomes a paragraph, with the speaker in front and the cue's time range as its anchor. A block outside the transcript gets the time range of the service's segment it belongs to, or of the whole video.
 - **Key frames:** the service names them in its Markdown, as above. Their images are not downloaded and are not assets.
 - **Metadata and warnings:** `mediaType` only, and no warnings. `estimate()` reports `pages: 1` with `pagesExact: false` and an unknown price.
 
-A recording takes longer than a page, so raise `limits: { timeoutMs }` above the default 60 seconds, and save the operation id so a timeout does not cost a second upload: see [Azure](#azure) and the [transcript recipe](recipes.md#transcribe-a-recording-with-timestamps). To search a transcript, pass the document to `chunk` like any other; `cite` writes a chunk's place as `00:01:05–00:02:10`. Other audio and video types, such as M4A and MOV, fail with `unsupported_media`.
+A recording takes longer than a page, so raise `limits: { timeoutMs }` above the default 60 seconds, and save the operation id so a timeout does not cost a second upload: see [Azure](#azure) and the [transcript recipe](recipes.md#transcribe-a-recording-with-timestamps). To search a transcript, pass the document to `chunk` like any other; `cite` writes a chunk's place as `00:01:05–00:02:10`. Other types, such as M4A and MOV, need the [local converter](media.md#transcribe).
 
 ## Azure
 

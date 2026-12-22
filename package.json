@@ -1,7 +1,7 @@
 {
   "name": "@clockgrove/groveconvert",
   "version": "1.4.0",
-  "description": "Convert documents, images, audio and video to Markdown with metadata and source anchors (page, slide, cell range, time). PDFs, Office files, email, web pages, captions and image OCR run locally; audio and video transcripts and picture descriptions use a hosted service you name.",
+  "description": "Convert documents, images, audio and video to Markdown with metadata and source anchors (page, slide, cell range, time). PDFs, Office files, email, web pages, captions and image OCR run locally, and so does speech to text for audio and video with a model you add; picture descriptions use a hosted service you name.",
   "keywords": [
     "pdf",
     "docx",
@@ -13,6 +13,9 @@
     "audio",
     "video",
     "transcript",
+    "transcription",
+    "subtitles",
+    "whisper",
     "multimodal",
     "citations",
     "rag",

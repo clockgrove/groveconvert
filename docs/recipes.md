@@ -72,7 +72,7 @@ $ node photo.mjs statement-scan.jpg
 
 ## Transcribe a recording with timestamps
 
-Audio (WAV, MP3) and video (MP4) convert only through the hosted `azureContentUnderstandingConverter`, which uploads the file to your Azure resource. [hosted.md](hosted.md#audio-and-video) says what it needs and returns. This script chunks the transcript for search and keeps the second to seek a player to. It saves the operation id, so a run that times out can start again without a second upload.
+To transcribe on your own machine, use the scripts in the [README](../README.md#audio-and-video). This recipe uses the cloud: `azureContentUnderstandingConverter` uploads a WAV, MP3 or MP4 file to your Azure resource. [hosted.md](hosted.md#audio-and-video) says what it needs and returns. The script chunks the transcript for search and keeps the second to seek a player to. It saves the operation id, so a run that times out can start again without a second upload.
 
 Save this as `transcript.mjs`:
 

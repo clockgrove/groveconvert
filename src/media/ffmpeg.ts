@@ -58,7 +58,15 @@ async function folderBytes(dir: string): Promise<number> {
   return total;
 }
 
-/** The plain runner: a fixed argv, no shell and an empty environment. */
+/**
+ * Empty but for one setting. A static glibc build of FFmpeg crashes on every MPEG transport stream: reading
+ * the stream's service name makes glibc load the host's character-set modules. Pointing it at a folder that
+ * does not exist stops that; at worst a name in an old character set is not converted.
+ */
+const ffmpegEnv: NodeJS.ProcessEnv =
+  process.platform === "linux" ? { GCONV_PATH: "/nonexistent" } : {};
+
+/** The plain runner: a fixed argv, no shell and no environment of the caller's. */
 export function ffmpegRunner(ffmpeg: string): FfmpegRunner {
   return async (job) => {
     const { signal, outputDir, maxOutputBytes, timeoutMs } = job;
@@ -84,7 +92,7 @@ export function ffmpegRunner(ffmpeg: string): FfmpegRunner {
           stdio: ["ignore", "ignore", "pipe"],
           shell: false,
           windowsHide: true,
-          env: {},
+          env: ffmpegEnv,
         });
         const log: Buffer[] = [];
         let logged = 0;

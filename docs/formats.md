@@ -4,15 +4,15 @@ What each converter reads, and the anchors, metadata and warnings the built-in o
 
 Where each kind of input runs:
 
-| Input                                               | Runs                                                                    | Anchors                     |
-| --------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------- |
-| Documents, slides, spreadsheets, email, web pages   | Local                                                                   | Page, slide, cells, section |
-| Images, for the text in them and photo metadata     | Local, by OCR                                                           | Page and position           |
-| Images and pages, for what a picture or chart shows | Hosted only: [`vision`](hosted.md#vision-models)                        | Page                        |
-| Captions                                            | Local                                                                   | Time range                  |
-| Audio and video                                     | Hosted only: [`azure-content-understanding`](hosted.md#audio-and-video) | Time range                  |
+| Input                                               | Runs                                                                                                                  | Anchors                     |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Documents, slides, spreadsheets, email, web pages   | Local                                                                                                                 | Page, slide, cells, section |
+| Images, for the text in them and photo metadata     | Local, by OCR                                                                                                         | Page and position           |
+| Images and pages, for what a picture or chart shows | Hosted only: [`vision`](hosted.md#vision-models)                                                                      | Page                        |
+| Captions                                            | Local                                                                                                                 | Time range                  |
+| Audio and video                                     | Local, with a [speech model](media.md) you add; or hosted, [`azure-content-understanding`](hosted.md#audio-and-video) | Time range                  |
 
-Local converters are built in: they need no key, open no connection, and are the ones the command and the MCP server use. The rows marked hosted in the table below upload the file, and run only when your code passes the converter and names it. [Audio, video and other types](#audio-video-and-other-types) says what has no local converter.
+Local converters are built in: they need no key, open no connection, and are the ones the command and the MCP server use. The rows marked hosted in the table below upload the file, and run only when your code passes the converter and names it. [Audio and video](#audio-and-video) convert here too, from code, with a speech model you add.
 
 Every converter writes `metadata.mediaType` and `producer`. Anchor ids are `a1`, `a2`, … in order of first use, and identical anchors share one id. A block before the first anchor point, such as text before the first heading, has no segment.
 
@@ -169,10 +169,11 @@ The input is parsed and written back with the fixed serializer, so its style cha
 
 ## Captions: WebVTT, SRT
 
-- **Anchors:** `{ startS, endS }` in seconds, one per cue. Each cue becomes a paragraph; line breaks inside a cue are kept.
+- **Anchors:** `{ startS, endS }` in seconds, one per cue. Each cue becomes a paragraph; line breaks inside a cue are kept. Character references such as `&#39;` are decoded, and a WebVTT voice puts the speaker in front of what they say.
+- **Plain segments:** when you want the cues rather than a document, use [`parseCaptions`](media.md#read-captions).
 - **Rolling captions:** automatic captions often show each line twice or more as it moves up the screen. When most cues repeat the end of the cue before, the repeated lines are left out, and so are cues with nothing new.
 - **Metadata:** `title` from a WebVTT `Title` header; `properties.cueCount`.
-- **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue.
+- **Warnings:** `caption_parse_error` with the line number. Parsing goes on past a bad cue. Text with no cue at all under a caption file's name fails with `convert_failed` and `reason: "not_captions"`.
 
 ## Plain text, source code, JSON, XML, YAML
 
@@ -200,11 +201,31 @@ To read a `.txt` file as Markdown, pass `hints: { mediaType: "text/markdown" }`.
 
 One `timeoutMs` covers the whole archive. For a large one, raise it, or unpack the archive and convert the files one by one.
 
-## Audio, video and other types
+## Audio and video
 
-No built-in converter reads audio or video. WAV, MP3 and MP4 are detected, and convert only through the hosted `azure-content-understanding` converter, which returns the transcript with `{ startS, endS }` anchors: see [hosted.md](hosted.md#audio-and-video). Without it they fail with `converter_missing`, or with `hosted_not_named` when it is passed but not named. A caption file for the same recording converts locally: see [Captions](#captions-webvtt-srt).
+No built-in converter reads audio or video, so the command and the MCP server do not take them. From code, pass one of these in `converters`:
 
-AVIF converts only through the hosted `mistral-ocr` converter. Any other type fails with `unsupported_media`, which names the type found: HEIC images, M4A audio and MOV video among them.
+- **`transcription`, local:** made by [`transcriptionConverter`](media.md#transcribe) from `@clockgrove/groveconvert/media`, with a speech model you add. It reads every type below.
+- **`azure-content-understanding`, hosted:** reads WAV, MP3 and MP4. See [hosted.md](hosted.md#audio-and-video).
+
+| Kind  | Types detected                                                                       |
+| ----- | ------------------------------------------------------------------------------------ |
+| Audio | WAV, MP3, M4A, AAC, AIFF, AMR, FLAC, OGG and Opus, CAF, WMA                          |
+| Video | MP4, MOV, WebM, MKV, AVI, WMV, FLV, MPEG, MPEG transport streams (TS, MTS), OGV, 3GP |
+
+What the `transcription` converter returns:
+
+- One paragraph for each segment of speech, as plain text, with the speaker in front when the transcriber names one.
+- **Anchors:** `{ startS, endS }`, in seconds from the start of the file.
+- **Metadata:** `language`.
+- **Assets:** none, or with `frames` set and `assets: true`, a video's frames, each with its time range.
+- **Warnings:** `no_audio` when the file has no sound; `language_unsupported` when the model does not know the language asked for.
+
+Without a converter for the type, a recording fails with `converter_missing`; with only hosted or paid ones that you did not name, with `hosted_not_named`. A caption file for the same recording converts with no model: see [Captions](#captions-webvtt-srt).
+
+## Other types
+
+AVIF converts only through the hosted `mistral-ocr` converter. Any other type fails with `unsupported_media`, which names the type found: HEIC images among them.
 
 ## Hosted converters
 

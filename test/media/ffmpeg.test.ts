@@ -271,6 +271,33 @@ test("links and other non-files that a run leaves behind are refused", {
   await assert.rejects(all(videoFrames(source, { ffmpeg: frame })), decodeFailed);
 });
 
+test("FFmpeg sees none of the caller's environment, and cannot load character-set modules", {
+  skip: process.platform !== "linux" && "the crash this prevents is glibc's",
+}, async () => {
+  const script = join(dir, "env.sh");
+  writeFileSync(script, "#!/bin/sh\n/usr/bin/env >&2\n", { mode: 0o755 });
+  const outputDir = join(dir, "env");
+  mkdirSync(outputDir);
+  const { stderr } = await ffmpegRunner(script)({
+    input: { path: speech },
+    outputDir,
+    maxOutputBytes: 1,
+    timeoutMs: 10_000,
+    args: () => [],
+  });
+  assert.match(stderr, /^GCONV_PATH=\/nonexistent$/m);
+  assert.doesNotMatch(stderr, /^(?:HOME|USER)=/m);
+});
+
+test("a small transport stream with a service name is read", { skip }, async () => {
+  const path = make(
+    "named.ts",
+    ...["-f", "lavfi", "-i", "color=size=64x64:duration=1", "-c:v", "mpeg2video"],
+    ...["-metadata", "service_name=Café", "-f", "mpegts"],
+  );
+  assert.equal((await probeMedia({ path }, { ffmpeg })).video?.width, 64);
+});
+
 test("the plain runner stops FFmpeg once it has written too much", { skip }, async () => {
   const run = ffmpegRunner(ffmpeg);
   const outputDir = join(dir, "too-much");

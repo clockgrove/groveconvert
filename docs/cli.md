@@ -1,6 +1,6 @@
 # The command and the MCP server
 
-Both convert with the built-in converters only, so nothing leaves the machine. They read documents, images and captions. They do not take audio or video, and do not describe pictures: those need a [hosted converter](hosted.md), called from code. They need Node 26 or later.
+Both convert with the built-in converters only, so nothing leaves the machine. They read documents, images and captions. They do not take audio or video, which take [a few lines of code](media.md), and do not describe pictures, which takes a [hosted converter](hosted.md). They need Node 26 or later.
 
 ## groveconvert
 

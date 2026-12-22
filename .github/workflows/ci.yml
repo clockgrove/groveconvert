@@ -47,8 +47,13 @@ jobs:
       - name: Install the locked dependencies
         run: corepack pnpm install --frozen-lockfile
 
+      - name: Install FFmpeg, which the media tests need
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+
       - name: Lint and type-check
         run: corepack pnpm check
 
       - name: Test
+        env:
+          GROVECONVERT_REQUIRE_FFMPEG: "1"
         run: corepack pnpm test

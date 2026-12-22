@@ -1,6 +1,6 @@
 ---
 name: groveconvert-hosted
-description: Sends files to cloud services through @clockgrove/groveconvert - audio and video (WAV, MP3, MP4) for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, and scans for cloud OCR and layout. Covers Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter or Vercel AI Gateway. Use when the user needs to transcribe audio or video, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, or hits hosted_not_named, converter_missing for audio or video, credential_missing, credential_rejected or no_zdr_host.
+description: Sends files to cloud services through @clockgrove/groveconvert - audio and video (WAV, MP3, MP4) for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, and scans for cloud OCR and layout. Covers Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter or Vercel AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
 license: MIT
 compatibility: Node.js 26 or later, ESM, network access and an account with the chosen service
 ---
@@ -11,7 +11,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 
 ## Before writing code
 
-1. **Try local first**, unless the user already chose a service. `convert(bytes, { name })` reads scans and photos of text with OCR at no cost. Look at the actual Markdown and warnings. Two jobs have no local converter, so they start here: audio and video, and describing what a picture or chart shows.
+1. **Try local first**, unless the user already chose a service. `convert(bytes, { name })` reads scans and photos of text with OCR at no cost, and the `groveconvert` skill shows how to transcribe audio and video on this machine. Look at the actual result and warnings. One job has no local converter, so it starts here: describing what a picture or chart shows.
 2. **Get the user's decision on the service.** Tell them the file is uploaded, to whom, and under which retention terms. A key already in the environment is not permission.
 3. **Never handle the key's value.** Converters take the *name* of an environment variable. Do not print it, write it to a file or ask for it in chat.
 
@@ -19,7 +19,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 
 | Need                                           | Factory                              | Default id                    |
 | ---------------------------------------------- | ------------------------------------ | ----------------------------- |
-| Audio and video transcripts with timestamps    | `azureContentUnderstandingConverter` | `azure-content-understanding` |
+| Cloud transcripts of audio and video           | `azureContentUnderstandingConverter` | `azure-content-understanding` |
 | Describe pictures, charts and figures          | `visionConverter`                    | `vision`                      |
 | Zero data retention requested on every call    | `visionConverter`                    | `vision`                      |
 | Scans to Markdown with a known price           | `mistralOcrConverter`                | `mistral-ocr`                 |
@@ -29,7 +29,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 | Layout and tables on AWS, one-page PDFs, images | `textractConverter`                 | `textract`                    |
 | Whole PDF, DOCX, PPTX or XLSX, no page anchors | `contextDevConverter`, `jinaReaderConverter` | `context-dev`, `jina-reader` |
 
-Audio and video have one choice, and it needs an Azure resource; say so before the user plans around it. For documents, if the user has no preference, Context.dev is a simple one to start with: it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. Suggest another when the user already has an account elsewhere, needs zero data retention, or must cite a page: Context.dev and Jina Reader return no page anchors.
+For audio and video there is one hosted choice, and it needs an Azure resource; the local converter needs no account and reads more types. For documents, if the user has no preference, Context.dev is a simple one to start with: it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. Suggest another when the user already has an account elsewhere, needs zero data retention, or must cite a page: Context.dev and Jina Reader return no page anchors.
 
 [references/services.md](references/services.md) has each one's install command, options, accepted types, anchor units and limits. Read the entry for the chosen service before writing its code.
 
