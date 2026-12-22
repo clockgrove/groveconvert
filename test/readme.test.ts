@@ -150,6 +150,7 @@ function runCommand(
   }
   const env = { ...process.env, ...extraEnv };
   delete env.MISTRAL_API_KEY;
+  delete env.OPENROUTER_API_KEY;
   if (key !== undefined) env.CONTEXT_API_KEY = key;
   const run = spawnSync(
     process.execPath,
