@@ -406,6 +406,37 @@ function removals(found: Set<string>, unsafe: Set<string>): Warning[] {
   return warnings;
 }
 
+/** Elements that show something or shape the page even when they are empty. */
+const kept =
+  /^(?:br|hr|img|svg|math|picture|video|audio|canvas|iframe|embed|object|input|select|textarea|button|option|optgroup|p|div|section|article|aside|main|header|footer|nav|address|blockquote|pre|figure|figcaption|h[1-6]|ul|ol|li|dl|dt|dd|table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th|form|fieldset|legend|details|summary|html|head|body)$/;
+
+/**
+ * Removes what shows nothing: comments, and links, spans and the like with no text in them. The next step looks
+ * past each of these for what follows it, so thousands in a row would take the square of their number.
+ */
+function prune(parent: HastRoot | Element): void {
+  if (isElement(parent) && parent.tagName === "pre") return;
+  const children: HastRoot["children"] = [];
+  for (const child of parent.children) {
+    if (child.type === "comment") continue;
+    let node: HastRoot["children"][number] = child;
+    if (isElement(child)) {
+      prune(child);
+      if (!kept.test(child.tagName)) {
+        const [only] = child.children;
+        if (!only) continue;
+        if (child.children.length === 1 && only.type === "text" && only.value.trim() === "")
+          node = only;
+      }
+    }
+    const last = children.at(-1);
+    const blank = node.type === "text" && node.value.trim() === "";
+    if (blank && last?.type === "text" && last.value.trim() === "") continue;
+    children.push(node);
+  }
+  parent.children = children as never;
+}
+
 /**
  * The Markdown blocks a piece of raw HTML shows, such as one written inside a Markdown file;
  * what is not shown or could run is removed as from an HTML page.
@@ -416,6 +447,7 @@ export function htmlFragment(html: string): { children: RootContent[]; warnings:
   const unsafe = new Set<string>();
   neutralise(hast, found, unsafe);
   reshapeTables(hast);
+  prune(hast);
   return {
     children: (toMdast(hast, { document: true }) as Root).children,
     warnings: removals(found, unsafe),
@@ -463,6 +495,7 @@ export function htmlToMdast(
   reshapeTables(hast);
   const ids: Array<Range & { id: string }> = [];
   collectIds(hast, ids);
+  prune(hast);
 
   const warnings = removals(found, unsafe);
   if (keptHidden) {
