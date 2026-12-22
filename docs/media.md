@@ -91,8 +91,10 @@ Choose by language:
 
 Whisper sometimes leaves out capitals and punctuation, and it does not run on Intel Macs.
 
+**Whisper can leave out speech on some x64 processors.** Without the VNNI instructions, as on AMD's EPYC 7763, a common server chip, its arithmetic overflows. In our tests there it kept 4 of 9 repeats of one sentence, and got 2.5% of the words wrong in 7 minutes of read English instead of 2.0%. The transcript then has the warning `speech_may_be_missing`. Where you see it, use Parakeet for the languages it knows.
+
 - `installSpeechModel({ model, modelsDir, onProgress, signal })` downloads what is missing from Hugging Face. Each file is pinned to a commit and a SHA-256 hash, and one that does not match is deleted.
-- `loadTranscriber({ model, modelsDir, device, onDevice })` checks that the files are there and returns a transcriber. The model loads at its first use and stays in memory, so load one transcriber and use it for every file. With `device: "auto"`, the default, it tries the machine's accelerator and falls back to the CPU; `onDevice` says which one ran.
+- `loadTranscriber({ model, modelsDir, device, onDevice })` checks that the files are there and returns a transcriber. The model loads at its first use and stays in memory, so load one transcriber and use it for every file. With `device: "auto"`, the default, it tries CUDA on Linux and DirectML on Windows, and falls back to the CPU; `onDevice` says which one ran. On a Mac it uses the CPU, because Core ML was slower for both models on the Apple silicon virtual machines we timed. A Mac of your own may differ: try `device: "coreml"`.
 - `speechModelInstalled({ model, modelsDir })` checks every hash. `speechModels` lists each model's files, size, licence and `revision`.
 
 Long recordings are not cut at fixed times. Whisper hears 30 seconds at once, and a sentence that a window cuts off is heard again, whole, in the next one. Parakeet hears one stretch of speech at a time, found by the Silero voice detector.
@@ -217,11 +219,11 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 | `input_refused`  | `output_too_large`, with `limit: "maxBytes"` | Raise `maxBytes`, or `maxInflatedBytes` for `convert`                      |
 | `input_refused`  | None, with `limit: "timeoutMs"`              | Raise `timeoutMs`                                                          |
 
-`transcribe` gives warnings rather than errors for two cases: `no_audio`, when a file has no sound and the transcript is empty, and `language_unsupported`, when the model does not know the language you passed, or when Parakeet was unsure of most words and so probably does not know the language it heard.
+`transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 
 ## Public declarations
 
-These TypeScript declarations cover `@clockgrove/groveconvert/media`. `Converter` and `Retention` come from the [package root](api.md#public-declarations), `Device` is `"auto" | "cpu"`, and `Provider` is `"cuda" | "coreml" | "dml" | "cpu"`.
+These TypeScript declarations cover `@clockgrove/groveconvert/media`. `Converter` and `Retention` come from the [package root](api.md#public-declarations), `Device` is `"auto" | "cpu" | "coreml"`, and `Provider` is `"cuda" | "coreml" | "dml" | "cpu"`.
 
 ```ts
 export interface FfmpegJob {

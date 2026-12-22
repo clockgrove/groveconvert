@@ -67,6 +67,7 @@ const samples = [
   ...hosted,
   ...fencedBlocks(read("docs/api.md")),
   ...fencedBlocks(read("docs/media.md")),
+  ...fencedBlocks(read("docs/capture.md")),
   ...recipes,
 ];
 /** The samples that load a speech model run where one is installed, as in the release suite. */
@@ -90,6 +91,7 @@ const claimed = [
   "console", // on a scan
   "sh", // --json
   "json", // what --json prints
+  "js", // a page by its address
   "sh", // npm install context.dev, and its key
   "js", // compare.mjs
 ];
@@ -138,6 +140,8 @@ function writeRecordings(dir: string) {
 const azureReply = pathToFileURL(
   path.join(repoRoot, "test", "support", "azure-content-reply.ts"),
 ).href;
+/** The sample that captures a page gets a recorded reply. */
+const captureReply = pathToFileURL(path.join(repoRoot, "test", "support", "capture-reply.ts")).href;
 const azureEnv = {
   AZURE_CU_ENDPOINT: "https://example.cognitiveservices.azure.com",
   AZURE_CU_KEY: "key",
@@ -281,7 +285,7 @@ test("every sample runs and prints what is shown", () => {
     if (models) fs.symlinkSync(path.resolve(models), path.join(dir, "models"), "junction");
 
     const runs = samples.filter((b) => b.lang === "console");
-    assert.equal(runs.length, 12);
+    assert.equal(runs.length, 13);
     for (const block of runs) {
       const [first, ...output] = block.body.trimEnd().split("\n");
       const command = /^\$ (.+)$/.exec(first as string)?.[1];
@@ -293,7 +297,9 @@ test("every sample runs and prints what is shown", () => {
       }
       const printed = sendsRecording(command)
         ? runCommand(command, dir, [azureReply], undefined, azureEnv)
-        : runCommand(command, dir);
+        : command.startsWith("node page.mjs ")
+          ? runCommand(command, dir, [captureReply], "key")
+          : runCommand(command, dir);
       assert.equal(printed.trimEnd(), output.join("\n"), command);
     }
   } finally {

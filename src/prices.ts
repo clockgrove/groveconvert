@@ -61,6 +61,12 @@ export const priceTable: readonly PriceEntry[] = [
     source: "https://docs.context.dev/parse/overview",
   },
   {
+    converter: "context-dev-capture",
+    model: "*",
+    usdPerPage: "unknown",
+    source: "https://www.context.dev/pricing",
+  },
+  {
     converter: "jina-reader",
     model: "*",
     usdPerPage: "unknown",

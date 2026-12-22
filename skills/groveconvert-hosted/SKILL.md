@@ -1,6 +1,6 @@
 ---
 name: groveconvert-hosted
-description: Sends files to cloud services through @clockgrove/groveconvert - audio and video (WAV, MP3, MP4) for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, and scans for cloud OCR and layout. Covers Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter or Vercel AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
+description: Sends files to cloud services through @clockgrove/groveconvert - audio and video (WAV, MP3, MP4) for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, scans for cloud OCR and layout, and web addresses for a browser to open and capture. Covers Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter or Vercel AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, wants a web page converted from its URL or a screenshot of it, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
 license: MIT
 compatibility: Node.js 26 or later, ESM, network access and an account with the chosen service
 ---
@@ -78,6 +78,34 @@ try {
 - **Keep `limits` the same between runs.** They are part of the cache key, so changing one makes a new paid request.
 - **Timeout:** `timeoutMs` (default 60 seconds) covers the whole call, polling included. After a timeout the service may still finish and bill the work.
 - **Mixed folders:** a named converter fails with `converter_missing` on types it does not accept. Name it only for those types and let the rest convert locally. Email attachments always convert locally: to send a scanned one, convert the email with `assets: true`, take the attachment's bytes from `assets` by its `sha256`, and convert those on their own.
+
+## Capture a web page
+
+`convert` takes no address. `contextDevCapture` has Context.dev open the page in a browser, and returns bytes that `convert` reads. The address goes to the service and a call can cost money, so the same consent applies; never send a private or signed link without asking.
+
+```js
+// capture.mjs
+import { ConvertError, convert } from "@clockgrove/groveconvert";
+import { contextDevCapture } from "@clockgrove/groveconvert/capture";
+
+const pages = contextDevCapture({ keyEnv: "CONTEXT_API_KEY" });
+try {
+  // Add { picture: "page" } for a PNG of the whole page in page.picture.
+  const page = await pages.capture(process.argv[2] ?? "https://example.com");
+  const doc = await convert(page.bytes, { hints: page.hints });
+  console.error(page.url, `${page.credits} credits`, page.warnings);
+  console.log(doc.markdown);
+} catch (error) {
+  if (!(error instanceof ConvertError)) throw error;
+  console.error(error.code, error.details);
+}
+```
+
+- **Pass `page.hints`.** Without them links stay incomplete and accents can break.
+- **A PDF or image at the address** comes back as the original file, in the same `bytes`.
+- **Check that it is the page.** A sign-in or error page that answers 200 looks like any other.
+- **`page_failed`** concerns one page (`details.reason`: `not_found`, `blocked`, `no_such_host`, `unreachable`, `unsupported_content`, `too_large`): report it and go on. **`service_failed`** with `credential_rejected`, `over_quota` or `unavailable` stops the batch; `timeout` does not.
+- **`picture_failed`** is a warning: the page is there and its picture is not.
 
 ## Retention
 

@@ -32,6 +32,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./media": "./src/media.ts",
+    "./capture": "./src/capture.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -52,6 +53,10 @@
       "./media": {
         "types": "./dist/media.d.ts",
         "default": "./dist/media.js"
+      },
+      "./capture": {
+        "types": "./dist/capture.d.ts",
+        "default": "./dist/capture.js"
       },
       "./package.json": "./package.json"
     }

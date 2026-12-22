@@ -237,7 +237,7 @@ What the `transcription` converter returns:
 - **Anchors:** `{ startS, endS }`, in seconds from the start of the file.
 - **Metadata:** `language`.
 - **Assets:** none, or with `frames` set and `assets: true`, a video's frames, each with its time range.
-- **Warnings:** `no_audio` when the file has no sound; `language_unsupported` when the model does not know the language asked for, or probably not the one it heard.
+- **Warnings:** `no_audio` when the file has no sound; `speech_may_be_missing` when Whisper ran on a [processor where it can leave out speech](media.md#speech-models); `language_unsupported` when the model does not know the language asked for, or probably not the one it heard.
 
 Without a converter for the type, a recording fails with `converter_missing`; with only hosted or paid ones that you did not name, with `hosted_not_named`. A caption file for the same recording converts with no model: see [Captions](#captions-webvtt-srt).
 

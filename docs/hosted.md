@@ -2,6 +2,8 @@
 
 GroveConvert converts documents, images and captions on your machine, and [audio and video](media.md) once you add a speech model. Nine converters send a file to a hosted service instead: for descriptions of pictures and charts, which no local engine gives, for transcription in the cloud, and for a service's own OCR and layout analysis. Each returns the same [document format](format.md), so chunking, citing and search need no change.
 
+To read a web page by its address, see [capture.md](capture.md).
+
 A hosted converter runs only from code, when you pass it in `converters` and name it in `converter`. The `groveconvert` command and its MCP server never use one. Until you name one the local converters run, and a type that only a hosted one accepts, such as audio, fails with `hosted_not_named`, whose `details` list the converters and say how to name one. With no hosted converter passed at all, such a type fails with `converter_missing`.
 
 - [Choose by the job](#choose-by-the-job)
@@ -457,6 +459,7 @@ const small = memoryCache(8);
 | `google-document-ai`          | `"unknown"` ([Google Document AI pricing](https://cloud.google.com/document-ai/pricing)).                                                                                                                                                                  |
 | `textract`                    | `"unknown"` ([Amazon Textract pricing](https://aws.amazon.com/textract/pricing/)).                                                                                                                                                                         |
 | `context-dev`                 | `"unknown"` per page.                                                                                                                                                                                                                                      |
+| `context-dev-capture`         | `"unknown"` per page; [capture.md](capture.md#what-it-costs) says what our tests used ([Context.dev pricing](https://www.context.dev/pricing)).                                                                                                            |
 | `jina-reader`                 | `"unknown"` per page.                                                                                                                                                                                                                                      |
 | `mistral-ocr`                 | By `model`, whatever the converter's `id`: $0.004 per page ($4 per 1,000 pages, OCR 4.1) for `mistral-ocr-latest`, `mistral-ocr-4-1` and `mistral-ocr-4`; from https://docs.mistral.ai/inference/pricing, read 2026-12-20. Any other model is `"unknown"`. |
 | `reducto`                     | `"unknown"`                                                                                                                                                                                                                                                |
