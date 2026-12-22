@@ -105,6 +105,36 @@ test("every chunk and segment of a document has its text", async () => {
   );
 });
 
+test("a paragraph of many lines keeps its place at every line end", async () => {
+  const comment =
+    "/* one two three four five six\n * seven eight nine ten eleven\n * twelve thirteen fourteen fifteen\n * sixteen seventeen eighteen\n */\n";
+  const block = `${"x".repeat(60)}\n`.repeat(6);
+  const cells = "| a | b |\n|-|-|\n| one<br>two three four | R&amp;D *five* six |\n";
+  const quote =
+    "> first line of it\n> second line of it\n> third [line](https://a.example/of) of it\n";
+  const words = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.join("") ?? "";
+  for (const [name, text] of [
+    ["a.txt", comment],
+    ["b.txt", block],
+    ["c.md", block],
+    ["d.md", quote],
+    ["e.md", cells],
+  ] as const) {
+    const doc = await convert(Buffer.from(text), { name });
+    for (const maxChars of [7, 20, 60, 130]) {
+      const chunks = chunk(doc, { maxChars });
+      assert.equal(
+        words(chunks.map((c) => c.plain).join("")),
+        words(markdownToText(doc.markdown)),
+        `${name} ${maxChars}`,
+      );
+      // A cut may fall inside the address of a link, or in a table's later rows.
+      if (name === "e.md" || maxChars < 60) continue;
+      for (const c of chunks) assert.equal(c.plain, markdownToText(c.text));
+    }
+  }
+});
+
 test("HTML becomes the text a browser shows", () => {
   const cases: [string, string][] = [
     [
