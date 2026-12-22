@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chunk, convert, htmlToText, markdownToText } from "../src/index.ts";
+import { parseMarkdown, plainTextOf } from "../src/plain.ts";
+
+test("Markdown becomes the text a reader sees", () => {
+  const cases: [string, string][] = [
+    ["R\\&D uses \\_\\_main\\_\\_", "R&D uses __main__"],
+    ["1\\. Definitions", "1. Definitions"],
+    ["## A *b* **c** `d` ~~e~~", "A b c d e"],
+    ["[site](https://a.example/x) and ![a cat](cat.png)", "site and a cat"],
+    ["one\ntwo\\\nthree", "one two\nthree"],
+    ["one\n\ntwo", "one\n\ntwo"],
+    ["- a\n- b\n  - c\n\n<!---->\n\n- d", "a\nb\nc\n\nd"],
+    ["- [x] done", "done"],
+    ["> quoted\n>\n> twice", "quoted\n\ntwice"],
+    ["```js\nconst a = 1;\n  b();\n```", "const a = 1;\n  b();"],
+    ["$x^2$ is a square", "x^2 is a square"],
+    ["| a | b |\n|-|-|\n| c \\| d | |\n| | *e* |", "a\tb\nc | d\n\te"],
+    ["Said[^1].\n\n[^1]: By her.", "Said.\n\nBy her."],
+    ["", ""],
+  ];
+  for (const [markdown, text] of cases) assert.equal(markdownToText(markdown), text, markdown);
+});
+
+test("rows cut from a table are read as rows", () => {
+  assert.equal(markdownToText("| 1 | R\\&D |\n| 2 | x \\| y | z |"), "1\tR&D\n2\tx | y\tz");
+  assert.equal(markdownToText("| only |"), "only");
+  assert.equal(markdownToText("|a| is a set"), "|a| is a set");
+});
+
+test("a line of a caption and the text of a log lose the marks that Markdown gives them", async () => {
+  const vtt = "WEBVTT\n\n00:01.000 --> 00:02.000\nFirst line of the cue\nand the second & last\n";
+  const cue = await convert(Buffer.from(vtt), { name: "a.vtt" });
+  assert.match(cue.markdown, /cue\\\n/);
+  assert.equal(markdownToText(cue.markdown), "First line of the cue\nand the second & last");
+  const log = "# started\n  *3* files\n\n    done | ok";
+  const doc = await convert(Buffer.from(log), { name: "a.log" });
+  assert.match(doc.markdown, /^```/);
+  assert.equal(markdownToText(doc.markdown), log);
+});
+
+test("any range of a document has its text, also from inside a block", () => {
+  const markdown = [
+    "Before **bold words that go on** R\\&D &amp; [a link](https://a.example/x).",
+    "> quoted\\\n> twice &#x1F600; end",
+    "```sh\n# not a heading\n  * nor a list\n```",
+    "| a | b |\n| - | - |\n| c | *d* |",
+  ].join("\n\n");
+  const plain = plainTextOf(parseMarkdown(markdown), markdown);
+  const between = (from: string, to: string) =>
+    plain(markdown.indexOf(from), markdown.indexOf(to) + to.length);
+  assert.equal(between("words", "\\&D"), "words that go on R&D");
+  assert.equal(between("a link", "/x)"), "a link");
+  assert.equal(between("twice", "end"), "twice \u{1F600} end");
+  assert.equal(between("# not", "a list"), "# not a heading\n  * nor a list");
+  assert.equal(between("  * nor", "| b |"), "  * nor a list\n\na\tb");
+  assert.equal(between("| c", "d* |"), "c\td");
+  // Every way to cut it in two keeps every word.
+  const words = plain().replace(/\s+/g, "");
+  for (let at = 0; at <= markdown.length; at++) {
+    assert.equal((plain(0, at) + plain(at)).replace(/\s+/g, ""), words, String(at));
+  }
+});
+
+test("every chunk and segment of a document has its text", async () => {
+  const rows = Array.from({ length: 200 }, (_, i) => `${i},item_${i}*`);
+  const doc = await convert(Buffer.from(["id,name", ...rows].join("\n")), { name: "a.csv" });
+  const text = chunk(doc, { maxChars: 300 }).map((c) => markdownToText(c.text));
+  assert.ok(text.length > 5);
+  assert.deepEqual(text.join("\n").split("\n"), [
+    "id\tname",
+    ...rows.map((r) => r.replace(",", "\t")),
+  ]);
+});
+
+test("HTML becomes the text a browser shows", () => {
+  const cases: [string, string][] = [
+    [
+      "<p>One <b>two</b></p><script>evil()</script><style>p{}</style>three<br>four",
+      "One two\n\nthree\nfour",
+    ],
+    ["x &lt; y &amp;&amp; z &gt; w &#39;q&#x27; &eacute;", "x < y && z > w 'q' é"],
+    ["if a < b then c > d", "if a < b then c > d"],
+    ["<ul><li>a<li>b</ul><p>c", "a\nb\n\nc"],
+    ["<table><tr><th>k<th>v<tr><td>1<td>2</table>", "k\tv\n1\t2"],
+    ['<a href="javascript:x()">go</a> <span hidden>no</span><p style="display:none">no</p>', "go"],
+    ["<div><p>open <i>and <b>never</i> closed", "open and never closed"],
+    ["*not* _marks_ 1. R&amp;D", "*not* _marks_ 1. R&D"],
+    ["<", "<"],
+    ["", ""],
+  ];
+  for (const [html, text] of cases) assert.equal(htmlToText(html), text, html);
+});
+
+test("HTML nested too deep for a tree still gives its text", () => {
+  const deep = `${"<div>".repeat(200_000)}a &amp; b<script>no()</script>`;
+  assert.equal(htmlToText(deep), "a & b");
+});

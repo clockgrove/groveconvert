@@ -1,11 +1,7 @@
 import type { Heading, Nodes } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmFromMarkdown } from "mdast-util-gfm";
-import { mathFromMarkdown } from "mdast-util-math";
-import { gfm } from "micromark-extension-gfm";
-import { math } from "micromark-extension-math";
 import type { Anchor, CanonicalDocument } from "./document.ts";
 import { ConvertError } from "./errors.ts";
+import { parseMarkdown, textOf } from "./plain.ts";
 
 /** What a top-level block of the Markdown is. */
 export type BlockKind = "heading" | "paragraph" | "list" | "table" | "code" | "quote" | "other";
@@ -66,24 +62,18 @@ const kinds: Partial<Record<Nodes["type"], BlockKind>> = {
   blockquote: "quote",
 };
 
-function textOf(node: Nodes): string {
-  if (node.type === "image") return node.alt ?? "";
-  if (node.type === "html") return "";
-  if ("value" in node) return node.value;
-  return "children" in node ? node.children.map((c) => textOf(c)).join("") : "";
-}
-
 function blocksOf(markdown: string): Block[] {
-  const tree = fromMarkdown(markdown, {
-    extensions: [gfm(), math()],
-    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
-  });
-  return tree.children.map((node) => ({
+  return parseMarkdown(markdown).children.map((node) => ({
     kind: kinds[node.type] ?? "other",
     start: node.position?.start.offset ?? 0,
     end: node.position?.end.offset ?? 0,
     ...(node.type === "heading"
-      ? { heading: { level: (node as Heading).depth, title: textOf(node).trim() } }
+      ? {
+          heading: {
+            level: (node as Heading).depth,
+            title: textOf(node).replace(/\s+/g, " ").trim(),
+          },
+        }
       : {}),
   }));
 }

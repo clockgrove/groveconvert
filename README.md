@@ -172,7 +172,7 @@ curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fi
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/benchmark/files/statement-scan.jpg
 ```
 
-No install scripts and no native build. The default install is about 117.4 MB in 138 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
+No install scripts and no native build. The default install is about 117.6 MB in 139 packages; most of it is LiteParse's prebuilt binary for your platform and the English OCR data.
 
 ### Find a word and cite it
 
@@ -317,7 +317,7 @@ The npm package carries the same folder, so the skills in `node_modules/@clockgr
 
 ## Built on
 
-GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading: [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex with [Tesseract](https://github.com/tesseract-ocr/tesseract) (PDF layout, images and OCR); [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl (Office files, and the `pdf` converter); [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com) (XLSX and CSV); [unified](https://unifiedjs.com)'s mdast and hast tools (Markdown and HTML); [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader) (email); [media-captions](https://github.com/vidstack/media-captions) (captions); and [exifr](https://www.npmjs.com/package/exifr) (photo metadata). The speech models you can add run on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [Transformers.js](https://github.com/huggingface/transformers.js), and [FFmpeg](https://ffmpeg.org) decodes media. [docs/formats.md](docs/formats.md#licences-and-install-sizes) lists the licence of each.
+GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading: [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex with [Tesseract](https://github.com/tesseract-ocr/tesseract) (PDF layout, images and OCR); [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl (Office files, and the `pdf` converter); [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com) (XLSX and CSV); [unified](https://unifiedjs.com)'s mdast and hast tools (Markdown and HTML); Mozilla's [Readability](https://github.com/mozilla/readability) (the article of a web page); [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader) (email); [media-captions](https://github.com/vidstack/media-captions) (captions); and [exifr](https://www.npmjs.com/package/exifr) (photo metadata). The speech models you can add run on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [Transformers.js](https://github.com/huggingface/transformers.js), and [FFmpeg](https://ffmpeg.org) decodes media. [docs/formats.md](docs/formats.md#licences-and-install-sizes) lists the licence of each.
 
 ## Version and license
 

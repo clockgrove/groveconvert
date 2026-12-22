@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><title>Retries - Kettle client</title><base href="/docs/v2/"></head><body>
+<div class="sidebar" role="navigation"><ul><li><a href="install">Install</a></li><li><a href="retries">Retries</a></li><li><a href="errors">Errors</a></li></ul></div>
+<main class="content"><h1>Retries</h1><p>The client tries a failed request again when the failure may pass by itself, such as a lost connection or a busy server. It never repeats a request that the server refused, because the answer would be the same.</p>
+<h2 id="settings">Settings</h2><table><thead><tr><th>Name</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>attempts</code></td><td>3</td><td>Most times one request is sent, the first included.</td></tr><tr><td><code>waitMs</code></td><td>200</td><td>Wait before the second attempt; it doubles after each one.</td></tr></tbody></table>
+<h2 id="example">Example</h2><p>Pass the settings when you make the client. They hold for every request that it sends, and one request can still replace them.</p>
+<pre><code class="language-js">const client = connect({
+  attempts: 5,
+  waitMs: 100,
+});</code></pre>
+<p>A request that fails on its last attempt throws the last error, with the number of attempts in <code>error.attempts</code>. See <a href="errors#codes">the list of codes</a> or go back to <a href="#settings">the settings</a>.</p></main><footer><p>Copyright. <a href="/terms">Terms of use</a> <a href="/privacy">Privacy</a></p><form><label>Subscribe to our newsletter <input name=e></label><button>Sign up</button></form></footer></body></html>

@@ -56,6 +56,7 @@ Every default converter is in the default install. For hosted converters, the SD
 | `xlsx`                        | default | XLSX, XLSM                                                            | `read-excel-file`                                                       | MIT                         | 2.9 MB                                                                                         |
 | `csv`                         | default | CSV, TSV                                                              | `papaparse`, `chardet`                                                  | MIT                         | 0.7 MB                                                                                         |
 | `html`                        | default | HTML                                                                  | `hast-util-from-html`, `hast-util-to-mdast`                             | MIT                         | 0.2 MB                                                                                         |
+| `article`                     | default | HTML, when named: its [main text](#the-article-of-a-web-page)         | `@mozilla/readability`                                                  | Apache-2.0                  | 0.2 MB                                                                                         |
 | `markdown`                    | default | Markdown                                                              | `mdast-util-*`, `micromark-extension-*`, `yaml`                         | MIT; ISC for `yaml`         | 1.2 MB                                                                                         |
 | `email`                       | default | EML, MSG                                                              | `postal-mime`, `@kenjiuno/msgreader`, `rtf-stream-parser`               | MIT-0; Apache-2.0; MIT      | 1.8 MB                                                                                         |
 | `captions`                    | default | WebVTT, SRT                                                           | `media-captions`                                                        | MIT                         | 0.2 MB                                                                                         |
@@ -149,7 +150,23 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 - **Tables:** a data table becomes a GFM table; blocks and lists in a cell go on one line. A layout table (`role="presentation"`, one that holds another table, or a single column of blocks) becomes the blocks in its cells. A caption goes above its table.
 - **Warnings:** `script_removed`, `hidden_text_removed`, `hidden_text_kept`, `unsafe_url_removed`.
 
-Links and image URLs stay in the Markdown. Nothing is fetched.
+Links and image URLs stay in the Markdown, as the page wrote them, or in full with `hints: { url }`, the page's address. Nothing is fetched.
+
+### The article of a web page
+
+A page converts whole by default. Name the `article` converter for its main text alone, without menus, adverts and footers:
+
+```js
+const doc = await convert(html, {
+  name: "page.html",
+  converter: "article",
+  hints: { url: "https://example.com/2026/story.html" },
+});
+```
+
+- It keeps one story, documentation page or thread, under the page's title as a heading. Mozilla's Readability, the engine of Firefox's reader view, picks the part to keep. The names of a thread's authors may be left out with the controls around each post.
+- **Metadata:** as above, with the author and date also read from the page's structured data, and the name of the site in `properties.site`.
+- **Warnings:** `no_article` when the page has no clear article, such as a home page made of links; all of it is then converted.
 
 ## Markdown
 

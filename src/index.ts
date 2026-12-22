@@ -19,6 +19,7 @@ export { convert } from "./convert.ts";
 export {
   anydocConverter,
   archiveConverter,
+  articleConverter,
   calendarConverter,
   captionsConverter,
   csvConverter,
@@ -86,3 +87,5 @@ export { chunk, cite, outline } from "./chunk.ts";
 export type { PageRanges } from "./pages.ts";
 export { AnchorBook } from "./anchors.ts";
 export { serialize, toMarkdownOptions } from "./serialize.ts";
+export { htmlToText } from "./converters/html.ts";
+export { markdownToText } from "./plain.ts";

@@ -22,6 +22,8 @@ The Markdown goes to standard output, and warnings go to standard error, each wi
 | `--pages <list>`                         | Converts only these pages, slides or sheets, such as `1-3,7,12-`.                                                   |
 | `--name <name>`                          | The file name to go by.                                                                                             |
 | `--encoding <label>`                     | The encoding of a text file, such as `windows-1252`.                                                                |
+| `--article`                              | Prints only the [article](formats.md#the-article-of-a-web-page) of a web page.                                      |
+| `--url <address>`                        | The address a web page came from, to write its links in full.                                                       |
 | `--tessdata <dir>`, `--language <codes>` | [OCR](api.md#ocr) in other languages, such as `eng+deu`.                                                            |
 | `--timeout <seconds>`                    | The time limit. Default 60.                                                                                         |
 | `--help`, `--version`                    |                                                                                                                     |

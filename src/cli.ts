@@ -26,6 +26,8 @@ Input:
   --pages <list>       pages, slides or sheets to convert, such as 1-3,7,12-
   --name <name>        file name to go by; its extension tells text formats apart
   --encoding <label>   encoding of a text file, such as windows-1252
+  --article            only the main text of a web page, without menus and footers
+  --url <address>      where a web page came from, to write its links in full
   --tessdata <dir>     folder of Tesseract data for OCR in other languages
   --language <codes>   OCR languages, such as eng+deu (needs --tessdata)
   --timeout <seconds>  time limit (default 60)
@@ -60,6 +62,8 @@ function read(argv: string[]) {
         pages: { type: "string" },
         name: { type: "string" },
         encoding: { type: "string" },
+        article: { type: "boolean" },
+        url: { type: "string" },
         tessdata: { type: "string" },
         language: { type: "string" },
         timeout: { type: "string" },
@@ -112,6 +116,9 @@ async function run(argv: string[]): Promise<number> {
   if ([v.json, v.outline, v.chunks].filter(Boolean).length > 1) {
     throw new UsageError("choose one of --json, --outline and --chunks");
   }
+  if (v.url !== undefined && !URL.canParse(v.url)) {
+    throw new UsageError("--url takes a whole address, such as https://example.com/page");
+  }
   const maxChars = wholeNumber("--max-chars", v["max-chars"]);
   if (maxChars !== undefined && !v.chunks) throw new UsageError("--max-chars needs --chunks");
 
@@ -120,7 +127,8 @@ async function run(argv: string[]): Promise<number> {
     ...options,
     ...(name === undefined ? {} : { name }),
     ...(v.pages === undefined ? {} : { pages: v.pages }),
-    ...(v.encoding === undefined ? {} : { hints: { encoding: v.encoding } }),
+    ...(v.article ? { converter: "article" } : {}),
+    hints: { encoding: v.encoding, url: v.url },
   });
   for (const line of warningsOf(doc, file)) console.error(line);
   let out = doc.markdown;
