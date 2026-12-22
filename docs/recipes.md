@@ -1,6 +1,22 @@
 # Recipes
 
-Each recipe runs on Node 26 or later with `@clockgrove/groveconvert` installed, as an `.mjs` file. Recipes that read a document use `guide.json` from the [format example](format.md#example). Recipes that convert a file use `notes.md` from the [README quick start](../README.md#quick-start).
+Each recipe runs on Node 26 or later with `@clockgrove/groveconvert` installed, as an `.mjs` file. Recipes that read a document use `guide.json` from the [format example](format.md#example). Recipes that convert a file use this one, saved as `notes.md`:
+
+```markdown
+---
+
+title: Release notes
+author: Ada Lovelace
+---
+
+# Install
+
+Run `npm install`.
+
+# Usage
+
+Call `convert()` on the file's bytes.
+```
 
 - [Handle errors](#handle-errors)
 - [Convert a large file from a stream](#convert-a-large-file-from-a-stream)
@@ -263,111 +279,6 @@ for (const w of skipped) console.warn(w.message);
 ```
 
 Assets with the same hash share one entry, so the file is written once per listing but holds the same bytes. An asset past `maxBytes`, or past `maxInflatedBytes` in total, is left out of the map and stays listed in `document.assets`. The document that lists it gets an `asset_over_limit` warning, and the conversion does not fail. Check `children` for the same warning on attachments.
-
-## Choose a hosted PDF converter
-
-Install `context.dev@3.44.1` for Context.dev. Jina Reader needs no extra package. Set the selected service's key in the named environment variable. Only the selected service receives the PDF. The same example works with DOCX, PPTX and XLSX files. Both services use their own retention terms.
-
-```js
-import { readFile } from "node:fs/promises";
-import {
-  contextDevConverter,
-  jinaReaderConverter,
-  convert,
-  estimate,
-} from "@clockgrove/groveconvert";
-
-const bytes = await readFile("document.pdf");
-const context = contextDevConverter({ keyEnv: "CONTEXT_API_KEY" });
-const jina = jinaReaderConverter({ keyEnv: "JINA_API_KEY" });
-const options = { converters: [context, jina], converter: "context-dev" }; // or "jina-reader"
-const plan = await estimate(bytes, options);
-console.log(plan.calls, plan.price); // 1, "unknown"
-const doc = await convert(bytes, options);
-console.log(doc.markdown, doc.metadata);
-```
-
-## Convert a scan with a hosted service
-
-By default, LiteParse reads scanned PDFs locally using the bundled English OCR data. You can convert a scan without uploading it.
-
-For hosted OCR, you can choose Mistral OCR, Reducto Parse or a vision model. Pass the available converters in `converters`. Only the one you name in `converter` uploads the file. Each reads its key from the environment variable you name in `keyEnv`. See [api.md](api.md#hosted-converters).
-
-```js
-import { readFile } from "node:fs/promises";
-import {
-  convert,
-  estimate,
-  mistralOcrConverter,
-  reductoConverter,
-  visionConverter,
-} from "@clockgrove/groveconvert";
-
-const bytes = await readFile("scan.pdf");
-
-// Mistral OCR: MISTRAL_API_KEY must be set when convert runs.
-const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY", retention: "provider-terms" });
-const plan = await estimate(bytes, { converters: [mistral], converter: "mistral-ocr" });
-console.log(plan.calls, plan.price); // 1, and { usd, source, read } or "unknown"
-const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
-
-// Reducto Parse returns block locations and figure assets for PDFs.
-const reducto = reductoConverter({ keyEnv: "REDUCTO_API_KEY", retention: "provider-terms" });
-const parsed = await convert(bytes, { converters: [reducto], converter: "reducto" });
-console.log(parsed.anchors, parsed.assets);
-
-// A vision model through OpenRouter; the model is your choice. Requests ask for zero data
-// retention by default (retention: "zero"), so the model needs a host that offers it;
-// openai/gpt-5-mini has one. Pass retention: "provider-terms" to accept the host's own terms.
-const vision = visionConverter({
-  route: "openrouter",
-  model: "openai/gpt-5-mini",
-  keyEnv: "OPENROUTER_API_KEY",
-});
-const viaVision = await convert(bytes, { converters: [vision], converter: "vision" });
-console.log(doc.producer.leavesMachine, viaVision.markdown);
-```
-
-`estimate` makes no request. The same bytes and options converted again come from the cache; pass `force: true` to ask again. A missing key rejects with `credential_missing` before any request.
-
-## Convert with Azure
-
-Set the endpoint and key variables below to the HTTPS resource origins and keys for your Azure services. Install the [Document Intelligence peer](api.md#azure) for the PDF example. Content Understanding needs an analyzer configured for video on the resource.
-
-```js
-import { readFile } from "node:fs/promises";
-import {
-  azureContentUnderstandingConverter,
-  azureDocumentIntelligenceConverter,
-  convert,
-} from "@clockgrove/groveconvert";
-
-const layout = azureDocumentIntelligenceConverter({
-  endpointEnv: "AZURE_DI_ENDPOINT",
-  keyEnv: "AZURE_DI_KEY",
-  retention: "provider-terms",
-});
-const scan = await convert(await readFile("scan.pdf"), {
-  converters: [layout],
-  converter: layout.id,
-  assets: true,
-});
-console.log(scan.document.markdown, scan.assets.size);
-
-const video = azureContentUnderstandingConverter({
-  endpointEnv: "AZURE_CU_ENDPOINT",
-  keyEnv: "AZURE_CU_KEY",
-  retention: "provider-terms",
-  onOperationId: (id) => console.log("Video operation", id),
-});
-const doc = await convert(await readFile("clip.mp4"), {
-  converters: [video],
-  converter: video.id,
-});
-console.log(doc.markdown, doc.segments, doc.anchors);
-```
-
-If conversion times out after submission, pass the saved id as `operationId` in the factory options and run the same example again for that file. Azure can return the result while the operation is still available.
 
 ## Add your own converter
 

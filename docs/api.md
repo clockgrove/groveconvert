@@ -86,7 +86,7 @@ interface Estimate {
 | `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry).                                                             |
 | `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                                                                                   |
 | `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).                                                                      |
-| `cache`      | `ConversionCache` | Where results of non-deterministic converters are kept. Default: one in-memory cache per process. See [Hosted converters](#caching).                             |
+| `cache`      | `ConversionCache` | Where results of non-deterministic converters are kept. Default: one in-memory cache per process. See [Hosted converters](hosted.md#caching).                    |
 | `force`      | `boolean`         | Runs a non-deterministic converter again even when the cache holds a result, and replaces it.                                                                    |
 | `pages`      | `string`          | The pages, slides or sheets to convert, such as `"1-3,7,12-"`, counted from 1. See [Part of a file](#part-of-a-file).                                            |
 | `signal`     | `AbortSignal`     | Cancels the call, which rejects at once with the signal's reason. The worker is ended as at [`timeoutMs`](#isolation); a request to a hosted service is stopped. |
@@ -196,7 +196,7 @@ class ConvertError extends Error {
 | `invalid_input`      | A converter option is invalid, such as a `retention` value, or a Mistral OCR or Reducto converter built without `retention: "provider-terms"`                                                                                                                                                  | `converter`, `option`                                                                                                                                                                                                                                                                                                               |
 | `credential_missing` | A credential variable or Azure’s `endpointEnv` is unset or empty. No request was made                                                                                                                                                                                                          | `converter`; `keyEnv` (the name, never the value) when it is a conventional name                                                                                                                                                                                                                                                    |
 
-A hosted converter turns a request failure into `convert_failed` with the key removed from the message. When the service refuses the key (HTTP 401 or 403), the message names the variable in your `keyEnv`, not the service's own text. [Hosted converters](#hosted-converters) covers `hosted_not_named` and `credential_missing`.
+A hosted converter turns a request failure into `convert_failed` with the key removed from the message. When the service refuses the key (HTTP 401 or 403), the message names the variable in your `keyEnv`, not the service's own text. [hosted.md](hosted.md) covers `hosted_not_named` and `credential_missing`.
 
 `errorCodes` exports the codes as an array.
 
@@ -277,215 +277,35 @@ describe(options?: { converters?: Converter[] }): Promise<MediaTypeRoute[]>
 
 `describe()` returns, for each media type a built-in converter accepts, `{ mediaType, converter, candidates }`: `converter` is what `convert()` picks without a named converter (absent when none can run), and `candidates` lists every converter that accepts the type, in order. `describe({ converters })` adds your converters, such as hosted ones, after the built-ins, as `convert` does. Each route also has `hosted`, the ids of the candidates that leave the machine; `converter` is never one of them.
 
-```ts
-const { missing } = await available();
-// [] after a plain install
-const routes = await describe();
-// [{ mediaType: "application/pdf", converter: "liteparse", candidates: ["liteparse", "pdf"], hosted: [] }, ...]
+Save this as `peers.mjs`:
+
+```js
+import { available, describe } from "@clockgrove/groveconvert";
+
+const { converters, missing } = await available();
+console.log(converters.join(", "));
+for (const peer of missing) console.log(peer.install, peer.error);
+
+const pdf = (await describe()).find((route) => route.mediaType === "application/pdf");
+console.log(pdf);
+```
+
+After a plain install it prints no missing package:
+
+```console
+$ node peers.mjs
+markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email, text, calendar, archive
+{
+  mediaType: 'application/pdf',
+  converter: 'liteparse',
+  candidates: [ 'liteparse', 'pdf' ],
+  hosted: []
+}
 ```
 
 ## Hosted converters
 
-Nine converters send the file to a hosted service. They are not built in: you construct them and pass them in `converters`. They run only when `converter` names them. Otherwise the local converters run, and when only hosted ones accept the type the call fails with `hosted_not_named`, whose `details.hint` says how to name one and `details.converters` lists them. All set `leavesMachine`, `paid` and, because the reply varies, `deterministic: false`. A result's `producer.leavesMachine` is true when the content was sent off the machine, and `producer.retention` records the terms that applied (`"zero"` or `"provider-terms"`); local converters record none.
-
-Each hosted factory `fooConverter` takes `FooOptions`, based on `HostedOptions`. Credential fields end in `Env` and hold environment variable names. Use `keyEnv` for a single key or token. Textract has separate `accessKeyIdEnv`, `secretAccessKeyEnv` and optional `sessionTokenEnv` fields. Both Azure services also take `endpointEnv`.
-
-The SDK install examples use the tested minimum versions. Each optional SDK accepts compatible updates under its npm caret range. For example, `reductoai@^0.22.0` accepts patches in the 0.22 line, and `ai@^7.1.15` accepts stable releases from 7.1.15 up to but excluding 8.0.0.
-
-| Option      | Meaning                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `keyEnv`    | Required. The name of the environment variable that holds the key. It is read when `convert` runs, not before.                             |
-| `fetch`     | The `fetch` used for every request; default the global one. Inject it to route or fake requests.                                           |
-| `retention` | `"zero"` or `"provider-terms"`. Defaults and support depend on the converter. An invalid value fails at construction with `invalid_input`. |
-
-If any required credential variable is unset or empty, `convert` rejects with `credential_missing` (`details.converter`, `details.keyEnv`) before any request. A `keyEnv` that is not a valid variable name fails at construction. Errors name `keyEnv` only when it is a conventional name (`^[A-Z][A-Z0-9_]*$`), in case a key was passed as `keyEnv` by mistake; for any other value the message says that the given `keyEnv` is not a set environment variable and `details` has no `keyEnv`. The key's value never appears in an error, in `describe()` output or in a log; an SDK error becomes `convert_failed` with the key redacted and no `cause`. A key the service refuses (HTTP 401 or 403) gives `convert_failed` with `details.reason: "credential_rejected"`.
-
-A service that is busy is asked again up to three times: after HTTP 429 for any request, and after 503 only for one that reads, since a submission may already have been accepted and charged. The wait is the reply's `Retry-After`, or half a second that doubles, and never passes `timeoutMs`.
-
-When `vision` cannot read some of the pages, the rest are returned with a `page_failed` warning for each. After two failures in a row it stops sending. The call fails only when no page could be read or the key is refused. A result with `page_failed` is not cached.
-
-`estimate()` runs no request. For a hosted converter it adds `calls`, the requests a conversion would make, and `price`, either `{ usd, source, read }` (the cost for the page count, the vendor page it came from and the date it was read) or `"unknown"`. Prices come from `priceTable`, a checked-in array of `PriceEntry` (`converter`, `model`, `usdPerPage`, `source`, `read`, `note`). A rate is entered only from a vendor page that was read:
-
-| Row                           | Rate                                                                                                                                                                                                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `azure-document-intelligence` | `"unknown"` for the layout model.                                                                                                                                                                                                                          |
-| `azure-content-understanding` | `"unknown"` for every analyzer.                                                                                                                                                                                                                            |
-| `google-document-ai`          | `"unknown"` ([Google Document AI pricing](https://cloud.google.com/document-ai/pricing)).                                                                                                                                                                  |
-| `textract`                    | `"unknown"` ([Amazon Textract pricing](https://aws.amazon.com/textract/pricing/)).                                                                                                                                                                         |
-| `context-dev`                 | `"unknown"` per page.                                                                                                                                                                                                                                      |
-| `jina-reader`                 | `"unknown"` per page.                                                                                                                                                                                                                                      |
-| `mistral-ocr`                 | By `model`, whatever the converter's `id`: $0.004 per page ($4 per 1,000 pages, OCR 4.1) for `mistral-ocr-latest`, `mistral-ocr-4-1` and `mistral-ocr-4`; from https://docs.mistral.ai/inference/pricing, read 2026-12-20. Any other model is `"unknown"`. |
-| `reducto`                     | `"unknown"`                                                                                                                                                                                                                                                |
-| `vision:vercel-ai-gateway`    | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |
-| `vision:openrouter`           | `"unknown"`: vision models are priced per token, not per page; the cost depends on the reply.                                                                                                                                                              |
-
-### Azure
-
-Both [Azure converters](recipes.md#convert-with-azure) take `AzureOptions`, which extends `HostedOptions`. Set `retention: "provider-terms"` explicitly. Each request uses the key in `keyEnv` and the HTTPS resource origin in `endpointEnv`. Supply variable names only. The origin can end in a slash and must have no credentials, resource path, query or fragment.
-
-- `azureDocumentIntelligenceConverter(options: AzureDocumentIntelligenceOptions)` has id `azure-document-intelligence`. Install `npm install @azure-rest/ai-document-intelligence@1.1.0`. The SDK sends the file to `prebuilt-layout` for Markdown and figures. Pass `assets: true` to `convert` to download figure bytes.
-- `azureContentUnderstandingConverter(options: AzureContentUnderstandingOptions)` has id `azure-content-understanding` and uses REST with no optional peer. It selects `prebuilt-documentSearch` for PDFs and images, `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video. Set `analyzerId` to use a different analyzer on the resource. Use 1–64 ASCII letters, digits, periods, underscores or hyphens. Audio and video transcripts have time anchors for individual WebVTT cues. Missing phrases appear in chronological order.
-
-Use the optional `onOperationId(id)` callback to save the id after submission. To resume, construct the same converter with `operationId` and pass the original input. This polls the existing operation without uploading or invoking the callback again. Polling honors `Retry-After`, defaults to two seconds and stops at `limits.timeoutMs`. A cache hit skips submission, polling and the callback. Use `force: true` to bypass it. Cache keys include the environment variable names, analyzer or model and any operation id. Use a separate cache or force conversion if you change resources under the same variable names.
-
-For Azure, `estimate` reports the minimum request count in `calls`. A new analysis takes two requests (submission and the first poll). Resuming takes one poll. Further polls and figure downloads can increase the total. TIFF, audio and video return `pages: 1` with `pagesExact: false`. A multipage TIFF can therefore be submitted before the converter checks `maxPages` against the result.
-
-### Google Document AI and Amazon Textract
-
-Install the SDK for the service you use.
-
-```sh
-npm install @google-cloud/documentai@10.4.1
-npm install @aws-sdk/client-textract@3.1194.0
-```
-
-Both converters accept PDF, PNG and JPEG. Each sends the whole file in one synchronous request and requires `retention: "provider-terms"`. Provider size and page limits apply. Use a single-page PDF for Textract. Both support optional `fetch` and `id` overrides. Neither SDK searches for credentials.
-
-`googleDocumentAiConverter(options: GoogleDocumentAiOptions)` defaults to the id `google-document-ai`. Set `processor` to the resource name of a Layout Parser processor, optionally ending in `/processorVersions/VERSION`. Its location selects the regional endpoint. Put a current OAuth access token in the variable named by `keyEnv`. The converter does not refresh it.
-
-```ts
-import { readFile } from "node:fs/promises";
-import { convert, googleDocumentAiConverter } from "@clockgrove/groveconvert";
-
-const google = googleDocumentAiConverter({
-  processor: "projects/PROJECT/locations/us/processors/PROCESSOR",
-  keyEnv: "DOCUMENT_AI_TOKEN",
-  retention: "provider-terms",
-});
-const doc = await convert(await readFile("scan.pdf"), {
-  converters: [google],
-  converter: google.id,
-});
-```
-
-`textractConverter(options: TextractOptions)` defaults to the id `textract`. It calls `AnalyzeDocument` with `LAYOUT` and `TABLES` in the specified AWS `region`. Name the access key ID and secret access key variables. Include `sessionTokenEnv` for temporary credentials and omit it for long-lived keys.
-
-```ts
-import { readFile } from "node:fs/promises";
-import { convert, textractConverter } from "@clockgrove/groveconvert";
-
-const aws = textractConverter({
-  region: "us-west-2",
-  accessKeyIdEnv: "TEXTRACT_ACCESS_KEY_ID",
-  secretAccessKeyEnv: "TEXTRACT_SECRET_ACCESS_KEY",
-  sessionTokenEnv: "TEXTRACT_SESSION_TOKEN",
-  retention: "provider-terms",
-});
-const doc = await convert(await readFile("scan.pdf"), { converters: [aws], converter: aws.id });
-```
-
-Both return [anchored text and tables](formats.md#hosted-layout-analysis).
-
-### Reducto Parse
-
-```sh
-npm install reductoai@0.22.0
-```
-
-```ts
-reductoConverter(options: ReductoOptions): Converter
-```
-
-Pass `keyEnv` and `retention: "provider-terms"` to accept your Reducto account's retention terms. Any other retention value or omission fails at construction with `invalid_input`. The optional `fetch` lets you supply the HTTP transport, for example to replay responses in tests.
-
-Name `converter: "reducto"` to send a PDF. The estimate counts two calls, one upload and one Parse request. Downloading a result or individual figure crops can require additional requests. See the [scan example](recipes.md#convert-a-scan-with-a-hosted-service).
-
-### Context.dev and Jina Reader
-
-```ts
-contextDevConverter(options: ContextDevOptions): Converter
-jinaReaderConverter(options: JinaReaderOptions): Converter
-```
-
-Both accept PDF, DOCX, PPTX and XLSX uploads and take `HostedOptions` plus an optional `id` (default `"context-dev"` or `"jina-reader"`, respectively). Only `keyEnv` is required. Both default to `retention: "provider-terms"` and reject `"zero"` at construction with `invalid_input`. Each estimates one request at an unknown price and counts PDF pages locally. For Office files, both report `pages: 1` and `pagesExact: false`. A cache miss uploads the entire file in one POST.
-
-- Run `npm install context.dev@3.44.1` for [Context.dev Parse](https://docs.context.dev/parse/overview). The SDK sends raw bytes with the detected file extension and enables OCR only for PDFs. Its [ParseHandleResponse](https://unpkg.com/context.dev@3.44.1/resources/parse.d.ts) specifies GitHub Flavored Markdown in `markdown`. The response's `type` becomes `metadata.properties.type`.
-- [Jina Reader](https://r.jina.ai/docs) uses the runtime's `fetch` without an SDK. It posts a base64 PDF in the JSON field `pdf` or Office bytes in the multipart field `file` to `https://r.jina.ai/`. It accepts no URL. [Reader’s upload guide](https://github.com/jina-ai/reader/blob/main/cookbooks.md#pdf-and-office-files) describes its server-side use of LibreOffice for Office files. GroveConvert reads Markdown from `data.content`. Nonempty `data.title` and `data.description` become `metadata.title` and `metadata.properties.description`.
-
-See the [PDF example](recipes.md#choose-a-hosted-pdf-converter) for selecting one service.
-
-### Mistral OCR
-
-```sh
-npm install @mistralai/mistralai@4.2.0
-```
-
-```ts
-mistralOcrConverter(options: MistralOcrOptions): Converter
-```
-
-| Option            | Meaning                                       |
-| ----------------- | --------------------------------------------- |
-| `keyEnv`, `fetch` | As above.                                     |
-| `retention`       | Required to be `"provider-terms"`; see below. |
-| `model`           | OCR model; default `"mistral-ocr-latest"`.    |
-| `id`              | Converter id; default `"mistral-ocr"`.        |
-| `serverURL`       | API base URL; default the SDK's.              |
-
-It accepts PDF, PNG, JPEG, WebP and AVIF, in one request (`calls: 1`). Each page's Markdown is one `{ page }` anchor, 1-based. Images the service finds become assets, anchored on their page with a `bbox` in PDF points when the service gives a position; the bytes come back with `assets: true`. An image that came without bytes gives `image_missing`, one over `maxBytes` gives `asset_over_limit`. Pages past `maxPages` are dropped.
-
-The file goes to the Mistral API. How long Mistral keeps it follows the terms of your Mistral account; its API has no per-request retention flag, so the converter cannot ask for zero data retention. It therefore requires `retention: "provider-terms"`; without it, or with `"zero"`, construction fails with `invalid_input` naming the option.
-
-### Vision models
-
-```sh
-npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109
-```
-
-```ts
-visionConverter(options: VisionOptions): Converter
-```
-
-| Option            | Meaning                                                                                                                 |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `keyEnv`, `fetch` | As above.                                                                                                               |
-| `route`           | Required. `"vercel-ai-gateway"` (`https://ai-gateway.vercel.sh/v1`) or `"openrouter"` (`https://openrouter.ai/api/v1`). |
-| `model`           | Required. The model id as the route names it. The model is yours to choose; none is built in.                           |
-| `id`              | Converter id; default `"vision"`.                                                                                       |
-| `dpi`             | Resolution of rendered pages; default 150.                                                                              |
-
-It accepts PDF, PNG, JPEG, WebP and GIF. Each reply is Markdown, anchored by page. The prompt asks for an italic description line only for a figure on the page (a chart, diagram, photograph or drawing), and for no line when there is none.
-
-Each PDF page is rendered to an image and sent alone, which uses LiteParse (`@llamaindex/liteparse`, see [formats.md](formats.md#pdf-and-images-with-liteparse)). Each reply is anchored by the page LiteParse rendered; a page it could not render is not sent and gets a `page_not_rendered` warning. An image is sent as it is. `estimate()` reports `calls: 1` for an image, else one per page. The prompt is exported as `visionPrompt`; a change to it comes with a new `revision`.
-
-With `retention: "zero"` (the default) every request asks the route for zero data retention, with no provider pinned: on the Vercel AI Gateway `providerOptions.gateway.zeroDataRetention: true`, on OpenRouter `provider.zdr: true`. A model the route cannot serve with zero data retention fails with `unavailable` and `details.reason: "no_zdr_host"`; choose one that it can, or pass `retention: "provider-terms"`. With `"provider-terms"` requests carry no retention requirement, so a model served only by hosts that retain data converts, and the provider's and host's own retention terms apply. `openai/gpt-5-mini`, the model in these examples, has zero-data-retention hosts on both routes.
-
-When the route reports what each reply cost (`usage.cost`, in US dollars; both routes do), the sum is recorded in the document's `metadata.properties.costUsd`, but only when every reply reported one. A cached result keeps the cost and the `producer` of the conversion that produced it.
-
-```ts
-import { readFile } from "node:fs/promises";
-import { convert, estimate, mistralOcrConverter, visionConverter } from "@clockgrove/groveconvert";
-
-const mistral = mistralOcrConverter({ keyEnv: "MISTRAL_API_KEY", retention: "provider-terms" });
-const vision = visionConverter({
-  route: "openrouter",
-  model: "openai/gpt-5-mini", // has zero-data-retention hosts on both routes
-  keyEnv: "OPENROUTER_API_KEY",
-});
-
-const bytes = await readFile("scan.pdf");
-const { calls, price } = await estimate(bytes, { converters: [mistral], converter: "mistral-ocr" });
-const doc = await convert(bytes, { converters: [mistral], converter: "mistral-ocr" });
-```
-
-### Caching
-
-A converter that is not deterministic is cached, so the same input does not cost twice. The key is `cacheKey({ source, converter, revision, options })`: the sha256 of the input, the converter id, its `revision`, and a hash of the converter's own options (`model`, `retention`, and for vision `route`), the `hints`, the `ocr` options, the `limits` other than `timeoutMs` and `maxMemoryMb`, `pages`, and whether assets were asked for. A hit is returned without a request, so it needs no key. `force: true` converts again and replaces the entry. `estimate` is never cached.
-
-The default is one in-memory cache per process, holding 64 entries. Pass `cache` to use another:
-
-```ts
-import { directoryCache, memoryCache } from "@clockgrove/groveconvert";
-
-await convert(bytes, {
-  converters: [mistral],
-  converter: "mistral-ocr",
-  cache: directoryCache("./ocr-cache"),
-});
-const small = memoryCache(8);
-```
-
-`directoryCache(dir)` keeps one `<key>.json` file per result in `dir`, created if missing; an unreadable file is a miss. A `ConversionCache` is `{ get(key), set(key, { document, assets? }) }`, both async.
+Nine converters send the file to a hosted service. They run only when you pass them in `converters` and name one in `converter`. [hosted.md](hosted.md) covers each service, its options, keys, retention, prices and caching.
 
 ## Chunks, outlines and citations
 
@@ -515,7 +335,7 @@ These work on any canonical document, just converted or read back from a store.
 | `serialize(tree)`                                                                                                                                                                                                                                        | Writes an mdast tree as Markdown and returns `{ markdown, segments }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `toMarkdownOptions`                                                                                                                                                                                                                                      | The fixed `mdast-util-to-markdown` options `serialize` uses.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `azureDocumentIntelligenceConverter`, `azureContentUnderstandingConverter`, `googleDocumentAiConverter`, `textractConverter`, `contextDevConverter`, `jinaReaderConverter`, `mistralOcrConverter`, `reductoConverter`, `visionConverter`, `visionPrompt` | The [hosted converters](#hosted-converters) and the fixed prompts of the vision one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `memoryCache`, `directoryCache`, `cacheKey`, `priceTable`                                                                                                                                                                                                | The [cache](#caching) constructors and key, and the price table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `memoryCache`, `directoryCache`, `cacheKey`, `priceTable`                                                                                                                                                                                                | The [cache](hosted.md#caching) constructors and key, and the price table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `AnchorBook`                                                                                                                                                                                                                                             | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `textConverter`, `calendarConverter`, `archiveConverter`                          | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Types                                                                                                                                                                                                                                                    | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `PageRanges`, `Chunk`, `ChunkOptions`, `OutlineEntry`, `BlockKind`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`, `HostedOptions`, `AzureOptions`, `AzureDocumentIntelligenceOptions`, `AzureContentUnderstandingOptions`, `GoogleDocumentAiOptions`, `TextractOptions`, `ContextDevOptions`, `JinaReaderOptions`, `MistralOcrOptions`, `ReductoOptions`, `VisionOptions`, `VisionRoute`, `ConversionCache`, `CachedConversion`, `CacheKeyParts`, `PriceEntry`, `PriceQuote`, `Retention`. |

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { available } from "../src/index.ts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+const read = (file: string) => fs.readFileSync(path.join(repoRoot, file), "utf8");
 const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")) as {
   name: string;
   version: string;
@@ -46,11 +46,14 @@ function fencedBlocks(markdown: string): Block[] {
     }
     saveAs = /\bSave (?:this|the input|the script) as `([^`]+)`/.exec(line)?.[1] ?? saveAs;
   }
-  assert.equal(open, undefined, "README has an unclosed code fence");
+  assert.equal(open, undefined, "a code fence is not closed");
   return blocks;
 }
 
-const blocks = fencedBlocks(readme);
+const blocks = fencedBlocks(read("README.md"));
+const hosted = fencedBlocks(read("docs/hosted.md"));
+/** The samples that print something, wherever they are shown. */
+const samples = [...blocks, ...hosted, ...fencedBlocks(read("docs/api.md"))];
 
 // Every fenced block in the README is claimed here. Add a sample to the README and this list must
 // change with it, so no sample goes untested.
@@ -65,16 +68,8 @@ const claimed = [
   "console",
   "sh", // --json
   "json", // what --json prints
-  "sh", // npm install ajv ajv-formats
-  "js", // validate.mjs
-  "console",
-  "console", // --chunks
-  "sh", // peers
-  "sh", // the download of scanned.pdf
-  "js", // hosted.mjs
-  "console",
-  "js", // peers.mjs
-  "console",
+  "sh", // npm install context.dev, and its key
+  "js", // compare.mjs
 ];
 
 test("every code block in the README is claimed by this test", () => {
@@ -84,15 +79,15 @@ test("every code block in the README is claimed by this test", () => {
   );
 });
 
-/** The lines of the README's sh blocks, without their comments. */
-const shellLines = blocks
+/** The lines of the sh blocks, without their comments. */
+const shellLines = [...blocks, ...hosted]
   .filter((b) => b.lang === "sh")
   .flatMap((b) => b.body.split("\n"))
   .map((line) => line.replace(/\s+#.*$/, "").trim())
   .filter((line) => line !== "");
 
 const raw = "https://raw.githubusercontent.com/clockgrove/groveconvert/main/";
-/** The repository's copy of each file the README downloads. */
+/** The repository's copy of each file the samples download. */
 const downloads = shellLines
   .filter((line) => line.startsWith("curl "))
   .map((line) => {
@@ -101,8 +96,8 @@ const downloads = shellLines
     return path.join(repoRoot, url.slice(raw.length));
   });
 
-/** Runs a README command the way a reader would, with the network cut off. */
-function runCommand(command: string, cwd: string) {
+/** Runs a command the way a reader would, with the network cut off. */
+function runCommand(command: string, cwd: string, preload: string[] = [], key?: string) {
   const [program, ...rest] = command.split(" ");
   let argv = rest;
   if (program === "npx") {
@@ -114,11 +109,16 @@ function runCommand(command: string, cwd: string) {
   }
   const env = { ...process.env };
   delete env.MISTRAL_API_KEY;
-  const run = spawnSync(process.execPath, ["--import", trap, ...argv], {
-    cwd,
-    env,
-    encoding: "utf8",
-  });
+  if (key !== undefined) env.CONTEXT_API_KEY = key;
+  const run = spawnSync(
+    process.execPath,
+    [...[trap, ...preload].flatMap((file) => ["--import", file]), ...argv],
+    {
+      cwd,
+      env,
+      encoding: "utf8",
+    },
+  );
   // Converting part of a file says so.
   const warned = command.includes("--pages") ? /^.*: pages_selected: .*\n$/ : /^$/;
   assert.match(run.stderr, warned, `${command} wrote to stderr`);
@@ -152,6 +152,13 @@ test("the commands and the code that open the README run", () => {
     const code = blocks.find((b) => b.saveAs === "convert.mjs");
     fs.writeFileSync(path.join(dir, "convert.mjs"), code?.body ?? "");
     assert.match(runCommand("node convert.mjs", dir), /^page 1 /m);
+
+    const compare = blocks.find((b) => b.saveAs === "compare.mjs" && b.lang === "js");
+    fs.writeFileSync(path.join(dir, "compare.mjs"), compare?.body ?? "");
+    const reply = pathToFileURL(path.join(repoRoot, "test", "support", "context-reply.ts")).href;
+    const both = runCommand("node compare.mjs", dir, [reply], "key");
+    assert.match(both, /^liteparse@\d+ left the machine: false$/m);
+    assert.match(both, /^context-dev@\d+ left the machine: true\n# Scanned invoice$/m);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -188,21 +195,21 @@ test("npm install commands name this package and each peer at its tested minimum
 
   const { missing } = await available();
   for (const peer of missing) {
-    assert.ok(commands.includes(peer.install), `README shows "${peer.install}"`);
+    assert.ok(commands.includes(peer.install), `the docs show "${peer.install}"`);
   }
 });
 
-test("every sample runs and prints what the README shows", () => {
+test("every sample runs and prints what is shown", () => {
   const dir = fs.mkdtempSync(path.join(repoRoot, "test", ".readme-"));
   try {
-    for (const block of blocks.filter((b) => b.lang === "js")) {
-      assert.ok(block.saveAs, `a ${block.lang} block follows a "Save ... as" sentence`);
-      fs.writeFileSync(path.join(dir, block.saveAs), block.body);
+    for (const block of samples.filter((b) => b.lang === "js" && b.saveAs)) {
+      const file = path.join(dir, block.saveAs as string);
+      if (!fs.existsSync(file)) fs.writeFileSync(file, block.body);
     }
     for (const file of downloads) fs.copyFileSync(file, path.join(dir, path.basename(file)));
 
-    const runs = blocks.filter((b) => b.lang === "console");
-    assert.equal(runs.length, claimed.filter((lang) => lang === "console").length);
+    const runs = samples.filter((b) => b.lang === "console");
+    assert.equal(runs.length, 5);
     for (const block of runs) {
       const [first, ...output] = block.body.trimEnd().split("\n");
       const command = /^\$ (.+)$/.exec(first as string)?.[1];
