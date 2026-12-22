@@ -190,7 +190,7 @@ Other types fail with `unsupported_media`. Pass `pages: "1-3,7"` to convert only
 
 ## Local or hosted
 
-Everything above runs on your machine. When a file needs more, nine hosted services plug into the same call and return the same document format. For example, [Context.dev](https://docs.context.dev/parse/overview):
+Everything above runs on your machine. When a file needs more, nine hosted services plug into the same call and return the same document format. Our preferred one is [Context.dev](https://docs.context.dev/parse/overview): it takes PDFs and Office files, needs only a key, and reads scans with columns and tables well.
 
 ```sh
 npm install context.dev@3.44.1
