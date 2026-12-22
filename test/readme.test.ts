@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { available } from "../src/index.ts";
+import { available, convert } from "../src/index.ts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
@@ -55,6 +55,8 @@ const blocks = fencedBlocks(readme);
 // Every fenced block in the README is claimed here. Add a sample to the README and this list must
 // change with it, so no sample goes untested.
 const claimed = [
+  "markdown", // the example: budget.xlsx as Markdown
+  "json", // the example: the whole document
   "sh", // npm install: the default install itself is run by install-size.test.ts
   "markdown", // notes.md
   "js", // convert.mjs
@@ -74,6 +76,22 @@ test("every code block in the README is claimed by this test", () => {
     blocks.map((b) => b.lang),
     claimed,
   );
+});
+
+test("the example is what convert returns for its file", async () => {
+  const [markdown, json] = blocks as [Block, Block];
+  const file = path.join(repoRoot, "test", "fixtures", "xlsx", "budget.xlsx");
+  const doc = await convert(fs.readFileSync(file), { name: "budget.xlsx" });
+  assert.equal(markdown.body, doc.markdown);
+  const shown = JSON.parse(json.body) as typeof doc;
+  // Each release writes its own version.
+  assert.deepEqual(
+    { ...shown, producer: { ...shown.producer, version: doc.producer.version } },
+    doc,
+  );
+
+  const [, word, offset] = /finds “(\w+)” at offset (\d+)/.exec(readme) ?? [];
+  assert.equal(doc.markdown.indexOf(word as string), Number(offset));
 });
 
 test("npm install commands name this package and each peer at its tested minimum", async () => {
@@ -118,7 +136,7 @@ test("npm install commands name this package and each peer at its tested minimum
 test("every sample runs and prints what the README shows", () => {
   const dir = fs.mkdtempSync(path.join(repoRoot, "test", ".readme-"));
   try {
-    for (const block of blocks) {
+    for (const block of blocks.slice(2)) {
       if (block.lang === "sh" || block.lang === "console") continue;
       assert.ok(block.saveAs, `a ${block.lang} block follows a "Save ... as" sentence`);
       fs.writeFileSync(path.join(dir, block.saveAs), block.body);
