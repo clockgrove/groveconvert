@@ -1,7 +1,7 @@
-import type { Nodes, Root, RootContent } from "mdast";
+import type { Nodes, Root } from "mdast";
 import { gfmToMarkdown } from "mdast-util-gfm";
 import { mathToMarkdown } from "mdast-util-math";
-import { type Options, toMarkdown } from "mdast-util-to-markdown";
+import { defaultHandlers, type Options, toMarkdown } from "mdast-util-to-markdown";
 import type { ConverterResult } from "./converter.ts";
 import type { CanonicalDocument, Producer, Segment } from "./document.ts";
 import { dropUnsafeUrls } from "./urls.ts";
@@ -30,44 +30,46 @@ function collect(node: Nodes, into: string[]): void {
   if ("children" in node) for (const child of node.children) collect(child, into);
 }
 
-const render = (children: RootContent[]): string =>
-  toMarkdown({ type: "root", children }, toMarkdownOptions);
-
 /** Gap allowed between blocks: blank lines and the comment that separates adjacent lists. */
 const gap = /^\s*(?:<!---->\s*)?/;
 
-/** Start and end (exclusive, without trailing newline) of each top-level block in `markdown`. */
-function locate(markdown: string, children: RootContent[]): Array<[number, number]> {
-  const fast: Array<[number, number]> = [];
-  let cursor = 0;
-  let ok = true;
-  for (const child of children) {
-    const piece = render([child]).trimEnd();
-    const at = markdown.indexOf(piece, cursor);
-    if (at < 0 || !/^\s*(?:<!---->\s*)?$/.test(markdown.slice(cursor, at))) {
-      ok = false;
-      break;
-    }
-    fast.push([at, at + piece.length]);
-    cursor = at + piece.length;
-  }
-  if (ok) return fast;
-
+/**
+ * The markdown of `tree`, with the start and end (exclusive, without trailing newline) of each top-level
+ * block. The blocks are noted as they are written, because one written by itself can differ: the second of
+ * two adjacent lists has another bullet.
+ */
+function render(tree: Root): { markdown: string; spans: Array<[number, number]> } {
+  const blocks: string[] = [];
+  const markdown = toMarkdown(tree, {
+    ...toMarkdownOptions,
+    handlers: {
+      root(node, parent, state, info) {
+        const handle = state.handle;
+        const noted: typeof handle = (child, owner, ...rest) => {
+          const text = handle(child, owner, ...rest);
+          if (owner === tree) blocks.push(text.trimEnd());
+          return text;
+        };
+        // The library also reads the handlers by node type off this function.
+        state.handle = Object.assign(noted, handle);
+        return defaultHandlers.root(node, parent, state, info);
+      },
+    },
+  });
   const spans: Array<[number, number]> = [];
-  let previous = 0;
-  for (let i = 0; i < children.length; i++) {
-    const end = render(children.slice(0, i + 1)).trimEnd().length;
-    const start = previous + (gap.exec(markdown.slice(previous))?.[0].length ?? 0);
-    spans.push([Math.min(start, end), end]);
-    previous = end;
+  let cursor = 0;
+  for (const block of blocks) {
+    const next = cursor + (gap.exec(markdown.slice(cursor, cursor + 32))?.[0].length ?? 0);
+    const start = markdown.startsWith(block, next) ? next : markdown.indexOf(block, cursor);
+    cursor = start + block.length;
+    spans.push([start, cursor]);
   }
-  return spans;
+  return { markdown, spans };
 }
 
 /** Writes `tree` as markdown and maps each run of anchored top-level blocks to its range. */
 export function serialize(tree: Root): { markdown: string; segments: Segment[] } {
-  const markdown = toMarkdown(tree, toMarkdownOptions);
-  const spans = locate(markdown, tree.children);
+  const { markdown, spans } = render(tree);
   const segments: Segment[] = [];
   tree.children.forEach((child, i) => {
     const anchors: string[] = [];

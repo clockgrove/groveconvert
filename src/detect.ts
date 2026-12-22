@@ -86,9 +86,9 @@ const extensions: Record<string, string> = {
   mbox: "application/mbox",
 };
 
-/** Control characters that no text file holds, in a file that detection would otherwise take for text. */
+/** Control characters, of which a text file holds a stray one at most, in a file taken for text so far. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: finding them is the point
-const binary = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/;
+const control = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/g;
 
 const binaryExtensions = new Set(
   "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip tar gz tgz mp3 mp4 wav".split(
@@ -212,7 +212,8 @@ export async function detectMediaType(
   if (hinted && textTypes.has(hinted)) return hinted;
   const sniffed = sniff(text);
   if (sniffed) return sniffed;
-  if (text.trim() === "" || binary.test(text.slice(0, 8192))) {
+  const head = text.slice(0, 8192);
+  if (text.trim() === "" || (head.match(control)?.length ?? 0) * 1000 > head.length) {
     throw unsupported("application/octet-stream");
   }
   // A known binary extension on something else means a damaged file, not a text.
