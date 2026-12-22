@@ -259,3 +259,68 @@ test("a paragraph with too many marks keeps them all, and its place", () => {
   assert.equal(plain(at), "d e");
   assert.equal(plain(10, 26), "**bo_ld** [x](y)");
 });
+
+/** Pieces of Markdown with the text a reader sees in each, so that nothing under test says what to expect. */
+function randomPieces(seed: number) {
+  let state = seed;
+  const random = () => {
+    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
+    return state / 0x7fffffff;
+  };
+  const upTo = (n: number) => 1 + Math.floor(random() * n);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+  const several = (n: number, make: () => string, by: string) =>
+    Array.from({ length: upTo(n) }, make).join(by);
+  const words = ["alpha", "beta.", "délta", "日本語。", "😀", "one-two", "x".repeat(40), "7"];
+  const text = () => several(12, () => pick(words), " ");
+  /** A row of marks as in logs and banners, up to a few hundred long. */
+  const row = () =>
+    pick([..."-*>+=#~_`$|[]!", "- ", "* ", "> ", "+-", "->", "[a]"]).repeat(upTo(250));
+  const raw = () =>
+    pick([text, row, () => `${row()} ${text()}`, () => "# not a title", () => "<b>"])();
+  const escaped = (plain: string) => plain.replace(/[!-/:-@[-`{-~]/g, "\\$&");
+  const code = (): [string, string] => {
+    const inside = several(pick([6, 60]), raw, "\n");
+    const longest = Math.max(2, ...(inside.match(/`+/g) ?? []).map((run) => run.length));
+    const fence = "`".repeat(longest + 1);
+    return [`${fence}\n${inside}\n${fence}`, inside];
+  };
+  const kinds: (() => [string, string])[] = [
+    code,
+    code,
+    () => {
+      const plain = raw();
+      return [escaped(plain), plain];
+    },
+    () => {
+      const plain = text();
+      return [`${"#".repeat(upTo(6))} *${plain}*`, plain];
+    },
+    () => {
+      const [markdown, plain] = code();
+      return [`- item\n\n${markdown.replace(/^/gm, "  ")}`, `item ${plain}`];
+    },
+    () => {
+      const plain = several(6, text, "\n");
+      return [plain.replace(/^/gm, "> "), plain];
+    },
+  ];
+  return Array.from({ length: upTo(6) }, () => pick(kinds)());
+}
+
+test("no character is lost from random documents, whole or in chunks", () => {
+  const solid = (text: string) => text.replace(/\s+/g, "");
+  for (let seed = 1; seed <= 400; seed++) {
+    const pieces = randomPieces(seed);
+    const markdown = pieces.map(([source]) => source).join("\n\n");
+    const seen = solid(pieces.map(([, plain]) => plain).join(""));
+    assert.equal(solid(markdownToText(markdown)), seen, `seed ${seed}`);
+    const document = {
+      ...{ markdown, segments: [], anchors: [], assets: [], warnings: [] },
+      metadata: { mediaType: "text/markdown" },
+      producer: { name: "x", version: "1", converter: "x@1", leavesMachine: false },
+    };
+    const chunks = chunk(document, { maxChars: [20, 130, 700, 2000][seed % 4] as number });
+    assert.equal(solid(chunks.map((c) => c.plain).join("")), seen, `chunks, seed ${seed}`);
+  }
+});
