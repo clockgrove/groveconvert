@@ -1,6 +1,6 @@
 ---
 name: groveconvert-hosted
-description: Sends files to cloud services through @clockgrove/groveconvert - audio and video for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, scans for cloud OCR and layout, and web addresses for a browser to open and capture. Covers ElevenLabs, AssemblyAI and OpenRouter transcription, Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter or Vercel AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, wants a web page converted from its URL or a screenshot of it, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
+description: Sends files to cloud services through @clockgrove/groveconvert - audio and video for a transcript with timestamps, images and PDF pages for a vision model to describe pictures, charts and figures, scans for cloud OCR and layout, and web addresses for a browser to open and capture. Covers ElevenLabs, AssemblyAI and OpenRouter transcription, Azure Content Understanding, Azure Document Intelligence, Google Document AI, Amazon Textract, Mistral OCR, Reducto, Context.dev, Jina Reader, and vision models on OpenRouter, Vercel AI Gateway or Cloudflare AI Gateway. Use when the user wants audio or video transcribed in the cloud, wants a picture, chart or photo described, names one of these services with GroveConvert, wants better OCR or tables than the local result, wants a web page converted from its URL or a screenshot of it, or hits hosted_not_named, credential_missing, credential_rejected or no_zdr_host.
 license: MIT
 compatibility: Node.js 26 or later, ESM, network access and an account with the chosen service
 ---
@@ -112,7 +112,7 @@ try {
 
 `retention: "provider-terms"` states that the user accepts the service's own terms. Most factories refuse to construct without it. Add it only for a service the user chose, and tell them what it means.
 
-Only `visionConverter`, by default, `openRouterTranscriber`, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. `assemblyAiTranscriber` cannot: `retention: "zero"` fails at construction. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
+Only `visionConverter`, by default, `openRouterTranscriber`, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. `assemblyAiTranscriber` cannot: `retention: "zero"` fails at construction. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. On the `"cloudflare-ai-gateway"` route, zero retention holds only for Unified Billing: tell the user not to store a provider key (BYOK) on the account's default gateway. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
 
 ## When it fails
 

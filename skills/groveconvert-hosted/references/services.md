@@ -20,12 +20,13 @@ Each entry assumes the pattern in the skill: construct, pass in `converters`, na
 import { visionConverter } from "@clockgrove/groveconvert";
 
 export const hosted = visionConverter({
-  route: "openrouter", // or "vercel-ai-gateway"
+  route: "openrouter", // or "vercel-ai-gateway" or "cloudflare-ai-gateway"
   model: "openai/gpt-5-mini", // any vision model, by the id the route uses
   keyEnv: "OPENROUTER_API_KEY",
 });
 ```
 
+- Route `"cloudflare-ai-gateway"` also needs `accountId` (the 32-character hex Cloudflare account id), a Cloudflare API token in `keyEnv`, and the model's exact Cloudflare catalog id. Request logging is always off. It has not been tried against the live service.
 - Reads PDF, PNG, JPEG, WebP, GIF. Anchors: `{ page }`.
 - Returns the text of each page plus one short italic line for each chart, diagram, photo or drawing on it. It is the only converter that describes a picture.
 - One request per PDF page, so a long file is slow: raise `timeoutMs`.
