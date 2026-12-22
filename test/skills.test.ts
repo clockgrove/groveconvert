@@ -161,6 +161,7 @@ test("the hosted examples construct their converters and send nothing without a 
   const services = [
     "elevenlabs",
     "assemblyai",
+    "deepgram",
     "openrouter-media",
     "vercel-media",
     "cloudflare-media",

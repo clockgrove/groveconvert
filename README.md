@@ -165,7 +165,7 @@ It is certainly very like the old portrait.
 
 [docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own model.
 
-**In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. `assemblyAiTranscriber` needs only a key too, and `openRouterTranscriber`, `vercelAiGatewayTranscriber` and `cloudflareAiGatewayTranscriber` need a key and a model you choose (the last also an account id). AssemblyAI, and through Cloudflare the models it does not host itself, were built from the documentation and not yet tried against the live service. In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
+**In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. `assemblyAiTranscriber` and `deepgramTranscriber` need only a key too, and `openRouterTranscriber`, `vercelAiGatewayTranscriber` and `cloudflareAiGatewayTranscriber` need a key and a model you choose (the last also an account id). AssemblyAI, Deepgram, and through Cloudflare the models it does not host itself, were built from the documentation and not yet tried against the live service. In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
 
 ## Example, start to finish
 
@@ -279,7 +279,7 @@ The address leaves your machine and each call can cost money. A PDF or image at 
 
 ## Local or hosted
 
-Everything but describing pictures can run on your machine. Nine hosted converters plug into the same call and return the same document format: for pictures and charts, for transcription in the cloud, and for a service's own OCR and layout. For documents, [Context.dev](https://docs.context.dev/parse/overview), for example, takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
+Everything but describing pictures and videos can run on your machine. Ten hosted converters plug into the same call and return the same document format: for pictures and charts, for transcription in the cloud, and for a service's own OCR and layout. For documents, [Context.dev](https://docs.context.dev/parse/overview), for example, takes PDFs and Office files, needs only a key, and reads scans with columns and tables well. [Sign up with our referral link](https://link.context.dev/kirk-marple) for 10% off for a year. We earn 10% of what you pay in that year.
 
 ```sh
 npm install context.dev@3.44.1
@@ -313,7 +313,7 @@ for (const doc of [local, hosted]) {
 | Source anchors | Page and position, slide, cells      | None                          |
 | Better at      | Digital files, and citing the source | Scans with columns or tables  |
 
-A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; a model that watches a video, for its scenes and on-screen text; ElevenLabs, AssemblyAI, OpenRouter, the Vercel AI Gateway, the Cloudflare AI Gateway or Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
+A hosted converter runs only when you name it. Choose by the job: a vision model for pictures and charts; a model that watches a video, for its scenes and on-screen text; ElevenLabs, AssemblyAI, Deepgram, OpenRouter, the Vercel AI Gateway, the Cloudflare AI Gateway or Azure Content Understanding for audio and video in the cloud; Mistral OCR, Azure Document Intelligence, Google Document AI, Amazon Textract or Reducto for scans with page anchors; Context.dev or Jina Reader for whole PDFs and Office files. [docs/hosted.md](docs/hosted.md#choose-by-the-job) compares them and covers keys, retention, prices and caching.
 
 ## Untrusted input
 
