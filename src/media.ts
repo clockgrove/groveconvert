@@ -58,6 +58,8 @@ export type { ElevenLabsTranscriberOptions } from "./media/elevenlabs.ts";
 export { elevenLabsTranscriber } from "./media/elevenlabs.ts";
 export type { AssemblyAiTranscriberOptions } from "./media/assemblyai.ts";
 export { assemblyAiTranscriber } from "./media/assemblyai.ts";
+export type { DeepgramTranscriberOptions } from "./media/deepgram.ts";
+export { deepgramTranscriber } from "./media/deepgram.ts";
 export type { OpenRouterTranscriberOptions } from "./media/openrouter.ts";
 export { openRouterTranscriber } from "./media/openrouter.ts";
 export type { VercelAiGatewayTranscriberOptions } from "./media/vercel.ts";

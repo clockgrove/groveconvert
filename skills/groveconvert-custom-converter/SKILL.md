@@ -1,6 +1,6 @@
 ---
 name: groveconvert-custom-converter
-description: Writes a custom Converter for @clockgrove/groveconvert - a plain object that returns an mdast tree with anchors. Use when the user wants to change how GroveConvert renders a format, plug in their own parser, wrap a hosted or internal API (OCR, parsing or speech to text, such as Deepgram or AssemblyAI) as a converter or transcriber, use an external tool such as Pandoc or Docling, or debug a custom converter that is ignored, has empty segments, or fails with converter_missing or hosted_not_named.
+description: Writes a custom Converter for @clockgrove/groveconvert - a plain object that returns an mdast tree with anchors. Use when the user wants to change how GroveConvert renders a format, plug in their own parser, wrap a hosted or internal API (OCR, parsing or speech to text, such as Speechmatics or Rev.ai) as a converter or transcriber, use an external tool such as Pandoc or Docling, or debug a custom converter that is ignored, has empty segments, or fails with converter_missing or hosted_not_named.
 license: MIT
 compatibility: Node.js 26 or later, ESM
 ---

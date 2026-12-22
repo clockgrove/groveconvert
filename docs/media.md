@@ -232,7 +232,7 @@ It costs $0.20 for each hour of a recording ([ElevenLabs pricing](https://eleven
 
 A transcriber called with samples, such as the pieces from `audioChunks`, sends them as one WAV. A gap between two pieces is sent, and charged, as silence.
 
-`openRouterTranscriber` and `vercelAiGatewayTranscriber` have been tried against the live service, with short recordings and many models, and so has `cloudflareAiGatewayTranscriber` with Cloudflare's own Whisper. `assemblyAiTranscriber`, and `elevenlabs/scribe-v3` and `xai/grok-stt` through Cloudflare, were built from the documentation and have not. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one instead of `elevenLabsTranscriber`, with its own `keyEnv`, and for the last three a `model`. `estimate` sends nothing.
+`openRouterTranscriber` and `vercelAiGatewayTranscriber` have been tried against the live service, with short recordings and many models, and so has `cloudflareAiGatewayTranscriber` with Cloudflare's own Whisper. `assemblyAiTranscriber`, `deepgramTranscriber`, and `elevenlabs/scribe-v3` and `xai/grok-stt` through Cloudflare, were built from the documentation and have not. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one instead of `elevenLabsTranscriber`, with its own `keyEnv`, and for the last three a `model`. `estimate` sends nothing.
 
 **AssemblyAI.** [`assemblyAiTranscriber`](https://www.assemblyai.com/docs/speech-to-text/pre-recorded-audio) uploads the file, asks for the transcript and checks every 3 seconds until it is ready or `timeoutMs` (10 minutes by default) passes, which gives `service_failed` with `timeout`. Use a key in `ASSEMBLYAI_API_KEY`.
 
@@ -246,6 +246,19 @@ A transcriber called with samples, such as the pieces from `audioChunks`, sends 
 | `fetch`     | The `fetch` to send with; default the global one                                                                                                                                                                         |
 
 It takes a file of up to 2.2 GB. It costs $0.21 for each hour of a recording, and $0.02 more with `speakers` ([AssemblyAI pricing](https://www.assemblyai.com/pricing), read 2026-12-22). A balance below zero gives `over_quota`, and a transcript that fails for the size of the file gives `too_large`.
+
+**Deepgram.** [`deepgramTranscriber`](https://developers.deepgram.com/docs/pre-recorded-audio) sends the file as it is in one `POST https://api.deepgram.com/v1/listen`, with `Authorization: Token <key>`, and uses the built-in `fetch`. It asks for `smart_format=true`, which gives punctuation and capitals, and with `speakers` for `diarize_model=latest`, which names the voices `Speaker 1`, `Speaker 2`. The language you pass goes as `language`, a BCP 47 tag; with none it sends `detect_language=true`, because Deepgram otherwise takes every recording for English. Use a key in `DEEPGRAM_API_KEY`.
+
+| Option      | Meaning                                                                                                                                                                                                                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keyEnv`    | Required. The name of the variable that holds the key                                                                                                                                                                                                                                                                        |
+| `model`     | `"nova-3"` by default                                                                                                                                                                                                                                                                                                        |
+| `speakers`  | `true` by default: each segment says whose it is, when there is more than one voice                                                                                                                                                                                                                                          |
+| `retention` | `"provider-terms"` by default: Deepgram keeps requests for its Model Improvement Program unless a request opts out. `"zero"` sends `mip_opt_out=true`, and Deepgram [keeps nothing](https://developers.deepgram.com/trust-security/your-data) after the response. Any other value fails at construction with `invalid_input` |
+| `id`        | `"deepgram"` by default                                                                                                                                                                                                                                                                                                      |
+| `fetch`     | The `fetch` to send with; default the global one                                                                                                                                                                                                                                                                             |
+
+It takes a file of up to 2 GB (2,000,000,000 bytes); a larger one is refused before it is sent, with `too_large`. Deepgram stops after 10 minutes of processing with a 504, which gives `service_failed` with `timeout`. It costs $0.258 for each hour of a recording, speakers included, for `nova-3` and `nova-3-general` ([Deepgram pricing](https://deepgram.com/pricing), read 2026-12-22). Any other model, and `retention: "zero"`, is `"unknown"`: Deepgram says that opting out may change the price, and gives no such rate. A bad key gives `credential_rejected`, no credits `over_quota`, and a model the project may not use or audio that is corrupt `request_refused`. Deepgram's `err_code` is in `details.serviceCode`. The key is never in an error.
 
 **OpenRouter.** [`openRouterTranscriber`](https://openrouter.ai/docs/guides/overview/multimodal/stt) sends the file as a multipart upload, with the times of each segment and word, to the provider of the model you choose. Use a key in `OPENROUTER_API_KEY`.
 
@@ -288,7 +301,7 @@ No size limit is documented, so this package refuses a file over 400,000,000 byt
 
 Every request sends `cf-aig-collect-log: false`, so AI Gateway logs neither the audio nor the transcript; with Unified Billing, billing metadata is still logged. With `"zero"` it also sends `cf-aig-skip-cache: true`, so that nothing is cached. `elevenlabs/scribe-v3` and `xai/grok-stt` need prepaid Unified Billing credit on the account. Whisper sometimes gives a recording as one segment in lower case with no punctuation. A file of up to 18,749,925 bytes (a 25 MB data URI) goes to scribe or grok, and up to 400,000,000 bytes to whisper. It costs $0.19998 for each hour with `elevenlabs/scribe-v3`, $0.10002 with `xai/grok-stt` and $0.03078 with `@cf/openai/whisper-large-v3-turbo`, read 2026-12-22.
 
-For any of these four, the script above needs only two lines changed. For AssemblyAI:
+For any of these five, the script above needs only two lines changed. For AssemblyAI:
 
 ```js
 import { assemblyAiTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
@@ -386,7 +399,7 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 | `input_refused`  | None, with `limit: "timeoutMs"`              | Raise `timeoutMs`                                                          |
 | `input_refused`  | `too_large`, with `service`                  | The hosted service does not take a file this large. Nothing was charged    |
 
-A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. AssemblyAI, OpenRouter, the Vercel AI Gateway and the Cloudflare AI Gateway give `over_quota` for a spent account or a rate limit, with `retryAfterS` when the service says how long to wait, and `too_large` for a file over the service's limit. ElevenLabs gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
+A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. AssemblyAI, Deepgram, OpenRouter, the Vercel AI Gateway and the Cloudflare AI Gateway give `over_quota` for a spent account or a rate limit, with `retryAfterS` when the service says how long to wait, and `too_large` for a file over the service's limit. ElevenLabs gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
 
 `transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed or the Vercel AI Gateway has no way to send it to the model's provider, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 
@@ -669,6 +682,17 @@ export interface AssemblyAiTranscriberOptions {
 }
 
 export declare function assemblyAiTranscriber(options: AssemblyAiTranscriberOptions): Transcriber;
+
+export interface DeepgramTranscriberOptions {
+  keyEnv: string;
+  id?: string;
+  model?: string;
+  speakers?: boolean;
+  retention?: Retention;
+  fetch?: typeof fetch;
+}
+
+export declare function deepgramTranscriber(options: DeepgramTranscriberOptions): Transcriber;
 
 export interface OpenRouterTranscriberOptions {
   keyEnv: string;

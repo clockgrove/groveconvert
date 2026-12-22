@@ -1,0 +1,102 @@
+{
+  "_source": "Replies copied from the service's documentation, not recorded: no live call was made. `documented` is the reply in https://developers.deepgram.com/docs/pre-recorded-audio (its words list is truncated there; two words are added from its transcript and metadata). The errors are the bodies in https://developers.deepgram.com/docs/errors.",
+  "documented": {
+    "metadata": {
+      "transaction_key": "deprecated",
+      "request_id": "2479c8c8-8185-40ac-9ac6-f0874419f793",
+      "created": "2024-02-06T19:56:16.180Z",
+      "duration": 25.933313,
+      "channels": 1
+    },
+    "results": {
+      "channels": [
+        {
+          "alternatives": [
+            {
+              "transcript": "Yeah. As as much as, it's worth celebrating.",
+              "confidence": 0.99902344,
+              "words": [
+                {
+                  "word": "yeah",
+                  "start": 0.08,
+                  "end": 0.32,
+                  "confidence": 0.9975586,
+                  "punctuated_word": "Yeah."
+                },
+                {
+                  "word": "as",
+                  "start": 0.32,
+                  "end": 0.79999995,
+                  "confidence": 0.9921875,
+                  "punctuated_word": "As"
+                },
+                {
+                  "word": "as",
+                  "start": 0.8,
+                  "end": 1,
+                  "confidence": 0.99,
+                  "punctuated_word": "as"
+                },
+                {
+                  "word": "much",
+                  "start": 1,
+                  "end": 1.2,
+                  "confidence": 0.99,
+                  "punctuated_word": "much"
+                },
+                {
+                  "word": "as",
+                  "start": 1.2,
+                  "end": 1.4,
+                  "confidence": 0.99,
+                  "punctuated_word": "as,"
+                },
+                {
+                  "word": "it's",
+                  "start": 1.4,
+                  "end": 1.6,
+                  "confidence": 0.99,
+                  "punctuated_word": "it's"
+                },
+                {
+                  "word": "worth",
+                  "start": 1.6,
+                  "end": 1.8,
+                  "confidence": 0.99,
+                  "punctuated_word": "worth"
+                },
+                {
+                  "word": "celebrating",
+                  "start": 1.8,
+                  "end": 2.4,
+                  "confidence": 0.99,
+                  "punctuated_word": "celebrating."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "invalidAuth": {
+    "err_code": "INVALID_AUTH",
+    "err_msg": "Invalid credentials.",
+    "request_id": "uuid"
+  },
+  "noPayment": {
+    "err_code": "ASR_PAYMENT_REQUIRED",
+    "err_msg": "Project does not have enough credits for an ASR request and does not have an overage agreement.",
+    "request_id": "uuid"
+  },
+  "noModel": {
+    "err_code": "INSUFFICIENT_PERMISSIONS",
+    "err_msg": "Project does not have access to the requested model.",
+    "request_id": "uuid"
+  },
+  "corrupt": {
+    "err_code": "Bad Request",
+    "err_msg": "Bad Request: failed to process audio: corrupt or unsupported data",
+    "request_id": "uuid"
+  }
+}
