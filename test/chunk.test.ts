@@ -262,3 +262,39 @@ test("a chunk of a caption file has the times of its own cues", async () => {
     );
   }
 });
+
+test("a run of headings with no text between is cut only at line ends", () => {
+  const shapes = [
+    (i: number) => `## *Head* ${i} **bold** \`c${i}\``,
+    (i: number) => `## Head ${i} word${i}`,
+  ];
+  for (const line of shapes) {
+    const text = Array.from({ length: 3000 }, (_, i) => line(i)).join("\n");
+    const doc: CanonicalDocument = {
+      markdown: text,
+      segments: [],
+      anchors: [],
+      assets: [],
+      warnings: [],
+      metadata: { mediaType: "text/markdown" },
+      producer: { name: "x", version: "1", converter: "x@1", leavesMachine: false },
+    };
+    for (const maxChars of [undefined, 100, 256, 1000, 5000]) {
+      const chunks = chunk(doc, maxChars === undefined ? undefined : { maxChars });
+      const label = `${line(1)} maxChars ${maxChars}`;
+      let at = 0;
+      chunks.forEach((c, i) => {
+        assert.equal(c.text, text.slice(c.start, c.end), `${label}: text of chunk ${i}`);
+        assert.equal(text.slice(at, c.start).trim(), "", `${label}: text lost before chunk ${i}`);
+        assert.ok(
+          c.text.length <= (maxChars ?? 2000),
+          `${label}: chunk ${i} has ${c.text.length} characters`,
+        );
+        if (i < chunks.length - 1)
+          assert.equal(text[c.end - 1], "\n", `${label}: chunk ${i} ends inside a line`);
+        at = c.end;
+      });
+      assert.equal(text.slice(at).trim(), "", `${label}: text lost at the end`);
+    }
+  }
+});

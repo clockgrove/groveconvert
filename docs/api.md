@@ -316,7 +316,7 @@ Nine converters send the file to a hosted service. One transcribes audio and vid
 
 These work on any canonical document, just converted or read back from a store.
 
-`chunk(document, options)` splits a document and its `children` into pieces for a search index. A chunk stays on one page, slide or sheet and in one section, so its `headings` are true of all its text. A heading with no text of its own goes with the section after it. To make fuller chunks from short sections, join neighbours whose `headings` begin alike. A block that does not fit is cut at a sentence, else at a space, and inside a word only when nothing else fits; rows, list items and lines of code stay whole while they fit. No text is lost.
+`chunk(document, options)` splits a document and its `children` into pieces for a search index. A chunk stays on one page, slide or sheet and in one section, so its `headings` are true of all its text. A heading with no text of its own goes with the section after it. A run of headings too long for one chunk is cut between headings. To make fuller chunks from short sections, join neighbours whose `headings` begin alike. A block that does not fit is cut at a sentence, else at a space, and inside a word only when nothing else fits; rows, list items and lines of code stay whole while they fit. No text is lost.
 
 | Option     | Effect                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
