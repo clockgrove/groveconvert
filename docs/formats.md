@@ -94,13 +94,13 @@ The page count is exact, so `maxPages` applies.
 - **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`.
 - **Metadata:** `title`, `authors`, `language`, `created`, `modified` from the package's document properties, and `pageCount` when the package declares one. RTF has no package, so it gets none.
 - **Assets:** embedded images, with `name`, `mediaType`, `byteLength` and `sha256`.
-- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the parser finds no text to read and the content needs OCR.
+- **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the file holds only images, whose text is not read, or the parser finds no text to read and the content needs OCR.
 
 ## Presentations: PPTX, PPTM, ODP
 
 - **Anchors:** `{ slide }`, 1-based, on every block of that slide.
 - **Metadata:** as for word processing; `pageCount` is the slide count.
-- **Warnings:** `slide_failed`, anchored to the slide, when one slide cannot be converted; the others still are. If every slide fails, the call fails with `convert_failed`. Also `macros_ignored` and `external_reference_ignored`.
+- **Warnings:** `slide_failed`, anchored to the slide, when one slide cannot be converted; the others still are. If every slide fails, the call fails with `convert_failed`. `needs_ocr`, anchored to the slide, for a slide that holds only images. Also `macros_ignored` and `external_reference_ignored`.
 
 ## Spreadsheets
 
@@ -126,14 +126,15 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 
 - **Anchors:** `{ section }` as for word processing, plus `{ fragment }` for each element with an `id` that overlaps the block. A heading `<h2 id="results">` gets both.
 - **Metadata:** `title` from `<title>` or the first `<h1>`; `authors` from `<meta name="author">`; `language` from `<html lang>`; `created` and `modified` from date meta tags.
-- **Removed before conversion:** scripts, styles, templates, embedded content (`iframe`, `object`, `embed`, frames), hidden elements (`hidden`, `display: none`, `visibility: hidden`, zero font size or opacity), hidden inputs, comments, and `javascript:` and `vbscript:` URLs.
-- **Warnings:** `script_removed`, `hidden_text_removed`, `unsafe_url_removed`.
+- **Removed before conversion:** scripts, styles, templates, embedded content (`iframe`, `object`, `embed`, frames), hidden elements (`hidden`, `display: none`, `visibility: hidden`, zero font size or opacity), hidden inputs and comments. Only the element's own attributes and inline style count: text that a rule in a `<style>` element hides is kept, with the warning `hidden_text_kept`, because the same rules hide tabs and folded sections.
+- **Tables:** a data table becomes a GFM table; blocks and lists in a cell go on one line. A layout table (`role="presentation"`, one that holds another table, or a single column of blocks) becomes the blocks in its cells. A caption goes above its table.
+- **Warnings:** `script_removed`, `hidden_text_removed`, `hidden_text_kept`, `unsafe_url_removed`.
 
 Links and image URLs stay in the Markdown. Nothing is fetched.
 
 ## Markdown
 
-The input is parsed and written back with the fixed serializer, so its style changes and its content does not.
+The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML in it stays as it is, so treat the result as untrusted when you render it.
 
 - **Anchors:** `{ section }` as for word processing.
 - **Metadata** from YAML frontmatter: `title`; `author` or `authors`; `language` or `lang`; `date` or `created`; `modified`. Every other key with a string, number, boolean or string-list value goes to `properties`.

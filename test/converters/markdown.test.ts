@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { convert } from "../../src/convert.ts";
 import type { ConverterInput } from "../../src/converter.ts";
 import { markdownConverter } from "../../src/converters/markdown.ts";
 import { defaultLimits } from "../../src/limits.ts";
@@ -100,4 +101,16 @@ test("invalid frontmatter is a warning, not an error", async () => {
 test("estimate reports bytes without converting", async () => {
   const est = await markdownConverter.estimate(input(new Uint8Array(6001)));
   assert.deepEqual(est, { mediaType: "text/markdown", bytes: 6001, pages: 3, pagesExact: false });
+});
+
+test("URLs that run script are emptied with a warning", async () => {
+  const doc = await convert(
+    new TextEncoder().encode("[a](JavaScript:alert(1)) and [b](https://example.com)\n"),
+    { name: "a.md" },
+  );
+  assert.equal(doc.markdown, "[a]() and [b](https://example.com)\n");
+  assert.deepEqual(
+    doc.warnings.map((w) => w.code),
+    ["unsafe_url_removed"],
+  );
 });

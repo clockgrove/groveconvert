@@ -120,11 +120,12 @@ export function visionConverter(options: VisionOptions): Converter {
   /** The markdown of one reply and its cost in US dollars, when the route reports it. */
   async function generate(
     key: string,
-    input: ConverterInput,
     prompt: string,
     part: { type: "file"; data: Uint8Array; mediaType: string },
+    abortSignal: AbortSignal,
   ): Promise<{ markdown: string; cost: number | undefined }> {
     try {
+      abortSignal.throwIfAborted();
       const [ai, provider] = await Promise.all([loadAi(), loadProvider()]);
       if (!ai || !provider)
         throw new ConvertError("unavailable", unavailable() ?? "peer missing", { converter: id });
@@ -141,7 +142,7 @@ export function visionConverter(options: VisionOptions): Converter {
         messages: [{ role: "user", content: [{ type: "text", text: prompt }, part] }],
         maxRetries: 0,
         temperature: 0,
-        abortSignal: AbortSignal.timeout(input.limits.timeoutMs),
+        abortSignal,
         // The reply's body carries `usage.cost`, which the SDK's usage drops.
         include: { responseBody: true },
       });
@@ -233,6 +234,8 @@ export function visionConverter(options: VisionOptions): Converter {
     },
     async convert(input): Promise<ConverterResult> {
       const key = readKey(id, keyEnv);
+      // One deadline for every page: the call has failed by then, so a later request is paid for nothing.
+      const deadline = AbortSignal.timeout(input.limits.timeoutMs);
       const warnings: Warning[] = [];
       const book = new AnchorBook();
       const pages = new Map<number, string>();
@@ -240,7 +243,7 @@ export function visionConverter(options: VisionOptions): Converter {
       let pageCount = 1;
       const costs: (number | undefined)[] = [];
       const ask = async (prompt: string, data: Uint8Array, mediaType: string) => {
-        const reply = await generate(key, input, prompt, { type: "file", data, mediaType });
+        const reply = await generate(key, prompt, { type: "file", data, mediaType }, deadline);
         costs.push(reply.cost);
         return reply.markdown;
       };

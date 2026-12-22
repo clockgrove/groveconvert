@@ -81,6 +81,14 @@ test("a cached result is not served under different limits", async () => {
   assert.equal(c.calls, 2);
 });
 
+test("a longer timeout does not pay for the same result again", async () => {
+  const c = fake();
+  const cache = memoryCache();
+  await run(c, { cache });
+  await run(c, { cache, limits: { timeoutMs: 120_000, maxMemoryMb: 2048 } });
+  assert.equal(c.calls, 1);
+});
+
 test("deterministic converters are never cached", async () => {
   const c = fake({ deterministic: true, leavesMachine: false });
   const cache = memoryCache();

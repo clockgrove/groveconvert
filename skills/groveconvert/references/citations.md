@@ -71,8 +71,9 @@ export function chunk(doc, maxChars = 2000, path = []) {
  */
 function tableOf(doc, anchor) {
   const range = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(anchor.range ?? "");
+  if (!range) return undefined;
   const segments = doc.segments.filter((s) => s.anchors.includes(anchor.id));
-  if (!range || segments.length !== 1) return undefined;
+  if (segments.length !== 1) return undefined;
   const rows = [];
   let start = segments[0].start;
   for (const line of doc.markdown.slice(start, segments[0].end).split("\n")) {

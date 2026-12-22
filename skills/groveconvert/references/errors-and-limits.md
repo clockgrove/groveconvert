@@ -40,7 +40,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `asset_over_limit`, `image_missing`, `page_not_rendered`                     | An asset's bytes, or a page sent to a vision model, are missing   |
 | `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata                 |
 
-`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action. New codes can appear, so log an unknown code rather than failing on it.
+`macros_ignored`, `active_content_ignored`, `external_reference_ignored`, `script_removed`, `hidden_text_removed` and `unsafe_url_removed` record safety measures and need no action. `hidden_text_kept` says that the page itself hides some of the text; treat it as you would any untrusted input. New codes can appear, so log an unknown code rather than failing on it.
 
 ## Limits
 

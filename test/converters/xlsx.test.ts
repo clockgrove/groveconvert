@@ -184,3 +184,28 @@ test("cells read as shown, links and hidden content are kept, blank formulas are
     [["formula_not_cached", "a1"]],
   );
 });
+
+test("formulas without a result at the edge of the table keep the other cells in place", async () => {
+  const none = (ref: string) => `<c r="${ref}"><f>1+1</f><v></v></c>`;
+  const read = async (cells: string) => {
+    const bytes = formattedWorkbook(cells);
+    const doc = toCanonical(await xlsxConverter.convert(input(bytes, XLSX)), XLSX, producer);
+    const end = doc.markdown.indexOf("\n\n## Notes");
+    return [doc.markdown.slice("## Budget\n\n".length, end), doc.anchors[0], doc.warnings.length];
+  };
+  assert.deepEqual(
+    await read(
+      `<row r="1">${none("A1")}</row><row r="3"><c r="B3"><v>7</v></c>${none("D3")}</row><row r="4">${none("B4")}</row>`,
+    ),
+    [
+      "| | | | |\n| - | - | - | - |\n| | | | |\n| | 7 | | |\n| | | | |",
+      { id: "a1", sheet: "Budget", range: "A1:D4" },
+      1,
+    ],
+  );
+  assert.deepEqual(await read(`<row r="2">${none("B2")}</row>`), [
+    "| |\n| - |",
+    { id: "a1", sheet: "Budget", range: "B2:B2" },
+    1,
+  ]);
+});

@@ -418,7 +418,8 @@ export async function dispatch<T>(
       converter: chosen.options ?? {},
       hints: options.hints ?? {},
       ocr: options.ocr ?? null,
-      limits,
+      // How long a call may take and how much heap it may use do not change its result.
+      limits: { ...limits, timeoutMs: undefined, maxMemoryMb: undefined },
       assets: task === "convertAssets",
     }),
   });

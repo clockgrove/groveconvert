@@ -111,3 +111,45 @@ test("a meta charset of UTF-8 over windows-1256 bytes decodes by detection", asy
   const doc = await run(bytes);
   assert.match(doc.markdown, /في قرية من القرى كان هناك رجل حكيم/);
 });
+
+const convertHtml = (html: string) => run(new TextEncoder().encode(html));
+
+test("blocks and lists in a table cell go on one line and keep their links", async () => {
+  const doc = await convertHtml(
+    '<table><tr><th>A</th><th>B</th></tr>\n<tr><td><p>One <a href="https://x.example">link</a></p>\n<p>Two</p></td><td><ul>\n<li><b>i</b></li>\n<li>ii</li></ul></td></tr></table>',
+  );
+  assert.equal(
+    doc.markdown,
+    "| A | B |\n| - | - |\n| One [link](https://x.example) Two | - **i** - ii |\n",
+  );
+});
+
+test("a layout table becomes its content, and the data table inside it stays a table", async () => {
+  const doc = await convertHtml(
+    '<table><tr><td id="main"><h1>Order</h1><p>Hi <b>Ann</b></p><table><tr><th>Item</th></tr><tr><td>Tea</td></tr></table></td></tr></table><table role="presentation"><tr><td>Left</td><td>Right</td></tr></table>',
+  );
+  assert.equal(
+    doc.markdown,
+    "# Order\n\nHi **Ann**\n\n| Item |\n| - |\n| Tea |\n\nLeft\n\nRight\n",
+  );
+  assert.ok(doc.anchors.some((a) => "fragment" in a && a.fragment === "main"));
+});
+
+test("a plain single-column table stays a table, and a caption goes above it", async () => {
+  const doc = await convertHtml(
+    "<table><caption>Table 1. Sales</caption><tr><td>x</td></tr><tr><td>y</td></tr></table>",
+  );
+  assert.equal(doc.markdown, "Table 1. Sales\n\n| |\n| - |\n| x |\n| y |\n");
+});
+
+test("text a style sheet hides is kept with a warning, not said to be removed", async () => {
+  const doc = await convertHtml(
+    "<style>/* tabs */ .tab, #none { display: none } p { color: red }</style><p>Shown</p><p class='tab'>Second tab</p>",
+  );
+  assert.equal(doc.markdown, "Shown\n\nSecond tab\n");
+  assert.deepEqual(
+    doc.warnings.map((w) => w.code),
+    ["hidden_text_kept"],
+  );
+  assert.deepEqual((await convertHtml("<style>.x{display:none}</style><p>Shown</p>")).warnings, []);
+});

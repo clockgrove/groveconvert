@@ -12,6 +12,7 @@ import type { Converter, ConverterInput, ConverterResult, Estimate } from "../co
 import type { Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { decodeHtml } from "../text.ts";
+import { unsafeUrl, unsafeUrlWarning } from "../urls.ts";
 
 export const htmlMediaType = "text/html";
 
@@ -85,11 +86,6 @@ function isHidden(el: Element): boolean {
   return typeof p.style === "string" && hiddenStyle.test(p.style);
 }
 
-const unsafeUrl = (url: string): boolean =>
-  /^(?:javascript|vbscript):/i.test(
-    Array.from(url, (c) => (c.charCodeAt(0) <= 0x20 ? "" : c)).join(""),
-  );
-
 interface Collected {
   title?: string;
   language?: string;
@@ -159,6 +155,161 @@ function neutralise(node: HastRoot | Element, found: Set<string>, unsafe: Set<st
   });
 }
 
+const isElement = (node: { type: string }): node is Element => node.type === "element";
+
+const has = (node: HastRoot | Element, test: (el: Element) => boolean): boolean =>
+  node.children.some((c) => isElement(c) && (test(c) || has(c, test)));
+
+const tableParts = new Set(["table", "thead", "tbody", "tfoot", "tr", "td", "th"]);
+const cellBlocks = new Set([
+  ..."address article aside blockquote dd div dl dt figcaption figure footer form header".split(
+    " ",
+  ),
+  ..."h1 h2 h3 h4 h5 h6 li main nav ol p pre section ul".split(" "),
+]);
+
+/** Rows of a table, without those of the tables inside it. */
+const rowsOf = (table: Element): Element[] =>
+  table.children
+    .filter(isElement)
+    .flatMap((c) => (c.tagName === "tr" ? [c] : c.tagName === "table" ? [] : rowsOf(c)));
+
+/** A table that places content on the page: marked so, around another table, or never two cells wide. */
+function isLayout(table: Element): boolean {
+  const role = String(table.properties.role ?? "").toLowerCase();
+  if (role === "presentation" || role === "none") return true;
+  if (has(table, (el) => el.tagName === "table")) return true;
+  const cells = rowsOf(table).map((row) =>
+    row.children.filter((c) => isElement(c) && (c.tagName === "td" || c.tagName === "th")),
+  );
+  return (
+    cells.every((row) => row.length < 2) &&
+    !has(table, (el) => el.tagName === "th") &&
+    has(table, (el) => cellBlocks.has(el.tagName))
+  );
+}
+
+const lineBreak = (): Element => ({ type: "element", tagName: "br", properties: {}, children: [] });
+
+/** A cell's content on one line, as a Markdown table needs: blocks end in a break, list items keep a dash. */
+function inlineCell(children: ElementContent[]): ElementContent[] {
+  const out: ElementContent[] = [];
+  const endLine = () => {
+    const last = out.at(-1);
+    if (last && !(isElement(last) && last.tagName === "br")) out.push(lineBreak());
+  };
+  for (const child of children) {
+    if (child.type === "text") {
+      const value = child.value.replace(/\s*[\r\n]\s*/g, " ");
+      // Space between blocks is not text.
+      if (value.trim() !== "" || (out.length > 0 && value !== "")) out.push({ ...child, value });
+    } else if (isElement(child) && cellBlocks.has(child.tagName)) {
+      const inner = inlineCell(child.children);
+      if (inner.length === 0) continue;
+      while (out.at(-1)?.type === "text" && (out.at(-1) as { value: string }).value.trim() === "") {
+        out.pop();
+      }
+      endLine();
+      if (child.tagName === "li") out.push({ type: "text", value: "- " });
+      out.push(...inner);
+      endLine();
+    } else if (isElement(child)) {
+      out.push({ ...child, children: inlineCell(child.children) });
+    } else {
+      out.push(child);
+    }
+  }
+  const last = out.at(-1);
+  if (last && isElement(last) && last.tagName === "br") out.pop();
+  return out;
+}
+
+/**
+ * Makes every table one that Markdown can hold: a layout table becomes the blocks in its cells,
+ * and the blocks in a data table's cells become inline text. A caption goes above its table.
+ */
+function reshapeTables(node: HastRoot | Element): void {
+  const children = node.children as ElementContent[];
+  const out: ElementContent[] = [];
+  for (const child of children) {
+    if (!isElement(child)) {
+      out.push(child);
+      continue;
+    }
+    if (child.tagName !== "table") {
+      reshapeTables(child);
+      out.push(child);
+      continue;
+    }
+    for (const c of child.children) {
+      if (isElement(c) && c.tagName === "caption") {
+        reshapeTables(c);
+        out.push({ ...c, tagName: "div" });
+      }
+    }
+    child.children = child.children.filter((c) => !(isElement(c) && c.tagName === "caption"));
+    if (isLayout(child)) {
+      const open = (el: Element): void => {
+        el.tagName = "div";
+        el.properties = el.properties.id === undefined ? {} : { id: el.properties.id };
+        for (const c of el.children) {
+          if (isElement(c) && c.tagName !== "table" && tableParts.has(c.tagName)) open(c);
+        }
+      };
+      open(child);
+      reshapeTables(child);
+    } else {
+      for (const row of rowsOf(child)) {
+        for (const c of row.children) if (isElement(c)) c.children = inlineCell(c.children);
+      }
+    }
+    out.push(child);
+  }
+  node.children = out;
+}
+
+const hidesRule = /([^{}]+)\{([^{}]*)\}/g;
+const simpleSelector = /^[a-z][\w-]*$|^[a-z]*(?:[.#][\w-]+)+$/i;
+
+/**
+ * True when a page style hides an element that is still in the tree. Such text is kept, because
+ * the same rules hide the tabs, menus and folded sections that a script opens.
+ */
+function hiddenByStyle(tree: HastRoot, css: string): boolean {
+  const selectors = new Set<string>();
+  for (const [, list, body] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(hidesRule)) {
+    if (!hiddenStyle.test(body as string)) continue;
+    for (const s of (list as string).split(",")) {
+      if (simpleSelector.test(s.trim())) selectors.add(s.trim());
+    }
+  }
+  if (selectors.size === 0) return false;
+  const rules = [...selectors].map((s) => ({
+    tag: /^[a-z][\w-]*/i.exec(s)?.[0].toLowerCase(),
+    parts: s.match(/[.#][\w-]+/g) ?? [],
+  }));
+  return has(tree, (el) => {
+    const names = Array.isArray(el.properties.className) ? el.properties.className : [];
+    return (
+      textOf(el).trim() !== "" &&
+      rules.some(
+        ({ tag, parts }) =>
+          (tag === undefined || tag === el.tagName) &&
+          parts.every((p) =>
+            p.startsWith("#") ? el.properties.id === p.slice(1) : names.includes(p.slice(1)),
+          ),
+      )
+    );
+  });
+}
+
+function styleText(node: HastRoot | Element): string {
+  return (node.children as ElementContent[])
+    .filter(isElement)
+    .map((c) => (c.tagName === "style" ? textOf(c) : styleText(c)))
+    .join("\n");
+}
+
 interface Range {
   start: number;
   end: number;
@@ -210,7 +361,10 @@ export function htmlToMdast(
 
   const found = new Set<string>();
   const unsafe = new Set<string>();
+  const css = styleText(hast);
   neutralise(hast, found, unsafe);
+  const keptHidden = hiddenByStyle(hast, css);
+  reshapeTables(hast);
   const ids: Array<Range & { id: string }> = [];
   collectIds(hast, ids);
 
@@ -224,11 +378,14 @@ export function htmlToMdast(
   if (found.has("hidden")) {
     warnings.push({ code: "hidden_text_removed", message: "Hidden elements were removed." });
   }
-  for (const url of unsafe) {
+  if (keptHidden) {
     warnings.push({
-      code: "unsafe_url_removed",
-      message: `Dropped the URL "${url.slice(0, 40)}".`,
+      code: "hidden_text_kept",
+      message: "Text that the page's style sheet hides was kept.",
     });
+  }
+  for (const url of unsafe) {
+    warnings.push(unsafeUrlWarning(url));
   }
 
   const tree = toMdast(hast) as Root;

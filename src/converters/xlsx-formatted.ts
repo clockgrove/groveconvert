@@ -51,30 +51,40 @@ function relationships(xml: string): Map<string, { target: string; external: boo
 
 const cellTag = /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g;
 
-interface Scan {
+interface Box {
   top: number;
   left: number;
   bottom: number;
   right: number;
-  uncached: number;
 }
 
-/** Where a sheet's content starts and ends, and the formulas with no saved result. */
-function scan(xml: string): Scan {
-  const s: Scan = { top: Infinity, left: Infinity, bottom: -1, right: -1, uncached: 0 };
+const emptyBox = (): Box => ({ top: Infinity, left: Infinity, bottom: -1, right: -1 });
+
+function extend(box: Box, { row, col }: { row: number; col: number }): void {
+  box.top = Math.min(box.top, row);
+  box.left = Math.min(box.left, col);
+  box.bottom = Math.max(box.bottom, row);
+  box.right = Math.max(box.right, col);
+}
+
+/** The cells with a value, the same with formulas that have no saved result, and their number. */
+function scan(xml: string): { valued: Box; used: Box; uncached: number } {
+  const valued = emptyBox();
+  const used = emptyBox();
+  let uncached = 0;
   for (const [, attributes = "", body = ""] of xml.matchAll(cellTag)) {
-    const formula = /<(?:\w+:)?f\b/.test(body);
     const value = /<(?:\w+:)?(?:v|t)\b[^>/]*>[^<]/.test(body);
-    if (!value && !formula) continue;
-    if (!value && !/\bt\s*=\s*["']str["']/.test(attributes)) s.uncached++;
+    // A result of type `str` can be the empty string.
+    const missing =
+      !value && /<(?:\w+:)?f\b/.test(body) && !/\bt\s*=\s*["']str["']/.test(attributes);
+    if (!value && !missing) continue;
+    if (missing) uncached++;
     const at = position(attribute(` ${attributes}`, "r") ?? "");
     if (!at) continue;
-    s.top = Math.min(s.top, at.row);
-    s.left = Math.min(s.left, at.col);
-    s.bottom = Math.max(s.bottom, at.row);
-    s.right = Math.max(s.right, at.col);
+    extend(used, at);
+    if (value) extend(valued, at);
   }
-  return s;
+  return { valued, used, uncached };
 }
 
 /** Addresses of linked cells by `row,col`; only web and mail links are kept. */
@@ -141,38 +151,52 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
 
   const tables = doc.blocks.filter((b) => b.kind === "table");
   const sheets: FormattedSheet[] = [];
-  let used = 0;
+  let next = 0;
   for (const { name, hidden, path } of listed) {
     const xml = strFromU8(files[path] as Uint8Array);
     // anydoc reads a truncated sheet as far as it goes and says nothing.
     if (!/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))) return undefined;
-    const at = scan(xml);
-    if (at.bottom < 0) {
+    const { valued, used, uncached } = scan(xml);
+    if (used.bottom < 0) {
       sheets.push({ name, hidden, uncached: 0 });
       continue;
     }
-    const grid = tables[used++]?.table?.grid;
-    // The table starts at the first used cell, so a table too small means the two disagree.
+    // anydoc's table is the cells with a value, and it has none for a sheet without any.
+    const grid = valued.bottom < 0 ? [] : tables[next++]?.table?.grid;
     const width = grid?.reduce((n, r) => Math.max(n, r.length), 0) ?? 0;
-    if (!grid || grid.length < at.bottom - at.top + 1 || width < at.right - at.left + 1) {
+    if (
+      !grid ||
+      grid.length < valued.bottom - valued.top + 1 ||
+      width < valued.right - valued.left + 1
+    ) {
       return undefined;
     }
     const slash = path.lastIndexOf("/");
     const rels = files[`${path.slice(0, slash)}/_rels${path.slice(slash)}.rels`];
     const urls = links(xml, rels && strFromU8(rels));
-    const rows = grid.map((row, r) =>
-      row.map((slot, c): FormattedCell => {
+    const blank = (count: number): FormattedCell[] =>
+      Array.from({ length: Math.max(0, count) }, () => ({ text: "" }));
+    // Blank cells for the formulas without a result that lie outside the table.
+    const before = grid.length > 0 ? valued.left - used.left : 0;
+    const full = Math.max(before + width, used.right - used.left + 1);
+    const rows = grid.map((row, r) => {
+      const cells = row.map((slot, c): FormattedCell => {
         const text = slot.cell?.blocks.map((b) => plain(b.content)).join(" ") ?? "";
-        const url = urls.get(`${at.top + r},${at.left + c}`);
+        const url = urls.get(`${valued.top + r},${valued.left + c}`);
         return url ? { text, url } : { text };
-      }),
-    );
+      });
+      return [...blank(before), ...cells, ...blank(full - before - cells.length)];
+    });
+    if (grid.length > 0) {
+      for (let r = used.top; r < valued.top; r++) rows.unshift(blank(full));
+    }
+    while (rows.length < used.bottom - used.top + 1) rows.push(blank(full));
     sheets.push({
       name,
       hidden,
-      uncached: at.uncached,
-      cells: { rows, top: at.top, left: at.left },
+      uncached,
+      cells: { rows, top: used.top, left: used.left },
     });
   }
-  return used === tables.length ? { sheets } : undefined;
+  return next === tables.length ? { sheets } : undefined;
 }

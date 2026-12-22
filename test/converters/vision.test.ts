@@ -592,3 +592,35 @@ for (const retention of ["zero", "provider-terms"] as const) {
     assert.equal(doc.producer.retention, retention);
   });
 }
+
+test("the pages share one deadline, so none is sent once the time is up", async () => {
+  const lite = fakeLiteParse(
+    Array.from({ length: 5 }, (_, i) => ({
+      pageNum: i + 1,
+      width: 1,
+      height: 1,
+      imageBuffer: new Uint8Array([i]),
+    })),
+    5,
+  );
+  let calls = 0;
+  const body = fixture("openrouter");
+  const slow = (async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 60));
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const converter = visionConverter({
+    route: "openrouter",
+    model: "openai/gpt-5-mini",
+    keyEnv: envName(),
+    fetch: slow,
+    liteparse: lite.load,
+  });
+  await assert.rejects(
+    async () => converter.convert(input({ limits: { ...defaultLimits, timeoutMs: 100 } })),
+    ConvertError,
+  );
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(calls <= 2, `${calls} requests`);
+});

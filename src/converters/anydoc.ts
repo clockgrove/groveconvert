@@ -7,6 +7,7 @@ import type {
   BlockContent,
   FootnoteDefinition,
   ListItem as MdListItem,
+  Nodes,
   PhrasingContent,
   Root,
   RootContent,
@@ -592,6 +593,17 @@ type Placement =
   | { kind: "slide"; slide: number }
   | { kind: "sheet"; first?: string; ranges?: Map<string, string> };
 
+/** True when the blocks hold an image and no text. */
+function imagesOnly(blocks: RootContent[]): boolean {
+  let images = 0;
+  const hasText = (node: Nodes): boolean => {
+    if (node.type === "image") images++;
+    if ("value" in node) return node.value.trim() !== "";
+    return "children" in node && node.children.some(hasText);
+  };
+  return !blocks.some(hasText) && images > 0;
+}
+
 class Mapper {
   readonly book = new AnchorBook();
   readonly tree: Root = { type: "root", children: [] };
@@ -632,6 +644,7 @@ class Mapper {
 
   /** Maps a document's blocks into the tree and anchors them. */
   add(doc: Doc, place: Placement, notePrefix = ""): void {
+    const before = this.tree.children.length;
     const ctx: Ctx = {
       assetNames: this.#addAssets(doc),
       notePrefix,
@@ -698,6 +711,14 @@ class Mapper {
       this.tree.children.push(def);
     }
     this.droppedImages += ctx.droppedImages;
+    if (imagesOnly(this.tree.children.slice(before))) {
+      const slide = place.kind === "slide" ? place.slide : undefined;
+      this.warnings.push({
+        code: "needs_ocr",
+        message: `${slide === undefined ? "the document" : `slide ${slide}`} holds only images, which are not read`,
+        ...(slide === undefined ? {} : { anchor: this.book.add({ slide }) }),
+      });
+    }
   }
 }
 
