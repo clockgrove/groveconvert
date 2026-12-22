@@ -680,8 +680,8 @@ export declare function reductoConverter(options: ReductoOptions): Converter;
 
 export interface VisionOptions extends HostedOptions {
   route: VisionRoute;
-  accountId?: string;
   model: string;
+  accountId?: string;
   id?: string;
   dpi?: number;
   liteparse?: () => Promise<LiteParseModule | undefined>;
