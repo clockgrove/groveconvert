@@ -221,7 +221,7 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
     const out = htmlToMdast(parsed.html, book);
     tree.children.push(...out.tree.children);
     warnings.push(...out.warnings);
-    htmlTitle = out.title;
+    htmlTitle = out.metadata.title;
   } else if (parsed.text !== undefined) {
     tree.children.push(...paragraphs(parsed.text));
   }

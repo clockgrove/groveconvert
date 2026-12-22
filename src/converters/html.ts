@@ -9,7 +9,7 @@ import { toMdast } from "hast-util-to-mdast";
 import type { Nodes, Root, RootContent } from "mdast";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
-import type { Warning } from "../document.ts";
+import type { DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { decodeReferences } from "../captions.ts";
 import { textOf } from "../plain.ts";
@@ -99,7 +99,7 @@ interface Collected {
   modified?: string;
 }
 
-const rawText = (node: ElementContent | HastRootContent): string =>
+export const rawText = (node: ElementContent | HastRootContent): string =>
   node.type === "text"
     ? node.value
     : node.type === "element"
@@ -125,6 +125,42 @@ function collect(node: HastRoot | Element, into: Collected): void {
         into.modified ??= toRfc3339(content);
     }
     collect(child, into);
+  }
+}
+
+type PageMetadata = Omit<DocumentMetadata, "mediaType">;
+
+/** What a page says about itself in its `<head>` and on `<html>`. */
+export function pageMetadata(page: HastRoot): PageMetadata {
+  const into: Collected = { authors: [] };
+  collect(page, into);
+  return Object.fromEntries(
+    Object.entries(into).filter(([, v]) => (Array.isArray(v) ? v.length > 0 : v)),
+  );
+}
+
+/** Address that relative ones on the page start from: its `<base>`, read against its own address. */
+export function baseOf(page: HastRoot, url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  let base: string | undefined;
+  has(page, (el) => {
+    if (el.tagName !== "base" || typeof el.properties.href !== "string") return false;
+    base = el.properties.href;
+    return true;
+  });
+  return (URL.canParse(base ?? "", url) ? new URL(base ?? "", url) : URL.parse(url))?.href;
+}
+
+/** Writes the addresses of links and images in full. A link to a place on the page itself stays as it is. */
+function resolveUrls(node: HastRoot | Element, base: string): void {
+  for (const child of node.children) {
+    if (child.type !== "element") continue;
+    const name = child.tagName === "a" ? "href" : child.tagName === "img" ? "src" : undefined;
+    const value = name && child.properties[name];
+    if (name && typeof value === "string" && !value.startsWith("#")) {
+      child.properties[name] = URL.parse(value, base)?.href ?? value;
+    }
+    resolveUrls(child, base);
   }
 }
 
@@ -402,23 +438,17 @@ export function htmlToText(html: string): string {
 export function htmlToMdast(
   html: string,
   book: AnchorBook,
-): {
-  tree: Root;
-  title?: string;
-  language?: string;
-  authors?: string[];
-  created?: string;
-  modified?: string;
-  warnings: Warning[];
-} {
+  url?: string,
+): { tree: Root; metadata: PageMetadata; warnings: Warning[] } {
   const hast = fromHtml(html);
-  const meta: Collected = { authors: [] };
-  collect(hast, meta);
+  const metadata = pageMetadata(hast);
+  const base = baseOf(hast, url);
 
   const found = new Set<string>();
   const unsafe = new Set<string>();
   const css = styleText(hast);
   neutralise(hast, found, unsafe);
+  if (base !== undefined) resolveUrls(hast, base);
   const keptHidden = hiddenByStyle(hast, css);
   reshapeTables(hast);
   const ids: Array<Range & { id: string }> = [];
@@ -444,14 +474,8 @@ export function htmlToMdast(
     }
   }
 
-  const result: ReturnType<typeof htmlToMdast> = { tree, warnings };
-  const title = meta.title ?? firstHeading(tree);
-  if (title) result.title = title;
-  if (meta.language) result.language = meta.language;
-  if (meta.authors.length > 0) result.authors = meta.authors;
-  if (meta.created) result.created = meta.created;
-  if (meta.modified) result.modified = meta.modified;
-  return result;
+  const title = metadata.title ?? firstHeading(tree);
+  return { tree, metadata: { ...metadata, ...(title ? { title } : {}) }, warnings };
 }
 
 export const htmlConverter: Converter = {
@@ -477,20 +501,8 @@ export const htmlConverter: Converter = {
     const book = new AnchorBook();
     try {
       const text = decodeHtml(input.bytes, input.hints.encoding);
-      const out = htmlToMdast(text, book);
-      const metadata: NonNullable<ConverterResult["metadata"]> = {};
-      if (out.title) metadata.title = out.title;
-      if (out.authors) metadata.authors = out.authors;
-      if (out.language) metadata.language = out.language;
-      if (out.created) metadata.created = out.created;
-      if (out.modified) metadata.modified = out.modified;
-      return {
-        tree: out.tree,
-        metadata,
-        anchors: book.list(),
-        warnings: out.warnings,
-        assets: [],
-      };
+      const { tree, metadata, warnings } = htmlToMdast(text, book, input.hints.url);
+      return { tree, metadata, anchors: book.list(), warnings, assets: [] };
     } catch (cause) {
       throw new ConvertError(
         "convert_failed",

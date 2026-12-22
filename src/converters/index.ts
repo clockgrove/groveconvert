@@ -1,6 +1,7 @@
 import { Registry } from "../registry.ts";
 import { anydocConverter } from "./anydoc.ts";
 import { archiveConverter } from "./archive.ts";
+import { articleConverter } from "./article.ts";
 import { calendarConverter } from "./calendar.ts";
 import { captionsConverter } from "./captions.ts";
 import { csvConverter } from "./csv.ts";
@@ -15,6 +16,7 @@ import { xlsxConverter } from "./xlsx.ts";
 export const builtinConverters = [
   markdownConverter,
   htmlConverter,
+  articleConverter,
   csvConverter,
   xlsxConverter,
   captionsConverter,
@@ -35,6 +37,7 @@ export function defaultRegistry(): Registry {
 export {
   anydocConverter,
   archiveConverter,
+  articleConverter,
   calendarConverter,
   captionsConverter,
   csvConverter,

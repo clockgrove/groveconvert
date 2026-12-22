@@ -15,6 +15,8 @@ export interface Hints {
   mediaType?: string;
   encoding?: string;
   language?: string;
+  /** Address a web page came from; its relative links and images are then written in full. */
+  url?: string;
 }
 
 /** What a converter receives. */

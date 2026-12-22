@@ -100,6 +100,7 @@ interface Estimate {
 | `mediaType` | Picks among text formats when the name has no known extension. Ignored for binary formats. |
 | `encoding`  | Text encoding of a text file, such as `windows-1252`. A byte order mark still wins.        |
 | `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.                   |
+| `url`       | Address a web page came from. Its relative links and images are then written in full.      |
 
 Without an `encoding` hint, text is read as UTF-16 when its zero bytes show it to be, as UTF-8 if it decodes cleanly, and otherwise in the legacy encoding that `chardet` (ICU's detector) ranks first, or windows-1252 when it names none the Encoding Standard decodes. HTML first follows a `<meta>` charset in its first 1024 bytes, unless it declares UTF-8 and the bytes are not UTF-8.
 
@@ -296,7 +297,7 @@ After a plain install it prints no missing package:
 
 ```console
 $ node peers.mjs
-markdown, html, csv, xlsx, captions, liteparse, pdf, anydoc, email, text, calendar, archive
+markdown, html, article, csv, xlsx, captions, liteparse, pdf, anydoc, email, text, calendar, archive
 {
   mediaType: 'application/pdf',
   converter: 'liteparse',
@@ -343,7 +344,7 @@ These work on any canonical document, just converted or read back from a store.
 | `azureDocumentIntelligenceConverter`, `azureContentUnderstandingConverter`, `googleDocumentAiConverter`, `textractConverter`, `contextDevConverter`, `jinaReaderConverter`, `mistralOcrConverter`, `reductoConverter`, `visionConverter`, `visionPrompt` | The [hosted converters](#hosted-converters) and the fixed prompts of the vision one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `memoryCache`, `directoryCache`, `cacheKey`, `priceTable`                                                                                                                                                                                                | The [cache](hosted.md#caching) constructors and key, and the price table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `AnchorBook`                                                                                                                                                                                                                                             | Hands out anchor ids `a1`, `a2`, … and reuses the id of an identical anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `markdownConverter`, `htmlConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `textConverter`, `calendarConverter`, `archiveConverter`                          | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `markdownConverter`, `htmlConverter`, `articleConverter`, `csvConverter`, `xlsxConverter`, `captionsConverter`, `pdfConverter`, `anydocConverter`, `emailConverter`, `liteparseConverter`, `textConverter`, `calendarConverter`, `archiveConverter`      | The built-in converters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Types                                                                                                                                                                                                                                                    | `CanonicalDocument` and its parts, `Converter`, `ConverterInput`, `ConverterResult`, `Estimate`, `Hints`, `OcrOptions`, `ConvertInput`, `ConvertOptions`, `ConvertAssetsOptions`, `DocumentWithAssets`, `PageRanges`, `Chunk`, `ChunkOptions`, `OutlineEntry`, `BlockKind`, `Limits`, `ErrorCode`, `ErrorDetails`, `Availability`, `MissingPeer`, `MediaTypeRoute`, `HostedOptions`, `AzureOptions`, `AzureDocumentIntelligenceOptions`, `AzureContentUnderstandingOptions`, `GoogleDocumentAiOptions`, `TextractOptions`, `ContextDevOptions`, `JinaReaderOptions`, `MistralOcrOptions`, `ReductoOptions`, `VisionOptions`, `VisionRoute`, `ConversionCache`, `CachedConversion`, `CacheKeyParts`, `PriceEntry`, `PriceQuote`, `Retention`. |
 
 ## Public declarations
@@ -473,6 +474,7 @@ export interface Hints {
   mediaType?: string;
   encoding?: string;
   language?: string;
+  url?: string;
 }
 
 export interface OcrOptions {
@@ -527,6 +529,8 @@ export declare class Registry {
 export declare const anydocConverter: Converter;
 
 export declare const archiveConverter: Converter;
+
+export declare const articleConverter: Converter;
 
 export declare const calendarConverter: Converter;
 

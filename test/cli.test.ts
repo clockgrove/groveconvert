@@ -212,3 +212,12 @@ test("a cancelled MCP call gets no answer, and the next one runs", async () => {
     [2],
   );
 });
+
+test("--article gives a page's main text, and --url completes its links", () => {
+  const page = "html/page-news.html";
+  const r = run([page, "--article", "--url", "https://tide.example/2026/"]);
+  assert.equal(r.status, 0);
+  assert.match(r.out, /^# Harbour bridge reopens after repairs\n/);
+  assert.match(r.out, /https:\/\/tide\.example\/reports\/bridge\.pdf/);
+  assert.equal(run([page, "--url", "tide"]).status, 2);
+});

@@ -97,6 +97,8 @@ Anything else, such as `.heic` or `.pages`, fails with `unsupported_media`.
 | Cancel a call                   | `signal: controller.signal`                                                                                        |
 | Image and attachment bytes      | `assets: true`                                                                                                     |
 | Text in a legacy encoding       | `hints: { encoding: "windows-1252" }`                                                                              |
+| A web page's main text alone    | `converter: "article", hints: { url }`: no menus or footers, and links in full                                     |
+| Plain text, without Markdown    | `markdownToText(chunk.text)`; `htmlToText(html)` for a piece of HTML                                               |
 | Which converter will run        | `await describe()`; `await available()` for what is missing on this machine                                        |
 
 ## Chunk, outline and cite

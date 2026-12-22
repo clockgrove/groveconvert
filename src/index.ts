@@ -19,6 +19,7 @@ export { convert } from "./convert.ts";
 export {
   anydocConverter,
   archiveConverter,
+  articleConverter,
   calendarConverter,
   captionsConverter,
   csvConverter,
