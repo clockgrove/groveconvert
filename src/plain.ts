@@ -21,13 +21,18 @@ function gfmWithoutBareLinks() {
 
 const { syntax, tree } = gfmWithoutBareLinks();
 
-/** Marks that open or close something inside a line, and the noncharacters that stand in for them. */
-const marks = "*_~`$[]!";
+/** Marks that open or close something, and the noncharacters that stand in for them. */
+const marks = "*_~`$[]!>+-";
 const MOST_MARKS = 4000;
 const MOST_NESTED = 100;
 const standIn = (mark: string): string => String.fromCharCode(0xfdd0 + marks.indexOf(mark));
-const standsIn = /[\uFDD0-\uFDD7]/g;
+const standsIn = /[\uFDD0-\uFDDA]/g;
 const opensBlock = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+/** What opens or closes a block of code or mathematics, after the quotes and lists it is in. */
+const fence = /^(?:[\s>]|(?:[-*+]|\d{1,9}[.)])\s)*(?:`{3,}[^`]*|~{3,}.*|\${2,}[^$]*)$/;
+const heading = /^ {0,3}#{1,6}(?:\s|$)/;
+/** A line of one mark repeated: a rule, or the underline of a heading. It nests nothing. */
+const rule = /^\s*([-*])(?:\s*\1)*\s*$/;
 const nesting = new RegExp(`^(?:[ \\t]*[>*+-]){${MOST_NESTED},}`);
 
 /**
@@ -43,11 +48,7 @@ function calm(markdown: string): string {
   const flush = () => {
     if (count > MOST_MARKS) {
       for (const line of run) {
-        out.push(
-          /^\s*(?:`{3,99}[^`]*|~{3,99}[^~]*|\${2,99}[^$]*)$/.test(line)
-            ? line
-            : line.replace(/[*_~`$[\]!]/g, standIn),
-        );
+        out.push(fence.test(line) ? line : line.replace(/[*_~`$[\]!]/g, standIn));
       }
     } else for (const line of run) out.push(line);
     run = [];
@@ -57,16 +58,18 @@ function calm(markdown: string): string {
   let table = false;
   let list = false;
   for (const full of markdown.split("\n")) {
-    const nested = nesting.exec(full)?.[0];
-    const line = nested ? nested.replace(/[>*+-]/g, "\uFDD8") + full.slice(nested.length) : full;
+    const nested = rule.test(full) ? undefined : nesting.exec(full)?.[0];
+    const line = nested ? nested.replace(/[>*+-]/g, standIn) + full.slice(nested.length) : full;
     if (line.trim() === "") table = list = false;
     else if (/^\s*\|?(?:\s*:?-+:?\s*\|)+/.test(line) && before.includes("|")) table = true;
     // Each of these begins text of its own, so its marks are counted alone.
-    if (line.trim() === "" || table || (opensBlock.test(line) && (list || !/^\s*\d/.test(line))))
-      flush();
+    const titled = heading.test(line);
+    const opens = opensBlock.test(line) && (list || !/^\s*\d/.test(line));
+    if (line.trim() === "" || table || opens || titled) flush();
     list ||= opensBlock.test(line);
     count += line.match(/[*_~`$[\]!]/g)?.length ?? 0;
     run.push(line);
+    if (titled) flush();
     before = line;
   }
   flush();
@@ -75,7 +78,7 @@ function calm(markdown: string): string {
 
 /** Puts back the marks that `calm` took out. */
 const shown = (text: string): string =>
-  text.replace(standsIn, (c) => marks[c.charCodeAt(0) - 0xfdd0] as string).replace(/\uFDD8/g, "");
+  text.replace(standsIn, (c) => marks[c.charCodeAt(0) - 0xfdd0] as string);
 
 /** Reads the Markdown this package writes: GFM with mathematics. */
 export function parseMarkdown(markdown: string): Root {
@@ -109,10 +112,9 @@ class Writer {
 
   /** Where the text of a code block starts: under the line of its fence, when it has one. */
   afterFence(start: number, end: number): number {
-    const fence = /[`~$]{2,}[^\n]*\n/y;
-    fence.lastIndex = start;
-    const line = fence.exec(this.markdown)?.[0].length ?? 0;
-    return Math.min(start + line, end);
+    if (!/^[`~$]{2}/.test(this.markdown.slice(start, start + 2))) return start;
+    const lineEnd = this.markdown.indexOf("\n", start);
+    return lineEnd < 0 ? start : Math.min(lineEnd + 1, end);
   }
 
   #put(text: string, at: number): void {

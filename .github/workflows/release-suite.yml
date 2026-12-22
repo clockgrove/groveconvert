@@ -73,7 +73,7 @@ jobs:
         os: [ubuntu-26.04, macos-26, windows-2025]
         model: [parakeet-tdt-0.6b-v3, whisper-large-v3-turbo]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60 # fetching Whisper alone can take half an hour
     env:
       GROVECONVERT_TEST_MODEL: ${{ matrix.model }}
       GROVECONVERT_TEST_MODELS: ${{ github.workspace }}/.models

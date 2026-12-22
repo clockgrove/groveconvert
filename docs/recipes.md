@@ -206,7 +206,7 @@ Output:
 { mediaType: 'text/markdown', bytes: 129, pages: 1, pagesExact: false }
 {
   name: '@clockgrove/groveconvert',
-  version: '1.4.0',
+  version: '1.5.0',
   converter: 'markdown@1'
 }
 ```
@@ -351,26 +351,35 @@ For a PDF the same lookup gives a page; for captions, `startS` and `endS`, which
 
 ## Chunk a document for search
 
-`chunk` splits a document, and its attachments, into pieces that keep their place; `cite` writes a place for a person.
+`chunk` splits a document, and its attachments, into pieces that keep their place; `cite` writes a place for a person. Save this as `chunks.mjs`:
 
 ```js
-import { readFileSync } from "node:fs";
-import { chunk, cite, outline } from "@clockgrove/groveconvert";
+import { chunk, cite, convert, outline } from "@clockgrove/groveconvert";
 
-const doc = JSON.parse(readFileSync("guide.json", "utf8"));
+const guide = `# Owls
+
+Owls hunt at night.
+
+## Barn owl
+
+The barn owl has a heart-shaped face.
+`;
+const doc = await convert(Buffer.from(guide), { name: "guide.md" });
+
 for (const c of chunk(doc, { maxChars: 60 })) {
-  console.log(cite(c.anchors), "|", c.headings.join(" > "), "|", JSON.stringify(c.text.trim()));
+  console.log(cite(c.anchors), "|", JSON.stringify(c.text.trim()));
 }
 console.log(outline(doc).map((o) => `${"#".repeat(o.level)} ${o.title}`));
 ```
 
-Output:
-
 ```console
-Owls, Owls > Barn owl | Owls | "# Owls\n\nOwls hunt at night.\n\n## Barn owl"
-Owls > Barn owl | Owls > Barn owl | "The barn owl has a heart-shaped face."
+$ node chunks.mjs
+Owls | "# Owls\n\nOwls hunt at night."
+Owls > Barn owl | "## Barn owl\n\nThe barn owl has a heart-shaped face."
 [ '# Owls', '## Barn owl' ]
 ```
+
+A chunk never crosses a heading, so its `headings` hold for all of it.
 
 Embed `headings`, then `plain`, in which each row of a table names its columns. To embed `text` instead, put `header` in front of it when the chunk has one; store `start`, `end` and `anchors` beside it. [api.md](api.md#chunks-outlines-and-citations) lists every field.
 

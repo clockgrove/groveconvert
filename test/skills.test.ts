@@ -53,6 +53,7 @@ function run(name: string, args: string[] = []): { stdout: string; stderr: strin
   assert.ok(examples.has(name), `${name} is an example in a skill`);
   const env = { ...process.env };
   delete env.MISTRAL_API_KEY;
+  delete env.CONTEXT_API_KEY;
   const r = spawnSync(process.execPath, ["--import", trap, name, ...args], {
     cwd: dir,
     env,
@@ -156,6 +157,7 @@ test("the hosted examples construct their converters and send nothing without a 
   const { stderr } = run("hosted.mjs");
   assert.match(stderr, /1 pages, 1 requests, cost \$/);
   assert.match(stderr, /credential_missing/);
+  assert.match(run("capture.mjs").stderr, /credential_missing/);
   const services = [
     "vision",
     "mistral",

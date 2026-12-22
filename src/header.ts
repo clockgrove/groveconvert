@@ -44,6 +44,9 @@ const isIso = (b: Uint8Array): boolean =>
 const asfVideo = "\xc0\xef\x19\xbc\x4d\x5b\xcf\x11\xa8\xfd\x00\x80\x5f\x5c\x44\x2b";
 const asfAudio = "\x40\x9e\x69\xf8\x4d\x5b\xcf\x11\xa8\xfd\x00\x80\x5f\x5c\x44\x2b";
 
+/** Tags to look past at the start of a sound file; real ones have one or two. */
+const MOST_TAGS = 100;
+
 /** The one place that knows how each type of media file starts. */
 export function identify(b: Uint8Array): { mediaType: string; holds: Holds } | undefined {
   const is = (holds: Holds, mediaType: string) => ({ mediaType, holds });
@@ -68,8 +71,11 @@ export function identify(b: Uint8Array): { mediaType: string; holds: Holds } | u
   if (four === "caff") return is("audio", "audio/x-caf");
   if (latin1(b, 0, 3) === "ID3") {
     // A tag that goes before MP3 most of all, but before AAC and FLAC too. Each byte of its length holds 7 bits.
-    const length = [6, 7, 8, 9].reduce((n, i) => n * 128 + ((b[i] ?? 0) & 127), 0);
-    const after = identify(b.subarray(10 + length));
+    let at = 0;
+    for (let i = 0; i < MOST_TAGS && latin1(b, at, 3) === "ID3"; i++) {
+      at += 10 + [6, 7, 8, 9].reduce((n, j) => n * 128 + ((b[at + j] ?? 0) & 127), 0);
+    }
+    const after = latin1(b, at, 3) === "ID3" ? undefined : identify(b.subarray(at));
     return after?.holds === "audio" ? after : is("audio", "audio/mpeg");
   }
   if (latin1(b, 0, 5) === "#!AMR") return is("audio", "audio/amr");

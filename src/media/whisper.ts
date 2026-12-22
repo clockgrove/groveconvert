@@ -10,6 +10,7 @@ import {
   speechPieces,
   type Transcriber,
   type TranscriptSegment,
+  type TranscriptWarning,
 } from "./transcript.ts";
 
 /** Part of the transcriber's revision; raise it when the cutting or joining below changes. */
@@ -39,6 +40,8 @@ export interface Heard {
 export interface WhisperEngine {
   transcribe(samples: Float32Array, language: string | undefined): Promise<Heard[]>;
   detectLanguage(samples: Float32Array): Promise<string | undefined>;
+  /** False once the model runs on a processor that gets its arithmetic wrong. */
+  exact?(): boolean;
 }
 
 const quiet = (samples: Float32Array): boolean => samples.every((s) => Math.abs(s) < SILENT);
@@ -128,7 +131,15 @@ export function whisperTranscriber(
         await work(false);
       }
       await work(true);
-      return { segments, ...(language === undefined ? {} : { language }), audioS, warnings: [] };
+      const warnings: TranscriptWarning[] = [];
+      if (segments.length > 0 && engine.exact?.() === false) {
+        warnings.push({
+          code: "speech_may_be_missing",
+          message:
+            "This processor lacks the VNNI instructions, without which Whisper can leave out speech, above all speech that repeats",
+        });
+      }
+      return { segments, ...(language === undefined ? {} : { language }), audioS, warnings };
     },
     async detectLanguage(audio: AudioInput, { signal } = {}) {
       const lead = new Float32Array(WINDOW);
@@ -148,9 +159,30 @@ export function whisperTranscriber(
 
 const require = createRequire(import.meta.url);
 
+const besideTransformers = () => createRequire(require.resolve(transformersPeer.name));
+
+/** An ONNX model that multiplies 64 bytes by 64 signed bytes, each 127, and adds them up. */
+const SUM =
+  "CAcSADqUAQoYCgFhCgFiEgF5Ig1NYXRNdWxJbnRlZ2VyEgFnKksIQAgBEANCAWJKQH9/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39aEwoBYRIOCgwIAhIICgIIAQoCCEBiEwoBeRIOCgwIBhIICgIIAQoCCAFCBAoAEA0=";
+
+/**
+ * Whether ONNX Runtime adds up products of bytes right here. On an x64 processor without the VNNI
+ * instructions the sums overflow and are cut short, and the quantized decoder is made of such sums.
+ * https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html
+ */
+async function addsUp(): Promise<boolean> {
+  const { InferenceSession, Tensor } = besideTransformers()("onnxruntime-node");
+  const session = await InferenceSession.create(Buffer.from(SUM, "base64"), {
+    intraOpNumThreads: 1,
+  });
+  const a = new Tensor("uint8", new Uint8Array(64).fill(255), [1, 64]);
+  const { y } = await session.run({ a });
+  return y.data[0] === 255 * 127 * 64;
+}
+
 /** Throws when ONNX Runtime has no CUDA library here. It would fail too, but not before printing errors. */
 function needCuda(): void {
-  const runtime = createRequire(require.resolve(transformersPeer.name)).resolve("onnxruntime-node");
+  const runtime = besideTransformers().resolve("onnxruntime-node");
   const bin = join(dirname(runtime), "..", "bin");
   const found = readdirSync(bin, { recursive: true, encoding: "utf8" }).some(
     (file) => basename(file) === "libonnxruntime_providers_cuda.so",
@@ -191,12 +223,14 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
       { reason: "package_missing", install: transformersPeer.install },
     );
   };
+  let exact = true;
   const run = modelSession(
     "whisper",
     pickProvider(device),
     async (provider) => {
       const { env, pipeline } = await load();
       if (provider === "cuda") needCuda();
+      if (provider === "cpu") exact = await addsUp();
       env.allowRemoteModels = false;
       env.allowLocalModels = true;
       env.useBrowserCache = false;
@@ -209,6 +243,7 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
     { ...(onDevice ? { onDevice } : {}), confirms: true },
   );
   return {
+    exact: () => exact,
     async transcribe(samples, language) {
       const out = await run((pipe) =>
         pipe(samples, {

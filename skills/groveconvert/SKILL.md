@@ -51,7 +51,7 @@ To read a file yourself rather than write code, run the command: `npx @clockgrov
 - **Email attachments are in `doc.children`**, each a full document with its own Markdown, anchors and warnings. Reading only `doc.markdown` loses them. Recurse.
 - **`assets: true` changes the return value** to `{ document, assets }`. Without it, `convert` returns the document itself.
 - **Do not edit `doc.markdown` before using `doc.segments`.** Segments are offsets into that exact string, so trimming or rewriting it breaks every citation.
-- **Do not fetch or guess for the user.** Links and images in HTML stay as links. GroveConvert takes no URLs; download the bytes first if the task calls for it.
+- **Do not fetch or guess for the user.** Links and images in HTML stay as links. `convert` takes no URLs; download the bytes first if the task calls for it. For a page that needs a browser, the `groveconvert-hosted` skill shows how to capture it with a service.
 
 ## Formats
 

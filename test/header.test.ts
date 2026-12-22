@@ -121,3 +121,11 @@ test("other files, and bytes cut anywhere, give undefined or less, never an erro
     for (let n = 0; n < file.length; n++) readHeader(file.subarray(0, n));
   }
 });
+
+test("thousands of ID3 tags in a row do not break the reader", () => {
+  const tag = Buffer.from("ID3\x04\0\0\0\0\0\0", "latin1");
+  const flac = Buffer.from("fLaC");
+  assert.deepEqual(readHeader(Buffer.concat([tag, tag, flac])), { mediaType: "audio/flac" });
+  const many = Buffer.concat([...Array(100_000).fill(tag), flac]);
+  assert.deepEqual(readHeader(many), { mediaType: "audio/mpeg" });
+});

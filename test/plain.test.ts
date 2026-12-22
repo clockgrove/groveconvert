@@ -18,9 +18,17 @@ test("Markdown becomes the text a reader sees", () => {
     ["$x^2$ is a square", "x^2 is a square"],
     ["| a | b |\n|-|-|\n| c \\| d | |\n| | *e* |", "a: c | d\nb: e"],
     ["Said[^1].\n\n[^1]: By her.", "Said.\n\nBy her."],
+    ["Press <kbd>K</kbd>, not `<b>`.<!-- why -->", "Press K, not <b>."],
     ["", ""],
   ];
   for (const [markdown, text] of cases) assert.equal(markdownToText(markdown), text, markdown);
+});
+
+test("a block of raw HTML keeps its text once converted", async () => {
+  const markdown = '# Tool\n\n<div align="center">\n  <b>Fast</b> owls\n</div>\n';
+  assert.equal(markdownToText(markdown), "Tool");
+  const document = await convert(Buffer.from(markdown), { name: "README.md" });
+  assert.equal(markdownToText(document.markdown), "Tool\n\nFast owls");
 });
 
 test("each row of a table names its columns, and no word of the header is lost", async () => {
@@ -174,6 +182,7 @@ const hard: Record<string, (n: number) => string> = {
   "short lines": (n) => "a b\n".repeat(n / 4),
   backticks: (n) => "`".repeat(n),
   dollars: (n) => "$".repeat(n),
+  fences: (n) => `${"`".repeat(1000)}\na\n`.repeat(n / 1000),
   stars: (n) => "**a*".repeat(n / 4),
   tildes: (n) => "~a".repeat(n / 2),
   brackets: (n) => "[a]".repeat(n / 3),
@@ -239,6 +248,32 @@ test("the time to read text grows with its length, whatever is in it", () => {
   }
 });
 
+test("lines of marks in code stay, and each heading's marks are counted alone", () => {
+  for (const line of ["-".repeat(120), ">".repeat(120), "* ".repeat(120).trim(), "+-".repeat(80)]) {
+    assert.equal(markdownToText(`\`\`\`\nstart\n${line}\nend\n\`\`\`\n`), `start\n${line}\nend`);
+    const listed = `- a\n\n  \`\`\`\n  ${line}\n  \`\`\`\n`;
+    assert.equal(markdownToText(listed), `a\n${line}`);
+  }
+  // A fence of any length, around more marks than one paragraph may have.
+  for (const length of [3, 99, 100, 50_000]) {
+    for (const mark of ["`", "~"]) {
+      const inside = `${mark.repeat(length - 1)}\n${"<b> *x* &amp; `y`\n".repeat(3000)}end`;
+      const block = `${mark.repeat(length)}js\n${inside}\n${mark.repeat(length)}`;
+      const note = `${length} of ${mark}`;
+      assert.equal(markdownToText(`${block}\n\n*z*`), `${inside}\n\nz`, note);
+      const quoted = `${block.replace(/^/gm, "> ")}\n\n\`\`\`\n<i>\n\`\`\``;
+      assert.equal(markdownToText(quoted), `${inside}\n\n<i>`, note);
+      const listed = `- ${block.replace(/\n/g, "\n  ")}\n\n*z*`;
+      assert.equal(markdownToText(listed), `${inside}\n\nz`, note);
+      // A block that is not closed ends with its quote.
+      const cut = `> ${mark.repeat(length)}\n> <b>\n\n\`\`\`\n<i>\n\`\`\``;
+      assert.equal(markdownToText(cut), "<b>\n\n<i>", note);
+    }
+  }
+  assert.equal(markdownToText(`a\n\n${"-".repeat(120)}\n\nb`), "a\n\nb");
+  assert.match(markdownToText("# *a*\n".repeat(3000)), /^(?:a\n+)+a$/);
+});
+
 test("a paragraph with too many marks keeps them all, and its place", () => {
   const crowded = "**bo_ld** [x](y) ~~a~~ `c` $m$ ".repeat(700);
   const markdown = `A *b* c.\n\n${crowded}\n\n- **d** e\n`;
@@ -248,4 +283,69 @@ test("a paragraph with too many marks keeps them all, and its place", () => {
   const at = markdown.indexOf("- **d");
   assert.equal(plain(at), "d e");
   assert.equal(plain(10, 26), "**bo_ld** [x](y)");
+});
+
+/** Pieces of Markdown with the text a reader sees in each, so that nothing under test says what to expect. */
+function randomPieces(seed: number) {
+  let state = seed;
+  const random = () => {
+    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
+    return state / 0x7fffffff;
+  };
+  const upTo = (n: number) => 1 + Math.floor(random() * n);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+  const several = (n: number, make: () => string, by: string) =>
+    Array.from({ length: upTo(n) }, make).join(by);
+  const words = ["alpha", "beta.", "délta", "日本語。", "😀", "one-two", "x".repeat(40), "7"];
+  const text = () => several(12, () => pick(words), " ");
+  /** A row of marks as in logs and banners, up to a few hundred long. */
+  const row = () =>
+    pick([..."-*>+=#~_`$|[]!", "- ", "* ", "> ", "+-", "->", "[a]"]).repeat(upTo(250));
+  const raw = () =>
+    pick([text, row, () => `${row()} ${text()}`, () => "# not a title", () => "<b>"])();
+  const escaped = (plain: string) => plain.replace(/[!-/:-@[-`{-~]/g, "\\$&");
+  const code = (): [string, string] => {
+    const inside = several(pick([6, 60]), raw, "\n");
+    const longest = Math.max(2, ...(inside.match(/`+/g) ?? []).map((run) => run.length));
+    const fence = "`".repeat(longest + pick([1, 1, 300]));
+    return [`${fence}\n${inside}\n${fence}`, inside];
+  };
+  const kinds: (() => [string, string])[] = [
+    code,
+    code,
+    () => {
+      const plain = raw();
+      return [escaped(plain), plain];
+    },
+    () => {
+      const plain = text();
+      return [`${"#".repeat(upTo(6))} *${plain}*`, plain];
+    },
+    () => {
+      const [markdown, plain] = code();
+      return [`- item\n\n${markdown.replace(/^/gm, "  ")}`, `item ${plain}`];
+    },
+    () => {
+      const plain = several(6, text, "\n");
+      return [plain.replace(/^/gm, "> "), plain];
+    },
+  ];
+  return Array.from({ length: upTo(6) }, () => pick(kinds)());
+}
+
+test("no character is lost from random documents, whole or in chunks", () => {
+  const solid = (text: string) => text.replace(/\s+/g, "");
+  for (let seed = 1; seed <= 400; seed++) {
+    const pieces = randomPieces(seed);
+    const markdown = pieces.map(([source]) => source).join("\n\n");
+    const seen = solid(pieces.map(([, plain]) => plain).join(""));
+    assert.equal(solid(markdownToText(markdown)), seen, `seed ${seed}`);
+    const document = {
+      ...{ markdown, segments: [], anchors: [], assets: [], warnings: [] },
+      metadata: { mediaType: "text/markdown" },
+      producer: { name: "x", version: "1", converter: "x@1", leavesMachine: false },
+    };
+    const chunks = chunk(document, { maxChars: [20, 130, 700, 2000][seed % 4] as number });
+    assert.equal(solid(chunks.map((c) => c.plain).join("")), seen, `chunks, seed ${seed}`);
+  }
 });

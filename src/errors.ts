@@ -1,6 +1,6 @@
 import type { Limits } from "./limits.ts";
 
-/** Why a conversion failed. */
+/** Why a conversion, or the capture of a page, failed. */
 export type ErrorCode =
   | "unsupported_media"
   | "converter_missing"
@@ -8,6 +8,8 @@ export type ErrorCode =
   | "hosted_not_named"
   | "credential_missing"
   | "convert_failed"
+  | "page_failed"
+  | "service_failed"
   | "unavailable"
   | "invalid_input";
 
@@ -18,6 +20,8 @@ export const errorCodes: readonly ErrorCode[] = [
   "hosted_not_named",
   "credential_missing",
   "convert_failed",
+  "page_failed",
+  "service_failed",
   "unavailable",
   "invalid_input",
 ];

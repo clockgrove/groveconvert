@@ -9,10 +9,13 @@ import { isVariableDeclaration } from "typescript/unstable/ast/is";
 import { API, type Symbol as TsSymbol, SymbolFlags } from "typescript/unstable/sync";
 import * as groveconvert from "../src/index.ts";
 import * as media from "../src/media.ts";
+import * as capture from "../src/capture.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-function declarations(file: "index" | "media") {
+type Entry = "index" | "media" | "capture";
+
+function declarations(file: Entry) {
   const dir = mkdtempSync(join(tmpdir(), "grove-api-"));
   const api = new API();
   try {
@@ -76,7 +79,7 @@ function declarations(file: "index" | "media") {
 }
 
 /** Checks a page's "Public declarations" against an entry point's, and returns those. */
-function checkPage(file: "index" | "media", doc: string, exported: object) {
+function checkPage(file: Entry, doc: string, exported: object) {
   const { shapes, credentials } = declarations(file);
   const page = readFileSync(join(root, doc), "utf8");
   const section = page.split("## Public declarations\n")[1];
@@ -111,6 +114,10 @@ function checkPage(file: "index" | "media", doc: string, exported: object) {
 
 test("the media reference matches every export and its declaration", () => {
   checkPage("media", "docs/media.md", media);
+});
+
+test("the capture reference matches every export and its declaration", () => {
+  checkPage("capture", "docs/capture.md", capture);
 });
 
 test("the API reference matches every package export and its declaration", async (t) => {

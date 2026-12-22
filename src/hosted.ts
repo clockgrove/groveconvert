@@ -198,7 +198,7 @@ const repeatable = (status: number, method: string): boolean =>
 const RETRIES = 3;
 
 /** Milliseconds a `Retry-After` header asks for, as seconds or a date. */
-function retryAfter(header: string | null | undefined): number | undefined {
+export function retryAfter(header: string | null | undefined): number | undefined {
   if (!header) return undefined;
   const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;

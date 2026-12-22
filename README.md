@@ -56,7 +56,7 @@ What to know before you call it:
 - **Read `warnings`.** A page or attachment that fails does not throw. It is reported there, and the rest of the file still converts.
 - **Failures throw a `ConvertError`** with a [`code`](docs/api.md#errors). The command exits 1 and prints the code to standard error.
 - **A conversion stops after 60 seconds.** For a very large file, pass `limits: { timeoutMs: 300_000 }`, or `--timeout 300` to the command.
-- **Nothing leaves the machine** unless you pass a [hosted converter](#local-or-hosted) and name it.
+- **Nothing leaves the machine** unless you pass a [hosted converter](#local-or-hosted) and name it, or [capture a page](#web-pages-by-address).
 - **Audio and video take [a few more lines of code](#audio-and-video).** The command and the MCP server do not take them.
 - **Writing code with it?** `npx skills add clockgrove/groveconvert` installs its [agent skills](#agent-skills).
 
@@ -240,7 +240,7 @@ npx groveconvert budget.xlsx --json
   "warnings": [],
   "producer": {
     "name": "@clockgrove/groveconvert",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "converter": "xlsx@3",
     "leavesMachine": false
   }
@@ -252,6 +252,21 @@ Each entry in `segments` ties a range of `markdown` to the `anchors` it came fro
 ## Chunk for search, and cite
 
 `chunk(doc, { maxChars: 2000 })` splits a document and its attachments into pieces for a search index, or sizes them with your own token counter. Each piece keeps its `headings` and `anchors`, and never crosses a page, slide, sheet or section. `cite(chunk.anchors)` writes its place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has examples.
+
+## Web pages by address
+
+`convert` never fetches anything: pass it a page's HTML. To start from an address, `@clockgrove/groveconvert/capture` has [Context.dev](https://docs.context.dev) open the page, run its scripts and send back the HTML and, if you ask, a picture:
+
+```js
+import { convert } from "@clockgrove/groveconvert";
+import { contextDevCapture } from "@clockgrove/groveconvert/capture";
+
+const pages = contextDevCapture({ keyEnv: "CONTEXT_API_KEY" }); // the variable that holds your key
+const page = await pages.capture("https://example.com", { picture: "page" });
+const doc = await convert(page.bytes, { hints: page.hints });
+```
+
+The address leaves your machine and each call can cost money. A PDF or image at the address comes back as the original file, and the same `convert` call reads it. [docs/capture.md](docs/capture.md) covers options, cost and errors.
 
 ## Local or hosted
 
@@ -312,6 +327,7 @@ The npm package carries the same folder, so the skills in `node_modules/@clockgr
 - [docs/formats.md](docs/formats.md): each format's engine, anchors, metadata, warnings, licence and size.
 - [docs/format.md](docs/format.md): every field of the document, and its JSON Schema.
 - [docs/media.md](docs/media.md): audio and video on your machine: speech models, subtitles, decoding, frames.
+- [docs/capture.md](docs/capture.md): a web page by its address, with a picture.
 - [docs/hosted.md](docs/hosted.md): the hosted converters, by job: pictures, scans, audio and video.
 - [docs/recipes.md](docs/recipes.md): transcripts, photos, charts, streams, validation, search, assets, [your own converter](docs/recipes.md#add-your-own-converter).
 

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ConvertError } from "../errors.ts";
-import { type Device, type DeviceReport } from "./device.ts";
+import { type Device, type DeviceReport, devices } from "./device.ts";
 import files from "./model-files.json" with { type: "json" };
 import { loadParakeet, PARAKEET_JOIN } from "./parakeet.ts";
 import type { Transcriber } from "./transcript.ts";
@@ -204,15 +204,17 @@ async function download(
 /** Checks that the model's files are there. The model and its native packages load at the first transcription. */
 export async function loadTranscriber(
   options: ModelLocation & {
-    /** "auto" tries the machine's accelerator first. Default "auto". */
+    /** "auto" tries CUDA or DirectML first, and is the CPU on a Mac. "coreml" is for a Mac with Apple silicon. Default "auto". */
     device?: Device;
     /** Called when a model first runs, and again if it falls back. */
     onDevice?: (report: DeviceReport) => void;
   },
 ): Promise<Transcriber> {
   const { modelsDir, device = "auto", onDevice } = options;
-  if (device !== "auto" && device !== "cpu") {
-    throw new ConvertError("invalid_input", 'device must be "auto" or "cpu"', { option: "device" });
+  if (!devices.includes(device)) {
+    throw new ConvertError("invalid_input", `device must be one of ${devices.join(", ")}`, {
+      option: "device",
+    });
   }
   const chosen = find(options);
   const missing: string[] = [];
