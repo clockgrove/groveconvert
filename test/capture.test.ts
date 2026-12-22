@@ -146,6 +146,30 @@ test("the page's faults and the service's are told apart", async () => {
   assert.doesNotMatch(echoed.message, /test-key/);
   const large = await failure(replies.page, {}, "https://example.com/", { maxBytes: 10 });
   assert.deepEqual([large.code, large.details.reason], ["page_failed", "too_large"]);
+  const file = await failure(replies.pdf, {}, "https://example.com/", { maxBytes: 13_000 });
+  assert.deepEqual([file.details.reason, file.details.bytes], ["too_large", 13_264]);
+});
+
+test("a reply far over the limit is not read to its end", async () => {
+  process.env[keyEnv] = "test-key-123";
+  let sent = 0;
+  const pages = contextDevCapture({
+    keyEnv,
+    fetch: async () =>
+      new Response(
+        new ReadableStream({
+          pull(stream) {
+            sent += 2 ** 16;
+            stream.enqueue(new Uint8Array(2 ** 16).fill(32));
+          },
+        }),
+      ),
+  });
+  await assert.rejects(pages.capture("https://example.com/", { maxBytes: 1000 }), {
+    code: "page_failed",
+    details: { service: "context-dev", reason: "too_large" },
+  });
+  assert.ok(sent < 2 ** 21, `${sent} bytes were read`);
 });
 
 test("a private address, or one with a password, is not sent", async () => {

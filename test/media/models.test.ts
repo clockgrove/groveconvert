@@ -59,6 +59,9 @@ test("a missing model is named, and one with its files loads without its package
   await assert.rejects(loadTranscriber({ ...where, model: "other" as never }), {
     code: "invalid_input",
   });
+  for (const device of ["auto", "cpu", "coreml"] as const) {
+    assert.equal((await loadTranscriber({ ...where, device })).id, model);
+  }
   await assert.rejects(loadTranscriber({ ...where, device: "gpu" as never }), {
     code: "invalid_input",
   });

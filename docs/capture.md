@@ -44,7 +44,7 @@ This domain is for use in documentation examples without needing permission. Thi
 | `maxAgeS`   | Accept a copy from the service's cache up to this old. Default 0: read the page again                                            |
 | `country`   | Read the page from this country, as two letters                                                                                  |
 | `timeoutMs` | Default 120,000. Pages with many scripts took up to 42 seconds in our tests                                                      |
-| `maxBytes`  | Refuse a larger page or file, and leave out a larger picture. Default 100 MiB                                                    |
+| `maxBytes`  | Refuse a larger page or file, and leave out a larger picture. Default 100 MiB. A reply of several times this is not read         |
 | `signal`    | Stops the wait. The service may still finish, and charge for, the page                                                           |
 
 `contextDevCapture` takes `keyEnv`, the name of the variable that holds the key and never the key itself. The service's own terms apply to what it keeps: `retention` is `"provider-terms"`.

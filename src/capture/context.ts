@@ -57,6 +57,21 @@ const pageFaults: Record<string, string> = {
   UNSUPPORTED_CONTENT: "unsupported_content",
 };
 
+/** The longest string there can be. */
+const LONGEST = 0x1fffffe8;
+
+/** Reads a reply up to `most` bytes; undefined, with the rest not read, when it is longer. */
+async function readUpTo(reply: Response, most: number): Promise<string | undefined> {
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  for await (const part of reply.body ?? []) {
+    length += part.byteLength;
+    if (length > most) return undefined;
+    parts.push(part);
+  }
+  return Buffer.concat(parts, length).toString("utf8");
+}
+
 /** What a call that failed cost, when the service says. */
 function cost(body: Reply | undefined): { credits?: number } {
   const credits = body?.key_metadata?.credits_consumed;
@@ -126,6 +141,13 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
     });
   }
 
+  const tooLarge = (message: string, details: Record<string, unknown> = {}) =>
+    new ConvertError("page_failed", `${message}, more than maxBytes allows`, {
+      service: id,
+      reason: "too_large",
+      ...details,
+    });
+
   async function capture(address: string, given: CaptureOptions = {}): Promise<CapturedPage> {
     const url = publicUrl(address);
     const { picture, viewport, maxAgeS, country, timeoutMs, maxBytes, signal } =
@@ -159,7 +181,10 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
         }),
         signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       });
-      const text = await reply.text();
+      // The page comes as text and as base64, a picture as base64, and other fields are small.
+      const most = Math.min(maxBytes * (picture ? 5 : 4) + 2 ** 20, LONGEST);
+      const text = await readUpTo(reply, most);
+      if (text === undefined) throw tooLarge(`The reply is over ${most} bytes`);
       try {
         body = JSON.parse(text) as Reply;
       } catch {
@@ -168,6 +193,7 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
     } catch (e) {
       signal?.throwIfAborted();
       if (deadline.aborted) throw failed("timeout", `no reply in ${timeoutMs} ms`);
+      if (e instanceof ConvertError) throw e;
       const said = e instanceof Error ? e.message : String(e);
       throw failed("unavailable", redact(`the request failed: ${said}`, key));
     }
@@ -179,23 +205,26 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
       file?.success === true &&
       type !== "" &&
       !/^(?:text\/html|application\/xhtml\+xml)$/.test(type);
+    const over = (length: number) =>
+      tooLarge(`The page has ${length} bytes`, { bytes: length, ...cost(body) });
     let bytes: Uint8Array;
-    if (isFile) bytes = Buffer.from(file.data?.base64 ?? "", "base64");
-    else if (html.success && html.data?.startsWith("<html><pdf>")) throw missing(body, file ?? {});
-    else if (html.success && typeof html.data === "string") bytes = Buffer.from(html.data, "utf8");
-    else throw missing(body, html);
-    if (bytes.byteLength > maxBytes) {
-      throw new ConvertError(
-        "page_failed",
-        `The page has ${bytes.byteLength} bytes; maxBytes is ${maxBytes}`,
-        { service: id, reason: "too_large", bytes: bytes.byteLength, ...cost(body) },
-      );
-    }
+    if (isFile) {
+      const base64 = file.data?.base64 ?? "";
+      const length = Buffer.byteLength(base64, "base64");
+      if (length > maxBytes) throw over(length);
+      bytes = Buffer.from(base64, "base64");
+    } else if (html.success && html.data?.startsWith("<html><pdf>")) {
+      // What the service makes of a PDF is no page.
+      throw missing(body, file ?? {});
+    } else if (html.success && typeof html.data === "string") {
+      const length = Buffer.byteLength(html.data, "utf8");
+      if (length > maxBytes) throw over(length);
+      bytes = Buffer.from(html.data, "utf8");
+    } else throw missing(body, html);
 
     const finalUrl = withFragment(body.url ?? url, url);
     const png = /^data:image\/png;base64,(.+)$/s.exec(shot?.data ?? "")?.[1];
-    const image = png === undefined ? undefined : Buffer.from(png, "base64");
-    const fits = image !== undefined && image.byteLength <= maxBytes;
+    const fits = png !== undefined && Buffer.byteLength(png, "base64") <= maxBytes;
     const { title } = body.metadata ?? {};
     const age = body.cache_metadata?.age_ms;
     return {
@@ -205,7 +234,7 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
         ? { mediaType: type, url: finalUrl }
         : { mediaType: "text/html", encoding: "utf-8", url: finalUrl },
       ...(title ? { title } : {}),
-      ...(picture && fits ? { picture: image } : {}),
+      ...(picture && fits ? { picture: Buffer.from(png, "base64") } : {}),
       ...(age === undefined ? {} : { ageS: age / 1000 }),
       ...cost(body),
       warnings:
@@ -213,7 +242,7 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
           ? [
               {
                 code: "picture_failed",
-                message: image
+                message: png
                   ? "The picture is larger than maxBytes"
                   : (shot?.message ?? "No picture came back"),
               },

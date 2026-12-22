@@ -1,5 +1,6 @@
 export type Provider = "cuda" | "coreml" | "dml" | "cpu";
-export type Device = "auto" | "cpu" | "coreml";
+export const devices = ["auto", "cpu", "coreml"] as const;
+export type Device = (typeof devices)[number];
 
 export interface DeviceReport {
   component: "whisper" | "parakeet" | "silero";
