@@ -113,8 +113,8 @@ test("a picture that failed is a warning", async () => {
 });
 
 test("the page's faults and the service's are told apart", async () => {
-  const at = async (reply: unknown, init?: ResponseInit) => {
-    const { code, details } = await failure(reply, init);
+  const at = async (reply: unknown, init?: ResponseInit, options?: CaptureOptions) => {
+    const { code, details } = await failure(reply, init, undefined, options);
     assert.equal(details.service, "context-dev");
     const { reason, status, credits, retryAfterS } = details;
     return [code, reason, status, credits, retryAfterS];
@@ -132,13 +132,27 @@ test("the page's faults and the service's are told apart", async () => {
     no,
   ]);
   assert.deepEqual(
-    await at({ message: "Slow down" }, { status: 429, headers: { "retry-after": "7" } }),
+    await at(
+      { message: "Slow down" },
+      { status: 429, headers: { "retry-after": "7" } },
+      { timeoutMs: 1000 },
+    ),
     ["service_failed", "over_quota", 429, no, 7],
   );
   assert.deepEqual(await at("<h1>Bad gateway</h1>", { status: 502 }), [
     ...["service_failed", "unavailable", 502, no, no],
   ]);
   assert.deepEqual(await at({}), ["service_failed", "unavailable", 200, no, no]);
+  const { requests } = service(replies.page);
+  const busy = contextDevCapture({
+    keyEnv,
+    fetch: async (url, init) =>
+      requests.push(new Request(url, init)) < 3
+        ? Response.json({}, { status: 429, headers: { "retry-after": "0" } })
+        : Response.json(replies.page),
+  });
+  assert.equal((await busy.capture("https://example.com/")).title, "Example Domain");
+  assert.equal(requests.length, 3);
   const key = await failure({ message: "test-key-123 is wrong" }, { status: 401 });
   assert.equal(key.details.reason, "credential_rejected");
   assert.match(key.message, new RegExp(keyEnv));

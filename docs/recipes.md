@@ -503,6 +503,102 @@ pear,0.95
 
 Your converter runs in the calling thread, under `timeoutMs` but without the worker's memory cap ([why](api.md#isolation)). In TypeScript, type it as `Converter` from the package and add `@types/mdast` for the tree.
 
+## Wrap a hosted service
+
+To convert with a service that this package does not have, write a converter that calls it through `hostedService`. You write the request and turn the reply into a tree; it takes care of the key, the time limit, a busy service and the errors. Save this as `my-parser.mjs`:
+
+```js
+import { readFile } from "node:fs/promises";
+import { AnchorBook, convert, hostedService } from "@clockgrove/groveconvert";
+
+const service = hostedService({ id: "my-parser", keyEnv: "MY_PARSER_KEY" });
+
+/** Sends a PDF to a service that answers `{ pages: [{ number, paragraphs: ["..."] }] }`. */
+export const myParser = {
+  id: "my-parser",
+  revision: "1",
+  accepts: ["application/pdf"],
+  leavesMachine: true, // so it runs only when it is named
+  paid: true,
+  deterministic: false,
+  retention: "provider-terms",
+  available: async () => service.available(), // whether the key is set
+  estimate: async (input) => ({
+    mediaType: input.mediaType,
+    bytes: input.bytes.byteLength,
+    pages: 1,
+    pagesExact: false,
+    calls: 1,
+    price: "unknown",
+  }),
+  async convert(input) {
+    const reply = await service.request("https://parser.example.com/v1/parse", {
+      headers: { "content-type": input.mediaType },
+      body: input.bytes,
+      timeoutMs: input.limits.timeoutMs,
+      signal: input.signal,
+    });
+    const book = new AnchorBook();
+    const children = reply.pages.flatMap(({ number, paragraphs }) =>
+      paragraphs.map((value) => ({
+        type: "paragraph",
+        data: { anchors: [book.add({ page: number })] },
+        children: [{ type: "text", value }],
+      })),
+    );
+    return { tree: { type: "root", children }, anchors: book.list(), warnings: [], assets: [] };
+  },
+};
+
+const doc = await convert(await readFile(process.argv[2]), {
+  converters: [myParser],
+  converter: myParser.id,
+});
+console.log(doc.markdown, doc.anchors, doc.producer.leavesMachine);
+```
+
+A wrapper for a speech service is shorter, because `serviceTranscriber` does more of the work: [media.md](media.md#use-your-own-transcriber) has one for a real API.
+
+| `hostedService` does                                                                                 | So that                                                     |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Reads the key from the named variable at each request, and takes it out of every error               | No key is in your code, a log or a message                  |
+| Sends the key only over HTTPS or to this machine, and follows no redirect                            | No other server gets it                                     |
+| Stops at `timeoutMs` (10 minutes by default) or when `signal` aborts                                 | A call always ends                                          |
+| Asks a busy service again, up to three times: after 429, and after 503 for a request that only reads | A short rush is not a failure, and nothing is charged twice |
+| Reads at most `maxReplyBytes` (64 MiB by default)                                                    | A bad reply cannot fill the memory                          |
+| Throws a [`ConvertError`](api.md#errors) whose `details.reason` says what went wrong                 | Your caller can tell a wrong key from a busy service        |
+
+`request(url, { method, headers, body, timeoutMs, signal, maxReplyBytes })` returns the JSON of the reply. It is not checked: treat it as any other input from outside. `auth` sets the headers that carry the key, when it does not go in `Authorization: Bearer`. To test a wrapper, pass a `fetch` that returns a reply you saved.
+
+### What goes wrong
+
+| `code`               | `details.reason`      | The service answered                                                              |
+| -------------------- | --------------------- | --------------------------------------------------------------------------------- |
+| `credential_missing` | None                  | Nothing: the variable is not set, and nothing was sent                            |
+| `service_failed`     | `credential_rejected` | 401 or 403                                                                        |
+| `service_failed`     | `over_quota`          | 402 or 429. `details.retryAfterS` is there when the service says how long to wait |
+| `service_failed`     | `timeout`             | 408, 504, or nothing in time                                                      |
+| `service_failed`     | `reply_too_large`     | More than `maxReplyBytes`                                                         |
+| `service_failed`     | `unavailable`         | Any other failure, something that is not JSON, or it could not be reached         |
+| `input_refused`      | `too_large`           | 413                                                                               |
+| `convert_failed`     | `request_refused`     | 400, 415 or 422: it does not accept the file or a setting                         |
+
+`details` also has `service`, and `status` when the service answered. A service can mean something else by a status, or say more. `explain` reads its reply and returns what to change:
+
+```js
+const service = hostedService({
+  id: "my-parser",
+  keyEnv: "MY_PARSER_KEY",
+  explain: ({ status, body }) => ({
+    message: body?.error?.message, // the service's own words; the key is taken out
+    ...(status === 400 && body?.error?.type === "no_credit"
+      ? { code: "service_failed", reason: "over_quota" }
+      : {}),
+    details: { requestId: body?.request_id },
+  }),
+});
+```
+
 ## Export the schema as a JSON file
 
 Tools outside JavaScript, such as editors and validators in other languages, read the schema from a file:

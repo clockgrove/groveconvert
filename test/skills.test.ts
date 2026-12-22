@@ -159,6 +159,7 @@ test("the hosted examples construct their converters and send nothing without a 
   assert.match(stderr, /credential_missing/);
   assert.match(run("capture.mjs").stderr, /credential_missing/);
   const services = [
+    "elevenlabs",
     "vision",
     "mistral",
     "reducto",
@@ -169,6 +170,44 @@ test("the hosted examples construct their converters and send nothing without a 
     "whole-document",
   ];
   for (const name of services) run(`${name}.mjs`);
+});
+
+test("the examples that wrap a service turn its reply into a document", () => {
+  fs.writeFileSync(
+    path.join(dir, "use-wrappers.mjs"),
+    `import { readFile } from "node:fs/promises";
+import { convert } from "@clockgrove/groveconvert";
+import { transcriptionConverter } from "@clockgrove/groveconvert/media";
+import { myParser } from "./my-parser.mjs";
+import { myScribe } from "./my-scribe.mjs";
+const scribe = transcriptionConverter({ transcriber: myScribe });
+for (const [file, made] of [["report.pdf", myParser], ["talk.wav", scribe]]) {
+  const doc = await convert(await readFile(file), { converters: [made], converter: made.id });
+  console.log(JSON.stringify([doc.markdown, doc.anchors, doc.producer.leavesMachine]));
+}`,
+  );
+  fs.copyFileSync(path.join(fixtures, "speech", "phoebe.wav"), path.join(dir, "talk.wav"));
+  const reply = pathToFileURL(path.join(repoRoot, "test", "support", "service-reply.ts")).href;
+  const r = spawnSync(process.execPath, ["--import", trap, "--import", reply, "use-wrappers.mjs"], {
+    cwd: dir,
+    env: { ...process.env, MY_PARSER_KEY: "key", ELEVENLABS_API_KEY: "key" },
+    encoding: "utf8",
+  });
+  assert.equal(r.stderr, "");
+  const [parsed, heard] = r.stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(parsed, [
+    "First \\* page.\n\nMore.\n\nSecond page.\n",
+    [
+      { id: "a1", page: 1 },
+      { id: "a2", page: 2 },
+    ],
+    true,
+  ]);
+  assert.match(heard[0], /^With a soft and whispery American accent.*projects\.\n$/);
+  assert.deepEqual(heard[1], [{ id: "a1", startS: 0.119, endS: 14.779 }]);
 });
 
 test("locate finds the anchors that cover an offset", async () => {

@@ -3,6 +3,8 @@ export interface PriceEntry {
   model: string;
   /** Per-page rate in US dollars, or "unknown" when no vendor page states one that was read. */
   usdPerPage: number | "unknown";
+  /** Rate for an hour of a recording, for a service that charges by time. */
+  usdPerHour?: number;
   source: string;
   /** YYYY-MM-DD the source was read; absent when it was not read. */
   read?: string;
@@ -72,6 +74,17 @@ export const priceTable: readonly PriceEntry[] = [
     usdPerPage: "unknown",
     source: "https://r.jina.ai/docs",
   },
+  ...["scribe_v3", "scribe_v2"].map(
+    (model): PriceEntry => ({
+      converter: "elevenlabs",
+      model,
+      usdPerPage: "unknown",
+      usdPerHour: 0.2,
+      source: "https://elevenlabs.io/pricing/api",
+      read: "2026-12-22",
+      note: "Charged by the length of the recording.",
+    }),
+  ),
   {
     converter: "vision:vercel-ai-gateway",
     model: "*",

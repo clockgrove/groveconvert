@@ -54,6 +54,14 @@ export { visionConverter, visionPrompt } from "./converters/vision.ts";
 export type { CacheKeyParts, CachedConversion, ConversionCache } from "./cache.ts";
 export { cacheKey, directoryCache, memoryCache } from "./cache.ts";
 export type { HostedOptions } from "./hosted.ts";
+export type {
+  HostedService,
+  HostedServiceOptions,
+  ServiceFault,
+  ServiceReply,
+  ServiceRequest,
+} from "./service.ts";
+export { hostedService } from "./service.ts";
 export type { PriceEntry } from "./prices.ts";
 export { priceTable } from "./prices.ts";
 export { detectMediaType } from "./detect.ts";

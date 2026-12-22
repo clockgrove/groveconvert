@@ -35,8 +35,19 @@ export interface TranscribeOptions {
   language?: string;
   /** Checked at least between the pieces a model processes. */
   signal?: AbortSignal;
+  /** For a service: time allowed for its reply in milliseconds. Default 600000 (10 minutes). */
+  timeoutMs?: number;
   /** Called as work advances, with the seconds of audio done so far. */
   onProgress?: (progress: { audioS: number }) => void;
+}
+
+/** What a service charges for a recording. */
+export interface HourlyPrice {
+  usdPerHour: number;
+  /** Vendor page the rate was read from. */
+  source: string;
+  /** Date the page was read, YYYY-MM-DD. */
+  read: string;
 }
 
 export interface Transcriber {
@@ -46,6 +57,8 @@ export interface Transcriber {
   readonly paid: boolean;
   readonly leavesMachine: boolean;
   readonly retention?: Retention;
+  /** Lets `estimate` say what a recording costs. */
+  readonly price?: HourlyPrice;
   /** Without `language`, detects it once from the lead when the model can. */
   transcribe(audio: AudioInput, options?: TranscribeOptions): Promise<Transcript>;
   detectLanguage?(
@@ -75,6 +88,7 @@ export async function transcribe(
   const how: TranscribeOptions = {
     ...(language === undefined ? {} : { language }),
     ...(signal ? { signal } : {}),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(onProgress ? { onProgress } : {}),
   };
   signal?.throwIfAborted();

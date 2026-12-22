@@ -87,6 +87,27 @@ export const hosted = azureDocumentIntelligenceConverter({
 - Anchors: `{ page }`, and a `bbox` for tables and figures in PDF points or image pixels.
 - To survive a timeout, save the id given to `onOperationId`, then construct the converter again with `operationId` and pass the same bytes. That resumes the job without a second upload.
 
+## ElevenLabs
+
+No package to install. For audio and video.
+
+```js
+// elevenlabs.mjs
+import { elevenLabsTranscriber, transcriptionConverter } from "@clockgrove/groveconvert/media";
+
+const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });
+// FFmpeg only measures the length, for the price in `estimate`. Leave it out if it is not installed.
+export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
+```
+
+- Its id is `transcription`: pass `converter: "transcription"` with it.
+- The key needs the Speech to Text permission.
+- Anchors: `{ startS, endS }`, one paragraph for each sentence. With several voices each starts with `Speaker 1: `, `Speaker 2: `; `speakers: false` turns that off.
+- Costs $0.20 for each hour of a recording, read 2026-12-22. `estimate` gives `durationS` and the price.
+- `retention` defaults to `"provider-terms"`. `"zero"` works only for an enterprise account.
+- Raise `limits.timeoutMs` for a long recording: the default 60 seconds covers upload and transcription.
+- For words and times without a document: `transcribe({ path }, { transcriber })`.
+
 ## Azure Content Understanding
 
 No package to install.
@@ -103,7 +124,7 @@ export const hosted = azureContentUnderstandingConverter({
 });
 ```
 
-- The only hosted converter for audio and video, and only WAV, MP3 and MP4. Also reads PDF, PNG, JPEG, TIFF. Transcribe M4A, MOV and other recordings with the local converter in the `groveconvert` skill, or convert them to MP3 or MP4 first.
+- Takes WAV, MP3 and MP4, and no other audio or video. Also reads PDF, PNG, JPEG, TIFF. Transcribe M4A, MOV and other recordings with ElevenLabs, above, or the local converter in the `groveconvert` skill, or convert them to MP3 or MP4 first.
 - Anchors: `{ startS, endS }` in seconds for audio and video, `{ page }` for documents.
 - Audio comes back as one paragraph per transcript phrase. Video comes back as the service's Markdown, with each transcript cue as a paragraph that starts with the speaker; key frames are named there, and their images are not downloaded.
 - The call works only from code. The `groveconvert` command and MCP server do not take audio or video.
