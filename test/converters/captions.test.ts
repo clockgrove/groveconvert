@@ -140,7 +140,7 @@ const podcast = JSON.stringify({
   segments: [
     { speaker: "Ana", startTime: 0.5, endTime: 0.75, body: "Hello & *welcome*" },
     { startTime: 1, endTime: 2, body: "to the show." },
-    { startTime: 3, body: "no end" },
+    { endTime: 3, body: "no start" },
     { startTime: 4, endTime: 5, body: " " },
   ],
 });
@@ -185,4 +185,37 @@ test("other JSON stays JSON", async () => {
     const doc = await convert(Buffer.from(json), { name: "a.json" });
     assert.equal(doc.markdown.trim(), `\`\`\`json\n${json}\n\`\`\``);
   }
+});
+
+test("a transcript with an entry for each word becomes phrases, and a missing end is filled in", async () => {
+  const word = (speaker: string, startTime: number, body: string, endTime?: number) => ({
+    speaker,
+    startTime,
+    body,
+    endTime,
+  });
+  const { segments } = await parseCaptions(
+    JSON.stringify({
+      segments: [
+        word("Ana", 0.5, "I", 0.75),
+        word("Ana", 1, "am"),
+        word("Ana", 1.5, "here.\n", 2),
+        word("Ana", 2, "Are", 2.1),
+        word("Ana", 2.2, "you?", 2.5),
+        word("Bo", 2.75, "Yes", 3),
+        word("Bo", 9, "wait"),
+      ],
+    }),
+  );
+  assert.deepEqual(segments, [
+    { startS: 0.5, endS: 2, speaker: "Ana", text: "I am here." },
+    { startS: 2, endS: 2.5, speaker: "Ana", text: "Are you?" },
+    { startS: 2.75, endS: 3, speaker: "Bo", text: "Yes" },
+    { startS: 9, endS: 9, speaker: "Bo", text: "wait" },
+  ]);
+  const lines = [word("Ana", 0, "Hello there."), word("Bo", 4, "Hi to you.", 6)];
+  assert.deepEqual(
+    (await parseCaptions(JSON.stringify({ segments: lines }))).segments.map((s) => s.endS),
+    [4, 6],
+  );
 });
