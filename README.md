@@ -194,6 +194,12 @@ The schema checks shape. [docs/format.md](docs/format.md) lists every field, a f
 
 `chunk(doc)` splits a document and its attachments into pieces for a search index. Each keeps its headings and its anchors, and never crosses a page, slide or sheet. `cite(chunk.anchors)` writes the place for a person, such as `page 4` or `Budget!B2:E4`, and `outline(doc)` lists the headings of a long file. [docs/recipes.md](docs/recipes.md#chunk-a-document-for-search) has an example.
 
+## From a terminal, or an agent
+
+`npx @clockgrove/groveconvert report.pdf` prints the Markdown, and its warnings to standard error. `--pages 3-5` converts part of a file, `--outline` lists its headings, and `--json` prints the whole document.
+
+`npx @clockgrove/groveconvert mcp --root docs` serves the files in `docs` to an agent over the Model Context Protocol, with tools to read a file in parts, list its headings and search it. [docs/cli.md](docs/cli.md) covers both.
+
 ## Hosted OCR and vision models
 
 Choose from nine hosted converters for document conversion, OCR, layout analysis or audio and video transcription. Match the service to your input and retention requirements.
@@ -329,6 +335,7 @@ Node 26 or later. The package is ESM.
 | [docs/api.md](docs/api.md)         | Look up `convert`, `estimate`, every option and limit with its default, errors and the worker. |
 | [docs/formats.md](docs/formats.md) | See each format's engine, anchors, metadata, warnings, licence and install size.               |
 | [docs/format.md](docs/format.md)   | Look up every field of the canonical document and what its JSON Schema checks.                 |
+| [docs/cli.md](docs/cli.md)         | Use the `groveconvert` command and the MCP server.                                             |
 | [docs/recipes.md](docs/recipes.md) | Handle errors, convert streams, validate output, cite a hit, add your own converter.           |
 
 ## License

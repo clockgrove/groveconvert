@@ -37,6 +37,8 @@ try {
 
 3. Run it on one real file of each format the task involves, and read the Markdown and the warnings before building on top of it.
 
+To read a file yourself rather than write code, run the command: `npx @clockgrove/groveconvert report.pdf`. `--outline` lists the headings, `--pages 3-5` converts part of a file, `--chunks` prints pieces with a `cite` field, `--json` prints the whole document. Warnings go to standard error; read them. For an agent that cannot run commands, `npx @clockgrove/groveconvert mcp --root <dir>` is an MCP server over the files in one folder.
+
 ## What goes wrong most often
 
 - **Pass bytes, not a path.** The input is a `Uint8Array`, `ArrayBuffer`, web stream or async iterable. A path string throws a plain `TypeError`.

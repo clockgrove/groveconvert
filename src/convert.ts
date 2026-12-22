@@ -71,7 +71,7 @@ const zipTypes = new Set([
 ]);
 
 let packageVersion: string | undefined;
-function version(): string {
+export function version(): string {
   packageVersion ??= (
     JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
       version: string;
