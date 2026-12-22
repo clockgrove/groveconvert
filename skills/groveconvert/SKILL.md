@@ -7,7 +7,7 @@ compatibility: Node.js 26 or later, ESM
 
 # GroveConvert
 
-`convert(bytes, options)` turns more than 30 file formats into one JSON shape: Markdown, metadata, and anchors that tie ranges of the Markdown to places in the source. It runs locally, with English OCR included and no network access.
+`convert(bytes, options)` turns about 40 file formats into one JSON shape: Markdown, metadata, and anchors that tie ranges of the Markdown to places in the source. It runs locally, with English OCR included and no network access.
 
 Do not add a PDF, Office or OCR library beside it, and do not write a parser per format: every format below already goes through the one call.
 
