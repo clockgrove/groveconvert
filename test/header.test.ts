@@ -28,13 +28,21 @@ const wav = (size: number) =>
     ...[[2, 0, 16, 0], "data", le32(size), zeros(10)],
   );
 
-test("every type FFmpeg writes is named as detectMediaType names it", { skip }, async (t) => {
+test("every type FFmpeg writes is named, by readHeader and by detectMediaType", {
+  skip,
+}, async (t) => {
   const sound = ["-f", "lavfi", "-i", "sine=duration=2"];
   const picture = ["-f", "lavfi", "-i", "color=size=64x48:duration=2:rate=10"];
   const files: [string, string, ...string[]][] = [
-    ...["a.wav", "a.aiff", "a.flac", "a.caf", "a.ogg", "a.wma", "a.mka", "a.m4a"].map(
-      (name): [string, string, ...string[]] => [name, "", ...sound],
-    ),
+    ["a.wav", "audio/wav", ...sound],
+    ["a.aiff", "audio/aiff", ...sound],
+    ["a.flac", "audio/flac", ...sound],
+    ["a.caf", "audio/x-caf", ...sound],
+    ["a.ogg", "audio/ogg", ...sound],
+    ["a.wma", "audio/x-ms-wma", ...sound],
+    // The start of a Matroska file says nothing of what it holds, so sound alone has the type of video.
+    ["a.mka", "video/x-matroska", ...sound],
+    ["a.m4a", "audio/mp4", ...sound],
     ["a.mp3", "audio/mpeg", ...sound],
     ["plain.mp3", "audio/mpeg", ...sound, "-id3v2_version", "0", "-write_xing", "0"],
     ["a.aac", "audio/aac", ...sound],
@@ -50,9 +58,22 @@ test("every type FFmpeg writes is named as detectMediaType names it", { skip }, 
     ["v.mpg", "video/mpeg", ...picture, "-c:v", "mpeg2video", "-r", "25"],
     ["v.ts", "video/mp2t", ...picture, "-c:v", "mpeg2video", "-r", "25"],
     ["v.ogv", "video/ogg", ...picture, "-c:v", "libtheora"],
-    ...["i.png", "i.jpg", "i.gif", "i.bmp", "i.tiff", "i.webp"].map(
-      (name): [string, string, ...string[]] => [name, "", ...picture, "-frames:v", "1"],
-    ),
+    ...(
+      [
+        ["i.png", "image/png"],
+        ["i.jpg", "image/jpeg"],
+        ["i.gif", "image/gif"],
+        ["i.bmp", "image/bmp"],
+        ["i.tiff", "image/tiff"],
+        ["i.webp", "image/webp"],
+      ] as const
+    ).map(([name, type]): [string, string, ...string[]] => [
+      name,
+      type,
+      ...picture,
+      "-frames:v",
+      "1",
+    ]),
   ];
   const timed = /\.(?:wav|m4a|mp4|mov|3gp)$/;
   for (const [name, expected, ...args] of files) {
@@ -68,8 +89,8 @@ test("every type FFmpeg writes is named as detectMediaType names it", { skip }, 
     }
     const file = new Uint8Array(readFileSync(path));
     const header = readHeader(file);
-    assert.equal(header?.mediaType, expected || (await detectMediaType(file)), name);
-    assert.equal(header?.mediaType, await detectMediaType(file), name);
+    assert.equal(header?.mediaType, expected, name);
+    assert.equal(await detectMediaType(file), expected, name);
     if (name.startsWith("i.")) {
       assert.deepEqual([header?.width, header?.height], [64, 48], name);
     } else if (timed.test(name)) {

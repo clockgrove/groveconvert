@@ -181,6 +181,9 @@ export function readJsonTranscript(text: string): Captions | undefined {
   };
 }
 
+/** Captions are timed in milliseconds; the sums that make them seconds leave 1.5819999999999999 for 1.582. */
+const toMs = (seconds: number): number => Math.round(seconds * 1000) / 1000;
+
 /** Reads captions. Throws `convert_failed` for text that is not captions; an empty file has no cues. */
 export async function readCaptions(text: string, type?: CaptionType): Promise<Captions> {
   const transcript = type === undefined ? readJsonTranscript(text) : undefined;
@@ -210,8 +213,8 @@ export async function readCaptions(text: string, type?: CaptionType): Promise<Ca
   return {
     cues: parsed.cues
       .map(({ startTime, endTime }, i) => ({
-        startS: startTime,
-        endS: endTime,
+        startS: toMs(startTime),
+        endS: toMs(endTime),
         voices: voices[i] as Voice[],
       }))
       .filter((cue) => cue.voices.length > 0),
