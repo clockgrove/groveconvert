@@ -681,12 +681,13 @@ export declare function reductoConverter(options: ReductoOptions): Converter;
 export interface VisionOptions extends HostedOptions {
   route: VisionRoute;
   model: string;
+  accountId?: string;
   id?: string;
   dpi?: number;
   liteparse?: () => Promise<LiteParseModule | undefined>;
 }
 
-export type VisionRoute = "vercel-ai-gateway" | "openrouter";
+export type VisionRoute = "vercel-ai-gateway" | "openrouter" | "cloudflare-ai-gateway";
 
 export declare function visionConverter(options: VisionOptions): Converter;
 

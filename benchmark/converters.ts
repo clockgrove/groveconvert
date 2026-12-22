@@ -59,7 +59,15 @@ export const hosted: Record<string, (env: Env) => Converter> = {
     return visionConverter({
       route,
       model: need(env, "VISION_MODEL"),
-      keyEnv: route === "openrouter" ? "OPENROUTER_API_KEY" : "AI_GATEWAY_API_KEY",
+      keyEnv:
+        route === "openrouter"
+          ? "OPENROUTER_API_KEY"
+          : route === "cloudflare-ai-gateway"
+            ? "CLOUDFLARE_API_TOKEN"
+            : "AI_GATEWAY_API_KEY",
+      ...(route === "cloudflare-ai-gateway"
+        ? { accountId: need(env, "CLOUDFLARE_ACCOUNT_ID") }
+        : {}),
     });
   },
 };
