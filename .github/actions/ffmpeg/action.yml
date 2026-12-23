@@ -1,0 +1,28 @@
+name: Install FFmpeg
+description: Installs FFmpeg, which the media tests need. On Linux its packages come from the cache when they are there.
+
+runs:
+  using: composite
+  steps:
+    - name: Name the packages
+      id: packages
+      if: runner.os == 'Linux'
+      shell: bash
+      run: echo "key=$("$GITHUB_ACTION_PATH/install.sh" key)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the packages
+      if: runner.os == 'Linux'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/ffmpeg-debs
+        key: ffmpeg-ubuntu-${{ runner.arch }}-${{ steps.packages.outputs.key }}
+        restore-keys: ffmpeg-ubuntu-${{ runner.arch }}-
+
+    - name: Install
+      shell: bash
+      run: |
+        case "$RUNNER_OS" in
+          Linux) DEBS="$HOME/ffmpeg-debs" "$GITHUB_ACTION_PATH/install.sh" install ;;
+          macOS) brew install ffmpeg ;;
+          Windows) choco install ffmpeg --yes --no-progress ;;
+        esac
