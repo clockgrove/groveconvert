@@ -50,7 +50,7 @@ async function save(doc) {
 await save(document);
 ```
 
-The one `assets` map covers the document and all its children. Images do not appear in the Markdown; an asset's `anchor` says where it sat.
+The one `assets` map covers the document and all its children. In office files, web pages and Markdown, the Markdown names each embedded picture where it sat, as the image's address, such as `image1.png`, and never holds its data. Pictures in a PDF are only in `assets`; `anchor` says where they sat.
 
 ## Store and validate
 

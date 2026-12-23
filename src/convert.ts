@@ -25,6 +25,7 @@ import { end, newState, unwatch, watch } from "./native.ts";
 import { countSelected, formatPages, type PageRanges, parsePages, selectPages } from "./pages.ts";
 import type { Registry } from "./registry.ts";
 import { toCanonical } from "./serialize.ts";
+import { takeDataUrls } from "./data-urls.ts";
 import { scanZip } from "./zip.ts";
 
 export type ConvertInput =
@@ -310,6 +311,7 @@ export async function runPipeline(
     }
     const result = await converter.convert(input);
     if (input.pages) selectPages(result, input.pages, forecast);
+    takeDataUrls(result, store !== undefined);
     if (store) keepAssetBytes(result, store, limits);
     delete result.assetBytes;
     const language = input.hints.language;

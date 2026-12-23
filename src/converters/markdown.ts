@@ -77,7 +77,7 @@ function readFrontmatter(source: string, warnings: Warning[]): Metadata {
 
 export const markdownConverter: Converter = {
   id: "markdown",
-  revision: "3",
+  revision: "4",
   accepts: [mediaType],
   leavesMachine: false,
   paid: false,

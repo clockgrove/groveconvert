@@ -110,7 +110,7 @@ function articleOf(page: HastRoot): (Article & { content: string }) | undefined 
 export const articleConverter: Converter = {
   ...htmlConverter,
   id: "article",
-  revision: "1",
+  revision: "2",
   async convert({ bytes, hints }): Promise<ConverterResult> {
     try {
       const html = decodeHtml(bytes, hints.encoding);
