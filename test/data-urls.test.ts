@@ -54,3 +54,44 @@ test("a large embedded picture adds nothing to the chunks", async () => {
   const doc = await convert(new TextEncoder().encode(text), { name: "a.md" });
   assert.equal((await chunk(doc)).length, 1);
 });
+
+const text = async (markdown: string) => {
+  const { document, assets } = await run(markdown, { name: "a.md", assets: true });
+  return {
+    document,
+    bytes: document.assets.map((a) => Buffer.from(assets.get(a.sha256 ?? "") ?? [])),
+  };
+};
+
+test("a reference-style picture is anchored where it is shown", async () => {
+  const { document } = await text(`# One\n\n![][a]\n\n# Two\n\nText.\n\n[a]: <${picture}>\n`);
+  const anchor = document.anchors.find((a) => a.id === document.assets[0]?.anchor);
+  assert.equal(anchor?.section, "One");
+});
+
+test("percent-encoded data is decoded byte by byte", async () => {
+  const { bytes } = await text(
+    "![a](data:image/gif,GIF89a%01%00%FF) ![b](data:image/svg+xml,%3Csvg%20width='100%'/%3E)",
+  );
+  assert.deepEqual(bytes, [
+    Buffer.from("GIF89a\x01\x00\xff", "latin1"),
+    Buffer.from("<svg width='100%'/>"),
+  ]);
+});
+
+test("asset names avoid the document's own addresses and carry usual extensions", async () => {
+  const { document } = await text(
+    [
+      `![local](image1.png) ![embedded](${picture})`,
+      "[t](data:text/plain,hi) [i](data:image/x-icon,hi)",
+      "[x](data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,hi)",
+      "[o](data:application/vnd.other.thing,hi) <data:text/csv,a>",
+    ].join("\n\n"),
+  );
+  assert.deepEqual(
+    document.assets.map((a) => a.name),
+    ["image2.png", "file3.txt", "image4.ico", "file5.xlsx", "file6.bin", "file7.csv"],
+  );
+  assert.match(document.markdown, /!\[local\]\(image1\.png\) !\[embedded\]\(image2\.png\)/);
+  assert.doesNotMatch(document.markdown, /data:/);
+});
