@@ -49,13 +49,7 @@ jobs:
         run: corepack pnpm install --frozen-lockfile
 
       - name: Install FFmpeg, which the media tests need
-        shell: bash
-        run: |
-          case "$RUNNER_OS" in
-            Linux) sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg ;;
-            macOS) brew install ffmpeg ;;
-            Windows) choco install ffmpeg --yes --no-progress ;;
-          esac
+        uses: ./.github/actions/ffmpeg
 
       - name: Lint and type-check
         run: corepack pnpm check
