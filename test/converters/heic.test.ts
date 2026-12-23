@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { ConverterInput } from "../../src/converter.ts";
 import { liteparseConverterWith } from "../../src/converters/liteparse.ts";
 import { convert } from "../../src/convert.ts";
@@ -261,7 +262,7 @@ test("decoder: a HEIC it cannot read or decode writes nothing to standard output
     const mdat = Buffer.from(upright).indexOf("mdat");
     const damaged = upright.slice();
     damaged.fill(0xff, mdat + 12);
-    const cli = new URL("../../src/cli.ts", import.meta.url).pathname;
+    const cli = fileURLToPath(new URL("../../src/cli.ts", import.meta.url));
     for (const [name, bytes] of [
       ["truncated.heic", upright.subarray(0, 3000)],
       ["damaged.heic", damaged],
