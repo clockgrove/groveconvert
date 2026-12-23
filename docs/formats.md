@@ -152,7 +152,9 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 - **Tables:** a data table becomes a GFM table; blocks and lists in a cell go on one line. A layout table (`role="presentation"`, one that holds another table, or a single column of blocks) becomes the blocks in its cells. A caption goes above its table.
 - **Warnings:** `script_removed`, `hidden_text_removed`, `hidden_text_kept`, `unsafe_url_removed`.
 
-Links and image URLs stay in the Markdown, as the page wrote them, or in full with `hints: { url }`, the page's address. Nothing is fetched.
+- **Assets:** each file the page holds as a `data:` URL, most often a picture. The Markdown names the asset as the image's address, such as `image1.png`, and holds none of its data. A file used twice is listed once.
+
+Other links and image URLs stay in the Markdown, as the page wrote them, or in full with `hints: { url }`, the page's address. Nothing is fetched.
 
 ### The article of a web page
 
@@ -176,13 +178,14 @@ The input is parsed and written back with the fixed serializer, so its style cha
 
 - **Anchors:** `{ section }` as for word processing.
 - **Metadata** from YAML frontmatter: `title`; `author` or `authors`; `language` or `lang`; `date` or `created`; `modified`. Every other key with a string, number, boolean or string-list value goes to `properties`.
+- **Assets:** files embedded as `data:` URLs, as for [HTML](#html).
 - **Warnings:** `frontmatter_invalid` when the frontmatter is not a YAML mapping. `frontmatter_value_dropped` for a key whose value cannot be kept, such as a nested object. `script_removed`, `hidden_text_removed` and `unsafe_url_removed` as for HTML.
 
 ## Email: EML, MSG
 
 - **Anchors:** `{ section: "body" }` on the body and `{ section: "attachments" }` on the list of attachments. An HTML body keeps its own section and fragment anchors.
 - **Metadata:** `title` from the subject, `authors` from the sender, `created` from the date. `properties` holds `from`, `to`, `cc`, `subject`, `messageId` and `inReplyTo` when present.
-- **Assets:** every attachment, with `byteLength` and `sha256`.
+- **Assets:** every attachment, with `byteLength` and `sha256`, and the files an HTML body embeds as `data:` URLs, as for [HTML](#html).
 - **Children:** each attachment that is not inline is converted through the same pipeline and added to `children`. An email inside an email nests.
 - **Warnings:** `attachment_not_converted` with the error code, for an attachment of an unsupported type or one that fails. `max_attachment_depth` for each attachment that sits deeper than `maxAttachmentDepth`. Both name the attachment in `asset`, as does each child. `attachment_unreadable` and `rtf_body_unreadable` for parts of an MSG file that cannot be decoded.
 
