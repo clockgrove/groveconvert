@@ -155,7 +155,9 @@ test("a long video is cut, and its times stay those of the whole", { skip }, asy
   const { sent, options } = gateway({ partS: 10 });
   const video = clip("c.mkv", 25);
   const plan = await estimate(video, options);
-  assert.deepEqual([plan.calls, plan.durationS, plan.price], [3, 25, "unknown"]);
+  // Some versions of FFmpeg write a few milliseconds more.
+  const { calls, price, durationS = 0 } = plan;
+  assert.deepEqual([calls, Math.round(durationS), price], [3, 25, "unknown"]);
   assert.equal(sent.length, 0);
   const doc = await convert(video, options);
   assert.equal(sent.length, 3);
