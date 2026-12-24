@@ -1,0 +1,44 @@
+{
+  "id": "pdf-scanned-novel",
+  "format": "scan",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "I got a good going-over in the morning, from old Miss Watson, on account of my clothes; but the widow she didn't scold, but only cleaned off the grease and clay and looked so sorry that I thought I would behave a while if I could."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "She told me to pray every day, and whatever I asked for I would get it. But it warn't so. I tried it."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "By-and-by, one day, I asked Miss Watson to try for me, but she said I was a fool."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "I set down, one time, back in the woods, and had a long think about it."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Why can't the widow get back her silver snuff-box that was stole? Why can't Miss Watson fat up?"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "This was too many for me, but she told me what she meant"
+    }
+  ],
+  "values": []
+}

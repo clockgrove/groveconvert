@@ -80,6 +80,7 @@ export const licenses: readonly string[] = [
   "BSD-3-Clause",
   "CC0-1.0",
   "CC-BY-4.0",
+  "CC-BY-SA-3.0",
   "CC-BY-SA-4.0",
   "PDDL-1.0",
   "ODC-By-1.0",

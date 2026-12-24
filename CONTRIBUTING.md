@@ -33,6 +33,10 @@ Search the existing issues first. Each issue has a native type (`Feature`, `Task
 - A hosted converter only prints what it would upload and the estimated price, unless you add `--upload`. The files hold no real data. Keys come from the environment variables that `benchmark/converters.ts` names.
 - To add a document, add a case and run `node benchmark/generate.ts`, which needs LibreOffice, Chromium and ImageMagick.
 
+## Fidelity on real-world documents
+
+`corepack pnpm fidelity` scores chosen corpus documents against reference answers checked by hand: passages in order, exact values in context, and citations. It downloads, so neither `corepack pnpm test` nor CI runs it. [fidelity/README.md](fidelity/README.md) says how to run it, review a baseline change and add a document; [fidelity/RESULTS.md](fidelity/RESULTS.md) has the results.
+
 ## Security
 
 Report a suspected vulnerability privately, as [SECURITY.md](SECURITY.md) describes, never in a public issue or pull request.

@@ -1,0 +1,119 @@
+{
+  "id": "pptx-college-completion",
+  "format": "presentation",
+  "checked": "Read from the text and tables in the slides' XML, in presentation order.",
+  "passages": [
+    {
+      "at": {
+        "slide": 2
+      },
+      "text": "IHEP is committed to improving college access and success in higher education for all students"
+    },
+    {
+      "at": {
+        "slide": 4
+      },
+      "text": "Have the highest proportion of college graduates in the world by 2020."
+    },
+    {
+      "at": {
+        "slide": 8
+      },
+      "text": "HBCUs within the Current Landscape"
+    },
+    {
+      "at": {
+        "slide": 9
+      },
+      "text": "Fastest-population growth occurring among racial/ethnic minorities"
+    },
+    {
+      "at": {
+        "slide": 12
+      },
+      "text": "Embrace curricular change as a way to improve student success"
+    },
+    {
+      "at": {
+        "slide": 13
+      },
+      "text": "Use interviews and focus groups to enhance anecdotal understanding."
+    },
+    {
+      "at": {
+        "slide": 14
+      },
+      "text": "Clearer expectations of faculty roles inside and outside of the classroom."
+    },
+    {
+      "at": {
+        "slide": 15
+      },
+      "text": "Train peer learning facilitators/instructors to serve as additional classroom mentors."
+    },
+    {
+      "at": {
+        "slide": 16
+      },
+      "text": "Classroom and learning themes related to community or global issues."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "slide": 4
+      },
+      "value": "37.9%",
+      "text": "two or four year degree from {} to 60% by 2025"
+    },
+    {
+      "at": {
+        "slide": 4
+      },
+      "value": "60%",
+      "text": "two or four year degree from 37.9% to {} by 2025"
+    },
+    {
+      "at": {
+        "slide": 4
+      },
+      "value": "55",
+      "text": "At least {} percent of the U.S. population"
+    },
+    {
+      "at": {
+        "slide": 8
+      },
+      "value": "11",
+      "text": "Enroll {} percent of all African-American students"
+    },
+    {
+      "at": {
+        "slide": 8
+      },
+      "value": "22",
+      "text": "Award approximately {} percent of all bachelor's degrees"
+    },
+    {
+      "at": {
+        "slide": 8
+      },
+      "value": "35",
+      "text": "{} percent of astronomy, biology"
+    },
+    {
+      "at": {
+        "slide": 8
+      },
+      "value": "50",
+      "text": "{} percent of all African American teachers"
+    },
+    {
+      "at": {
+        "slide": 8
+      },
+      "value": "24",
+      "text": "{} percent of all African American science and engineering graduates"
+    }
+  ]
+}

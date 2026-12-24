@@ -1,0 +1,93 @@
+{
+  "id": "tsv-county-unemployment",
+  "format": "spreadsheet",
+  "checked": "Read from the rows of the file.",
+  "passages": [
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "A1",
+        "within": "A1:B3219"
+      },
+      "text": "id rate 1001 .097 1003 .091"
+    },
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "A1500",
+        "within": "A1:B3219"
+      },
+      "text": "29037 .097 29039 .086"
+    },
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "A3218",
+        "within": "A1:B3219"
+      },
+      "text": "72151 .241 72153 .16"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "B2",
+        "within": "A1:B3219"
+      },
+      "value": ".097",
+      "row": ["1001"],
+      "column": ["rate"]
+    },
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "B5",
+        "within": "A1:B3219"
+      },
+      "value": ".121",
+      "row": ["1007"],
+      "column": ["rate"]
+    },
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "B1500",
+        "within": "A1:B3219"
+      },
+      "value": ".097",
+      "row": ["29037"],
+      "column": ["rate"]
+    },
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "B1503",
+        "within": "A1:B3219"
+      },
+      "value": ".08",
+      "row": ["29043"],
+      "column": ["rate"]
+    },
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "B2000",
+        "within": "A1:B3219"
+      },
+      "value": ".034",
+      "row": ["38023"],
+      "column": ["rate"]
+    },
+    {
+      "at": {
+        "sheet": "unemployment",
+        "cell": "B3219",
+        "within": "A1:B3219"
+      },
+      "value": ".16",
+      "row": ["72153"],
+      "column": ["rate"]
+    }
+  ]
+}

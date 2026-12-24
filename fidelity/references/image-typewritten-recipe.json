@@ -1,0 +1,67 @@
+{
+  "id": "image-typewritten-recipe",
+  "format": "scan",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Linzensoep à la Waterman"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "laurier, kruidnagel, kerrie, zout"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "De linzen wassen en in 1 liter kokend water 1 dag laten weken."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "De helft van de uien bakken met laurier en kruidnagel. Alle uien, kerrie en zout bij de linzen voegen."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Van de bloem met boter en melk een papje maken en verder afmaken met de soep. Als de linzen gaar zijn is de soep klaar."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "4",
+      "text": "{} ons linzen"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "3",
+      "text": "{} liter water 3 uien"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "2",
+      "text": "{} kopjes melk"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "2",
+      "text": "{} liter water bij de linzen voegen"
+    }
+  ]
+}

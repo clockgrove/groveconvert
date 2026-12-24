@@ -1536,6 +1536,228 @@
         "phrases": ["This is a test email to use for unit tests", "Roses are red"],
         "anchors": ["section"]
       }
+    },
+    {
+      "id": "pdf-doclaynet-paper",
+      "name": "2206.01062.pdf",
+      "mediaType": "application/pdf",
+      "url": "https://raw.githubusercontent.com/docling-project/docling/a9acd09dadbd826fbb309e17e505f3d3822d32cd/tests/data/pdf/sources/2206.01062.pdf",
+      "source": "Docling test documents: DocLayNet paper by the project's authors",
+      "license": "MIT",
+      "sha256": "5dfbd8c115a15fd3396b68409124cfee29fc8efac7b5c846634ff924e635e0dc",
+      "size": 4310680,
+      "variants": ["born-digital-pdf"],
+      "expect": {
+        "converts": true,
+        "phrases": ["Accurate document layout analysis is a key requirement"],
+        "anchors": ["page"],
+        "pages": 9
+      }
+    },
+    {
+      "id": "pdf-aviation-handbook",
+      "name": "amt_handbook_sample.pdf",
+      "mediaType": "application/pdf",
+      "url": "https://raw.githubusercontent.com/docling-project/docling/a9acd09dadbd826fbb309e17e505f3d3822d32cd/tests/data/pdf/sources/amt_handbook_sample.pdf",
+      "source": "Docling test documents: FAA Aviation Maintenance Technician Handbook (US government)",
+      "license": "LicenseRef-Public-Domain",
+      "sha256": "7099fe05ade36067cf66e72b23277972a1a2b7d2da1cb82c8d690efd70143fe0",
+      "size": 673416,
+      "variants": ["born-digital-pdf"],
+      "expect": {
+        "converts": true,
+        "phrases": ["The Boots self-locking nut is of one piece"],
+        "anchors": ["page"],
+        "pages": 1
+      }
+    },
+    {
+      "id": "pdf-scanned-brochure",
+      "name": "linn.pdf",
+      "mediaType": "application/pdf",
+      "url": "https://raw.githubusercontent.com/ocrmypdf/OCRmyPDF/bb4ae650199959ad6d833340464a1f33e4c69a1f/tests/resources/linn.pdf",
+      "source": "OCRmyPDF test resources: LinnSequencer brochure (Forat Electronics)",
+      "license": "CC-BY-SA-3.0",
+      "sha256": "e923f6e8e036185f8f2aae5f7fdeefd8ac658d627cebd4ebf630de4cbf0a2d64",
+      "size": 75273,
+      "variants": ["scanned-pdf"],
+      "expect": {
+        "converts": true,
+        "phrases": ["32 Track MIDI Sequence Recorder"],
+        "anchors": ["page"],
+        "pages": 1
+      }
+    },
+    {
+      "id": "pdf-scanned-novel",
+      "name": "c03-29.pdf",
+      "mediaType": "application/pdf",
+      "url": "https://raw.githubusercontent.com/ocrmypdf/OCRmyPDF/bb4ae650199959ad6d833340464a1f33e4c69a1f/tests/resources/c03-29.pdf",
+      "source": "OCRmyPDF test resources: Adventures of Huckleberry Finn, Project Gutenberg",
+      "license": "LicenseRef-Public-Domain",
+      "sha256": "c2ff83af7d028c95209cc7eebdf80fd5bb4cd292973ed6601e4bab7d1929f201",
+      "size": 167938,
+      "variants": ["scanned-pdf"],
+      "expect": {
+        "converts": true,
+        "phrases": ["back in the woods"],
+        "anchors": ["page"],
+        "pages": 1
+      }
+    },
+    {
+      "id": "image-typewritten-recipe",
+      "name": "typewriter.png",
+      "mediaType": "image/png",
+      "url": "https://raw.githubusercontent.com/ocrmypdf/OCRmyPDF/bb4ae650199959ad6d833340464a1f33e4c69a1f/tests/resources/typewriter.png",
+      "source": "OCRmyPDF test resources: typewritten Dutch recipe (Ellywa, Wikimedia Commons)",
+      "license": "CC-BY-SA-3.0",
+      "sha256": "6f7a83685a83af954e9672b3e2db3253af165513d2826d780a48e175742f4469",
+      "size": 104842,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Waterman"],
+        "anchors": ["page"]
+      }
+    },
+    {
+      "id": "pdf-image-only-encyclopedia",
+      "name": "edgar_image.pdf",
+      "mediaType": "application/pdf",
+      "url": "https://raw.githubusercontent.com/allenai/olmocr/f7cfe4c22098b154c76b6ec950d1c0a464eecf8d/tests/gnarly_pdfs/edgar_image.pdf",
+      "source": "olmOCR test documents: Wikipedia, Edgar, King of England",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "dfa130fb6c0f4b5be9312f722f801b31cf920ac6d55e82a0f845cc24af060cc0",
+      "size": 119386,
+      "variants": ["scanned-pdf"],
+      "expect": {
+        "converts": true,
+        "phrases": ["Edgar, King of England"],
+        "anchors": ["page"],
+        "pages": 1
+      }
+    },
+    {
+      "id": "xlsx-budget-examples",
+      "name": "Tables.xlsx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "url": "https://raw.githubusercontent.com/apache/poi/def786e8632bbaa49e4c42fcfcee88994c2aa5e2/test-data/spreadsheet/Tables.xlsx",
+      "source": "Apache POI test documents: Irish Budget tax examples",
+      "license": "Apache-2.0",
+      "sha256": "3402bd6406a6ef32c3b88c45decb820f0ca797a8d971007f869b5ad3743bcbc8",
+      "size": 54387,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Variations can arise due to rounding"],
+        "anchors": ["sheet"],
+        "sheets": [
+          "Exp1",
+          "Exp2 (2)",
+          "Exp3 (2)",
+          "Exp4",
+          "Exp5",
+          "Exp6 (2)",
+          "Exp7 (2)",
+          "Exp8",
+          "Exp9",
+          "Exp10 (2)",
+          "Exp11 (2)",
+          "Exp12"
+        ]
+      }
+    },
+    {
+      "id": "xlsx-segment-results",
+      "name": "2023-half-year-analyses-by-segment.xlsx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "url": "https://raw.githubusercontent.com/Unstructured-IO/unstructured/f56017ac8c373ce855f43bdfa8e624d8f6e27ff3/example-docs/2023-half-year-analyses-by-segment.xlsx",
+      "source": "Unstructured example documents: half-year results by segment",
+      "license": "Apache-2.0",
+      "sha256": "30d7708d6526c219907ef84e586203903c8b28828c6205fa4808a8effd47918b",
+      "size": 38442,
+      "variants": ["merged-cells"],
+      "expect": {
+        "converts": true,
+        "phrases": ["Zone LATAM"],
+        "anchors": ["sheet"],
+        "sheets": [
+          "OS-Rev.and results 30 06 2023",
+          "OS-Other information 30 06 2023",
+          "Prod.Rev.and results 30 06 2023",
+          "Prod.-Other inform. 30 06 23",
+          "Reconciliation 30 06 2023"
+        ]
+      }
+    },
+    {
+      "id": "pptx-identity-federation",
+      "name": "alterman_security.pptx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "url": "https://raw.githubusercontent.com/apache/poi/def786e8632bbaa49e4c42fcfcee88994c2aa5e2/test-data/slideshow/alterman_security.pptx",
+      "source": "Apache POI test documents: US National Institutes of Health talk",
+      "license": "LicenseRef-Public-Domain",
+      "sha256": "71000335a83a16ded97f6d43c1e49ccfee71becf3338cb9b87296466be9ebbd4",
+      "size": 955496,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Foundational Assumption"],
+        "anchors": ["slide"],
+        "slides": 23
+      }
+    },
+    {
+      "id": "pptx-award-review",
+      "name": "aptia.pptx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "url": "https://raw.githubusercontent.com/apache/poi/def786e8632bbaa49e4c42fcfcee88994c2aa5e2/test-data/slideshow/aptia.pptx",
+      "source": "Apache POI test documents: Fair Work Commission talk",
+      "license": "Apache-2.0",
+      "sha256": "c212ee4e7f66b2aaf42eef65babfafea62d9022e7fdc9739c8ea9593f20f0b70",
+      "size": 398175,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["Award title"],
+        "anchors": ["slide"],
+        "slides": 9
+      }
+    },
+    {
+      "id": "pptx-college-completion",
+      "name": "aascu.org_hbcu_leadershipsummit_cooper_.pptx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "url": "https://raw.githubusercontent.com/apache/poi/def786e8632bbaa49e4c42fcfcee88994c2aa5e2/test-data/slideshow/aascu.org_hbcu_leadershipsummit_cooper_.pptx",
+      "source": "Apache POI test documents: Institute for Higher Education Policy talk",
+      "license": "Apache-2.0",
+      "sha256": "0089e34825a40c63c3001b866a0f769fceaae7f0748a8f444db513305d9baa70",
+      "size": 612132,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["The College Completion Agenda"],
+        "anchors": ["slide"],
+        "slides": 16
+      }
+    },
+    {
+      "id": "pptx-server-tuning",
+      "name": "2411-Performance_Up.pptx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "url": "https://raw.githubusercontent.com/apache/poi/def786e8632bbaa49e4c42fcfcee88994c2aa5e2/test-data/slideshow/2411-Performance_Up.pptx",
+      "source": "Apache POI test documents: ApacheCon talk on web server tuning",
+      "license": "Apache-2.0",
+      "sha256": "a387861a0066ad11ba85aba9572830c1ec1ab9a24380728ead34d2b5b26662c0",
+      "size": 648274,
+      "variants": [],
+      "expect": {
+        "converts": true,
+        "phrases": ["There is No Silver Bullet"],
+        "anchors": ["slide"],
+        "slides": 48
+      }
     }
   ]
 }

@@ -25,13 +25,13 @@ export interface Scores {
 
 export const scoreNames = ["text", "clean", "order", "numbers", "tables", "cites"] as const;
 
-const parse = (markdown: string): Root =>
+export const parse = (markdown: string): Root =>
   fromMarkdown(markdown, {
     extensions: [gfm(), math()],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   });
 
-const phrasing = new Set([
+export const phrasing = new Set([
   ..."break delete emphasis footnoteReference html image imageReference inlineCode".split(" "),
   ..."inlineMath link linkReference strong text".split(" "),
 ]);

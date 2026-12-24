@@ -1,0 +1,156 @@
+{
+  "id": "pdf-doclaynet-paper",
+  "format": "multi-column-pdf",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "DocLayNet: A Large Human-Annotated Dataset for Document-Layout Analysis"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Accurate document layout analysis is a key requirement for high-quality PDF document conversion. With the recent availability of public, large ground-truth datasets such as PubLayNet and DocBank, deep-learning models have proven to be very effective at layout detection and segmentation."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Lastly, we compare models trained on PubLayNet, DocBank and DocLayNet, showing that layout predictions of the DocLayNet-trained models are more robust and thus the preferred choice for general-purpose document-layout analysis."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Four examples of complex page layouts across different document categories"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "PDF document conversion, layout segmentation, object-detection, data set, Machine Learning"
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "text": "The CCS annotation tool automatically shrinks every user-drawn box to the minimum bounding-box around the enclosed text-cells for all purely text-based segments, which excludes only Table and Picture."
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "text": "The primary goal of DocLayNet is to obtain high-quality ML models capable of accurate document-layout analysis on a wide variety of challenging layouts."
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "text": "In this section, we will present several aspects related to the performance of object detection models on DocLayNet."
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "text": "It is interesting to see that Mask R-CNN and Faster R-CNN produce very comparable mAP scores, indicating that pixel-based image segmentation derived from bounding-boxes does not help to obtain better predictions."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "80863",
+      "text": "It contains {} manually annotated pages from diverse data sources"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "11",
+      "text": "provide labelled bounding-boxes with a choice of {} distinct classes"
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "68.4",
+      "row": ["Caption"],
+      "column": ["MRCNN", "R50"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "71.8",
+      "row": ["Footnote"],
+      "column": ["MRCNN", "R101"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "63.5",
+      "row": ["Formula"],
+      "column": ["FRCNN", "R101"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "87-88",
+      "row": ["List-item"],
+      "column": ["human"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "61.1",
+      "row": ["Page-footer"],
+      "column": ["YOLO", "v5x6"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "67.6",
+      "row": ["Section-header"],
+      "column": ["MRCNN", "R50"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "82.9",
+      "row": ["Table"],
+      "column": ["MRCNN", "R101"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "88.1",
+      "row": ["Text"],
+      "column": ["YOLO", "v5x6"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "76.8",
+      "row": ["All"],
+      "column": ["YOLO", "v5x6"]
+    },
+    {
+      "at": {
+        "page": 6
+      },
+      "value": "1025×1025",
+      "text": "performed on RGB images with dimensions of {} pixels"
+    }
+  ]
+}

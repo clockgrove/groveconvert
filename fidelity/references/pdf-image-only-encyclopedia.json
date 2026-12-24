@@ -1,0 +1,87 @@
+{
+  "id": "pdf-image-only-encyclopedia",
+  "format": "scan",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "He became king of all England on his brother's death. He was the younger son of King Edmund I and his first wife Ælfgifu."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "A detailed account of Edgar's reign is not possible, because only a few events were recorded by chroniclers and monastic writers were more interested in recording the activities of the leaders of the church."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Edgar mainly followed the political policies of his predecessors, but there were major changes in the religious sphere."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "He also issued legislative codes which mainly concentrated on improving procedures for enforcement of the law."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "After his death the throne was disputed between the supporters of his two surviving sons"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Three years later Edward was murdered and succeeded by his younger half-brother, Æthelred the Unready."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "959",
+      "text": "King of the English from {} until his death in 975"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "975",
+      "text": "from 959 until his death in {}"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "970s",
+      "text": "a standardised coinage in the early {} to replace"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "980s",
+      "text": "between the mid-950s and the early {}"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "943/944",
+      "text": "Born {}"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "31/32",
+      "text": "8 July 975 (aged {})"
+    }
+  ]
+}

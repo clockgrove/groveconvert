@@ -1,0 +1,119 @@
+{
+  "id": "pdf-scanned-brochure",
+  "format": "scan",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The LinnSequencer is a state-of-the-art composition and performance tool for the professional musician."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Operation is similar to multi-track tape recorder with PLAY, STOP, RECORD, FAST FORWARD, REWIND, and LOCATE controls."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "To record a sequence, simply press RECORD and PLAY, then play your MIDI keyboard in time to the Sequencer's click track."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "To erase a wrong note, simply hold ERASE and press the note to be erased just before it plays in the sequence"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The INSERT/COPY function allows you to move bars from one location to another"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "CREATE SONG will then automatically copy all the parts into a new sequence. If desired, you can even set the last few bars to repeat infinitely, for a fadeout."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The technology you use should never be so complex that it interferes with the creative process."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Two TRIGGER OUTPUTS may be programmed to output pulses at any selected note value."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Any TIME SIGNATURE may be used, and may be changed within a song."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "100",
+      "text": "Each of the {} sequences contains 32 simultaneous"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "16",
+      "text": "be assigned to one of {} MIDI channels"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "110,000",
+      "text": "and holds over {} notes per disk"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "999",
+      "text": "all the way through (up to {} bars)"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "80186",
+      "text": "8 MHz {} 16 bit computer"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "30",
+      "text": "at 24, 25, or {} frames per second"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "18720",
+      "text": "{} Oxnard Street, Tarzana"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "708-8131",
+      "text": "(818) {} TELEX"
+    }
+  ]
+}

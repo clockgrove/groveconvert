@@ -1,0 +1,149 @@
+{
+  "id": "xlsx-budget-examples",
+  "format": "spreadsheet",
+  "checked": "Read from the cells, number formats and merged ranges in the workbook's XML; values are as a spreadsheet shows them.",
+  "passages": [
+    {
+      "at": {
+        "sheet": "Exp1",
+        "cell": "A1",
+        "within": "A1:L26"
+      },
+      "text": "Examples Showing the Effects of the Budget changes on Different Categories of Single and Married Taxpayers"
+    },
+    {
+      "at": {
+        "sheet": "Exp1",
+        "cell": "A5",
+        "within": "A1:L26"
+      },
+      "text": "Married couple, one income, no children taxed under PAYE"
+    },
+    {
+      "at": {
+        "sheet": "Exp1",
+        "cell": "A25",
+        "within": "A1:L26"
+      },
+      "text": "Gains per week are based on a 52 week year"
+    },
+    {
+      "at": {
+        "sheet": "Exp2 (2)",
+        "cell": "A5",
+        "within": "A1:N34"
+      },
+      "text": "Married couple, one income, two children (under the age of six) taxed under PAYE"
+    },
+    {
+      "at": {
+        "sheet": "Exp4",
+        "cell": "A2",
+        "within": "A1:K24"
+      },
+      "text": "Single person taxed under PAYE Full rate PRSI contributor"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "sheet": "Exp10 (2)",
+        "cell": "F9",
+        "within": "A1:K26"
+      },
+      "value": "962",
+      "row": ["25,000 (e)"],
+      "column": ["Tax Liability", "Existing"]
+    },
+    {
+      "at": {
+        "sheet": "Exp10 (2)",
+        "cell": "G9",
+        "within": "A1:K26"
+      },
+      "value": "702",
+      "row": ["25,000 (e)"],
+      "column": ["Tax Liability", "Proposed"]
+    },
+    {
+      "at": {
+        "sheet": "Exp1",
+        "cell": "B11",
+        "within": "A1:L26"
+      },
+      "value": "436",
+      "row": ["17,500"],
+      "column": ["PRSI Liability", "Existing"]
+    },
+    {
+      "at": {
+        "sheet": "Exp1",
+        "cell": "G13",
+        "within": "A1:L26"
+      },
+      "value": "720",
+      "row": ["30,000"],
+      "column": ["Tax Liability", "Proposed"]
+    },
+    {
+      "at": {
+        "sheet": "Exp1",
+        "cell": "F20",
+        "within": "A1:L26"
+      },
+      "value": "28,230",
+      "row": ["100,000"],
+      "column": ["Tax Liability", "Existing"]
+    },
+    {
+      "at": {
+        "sheet": "Exp1",
+        "cell": "J11",
+        "within": "A1:L26"
+      },
+      "value": "2.6",
+      "row": ["17,500"],
+      "column": ["Gain as % of", "Net Income"]
+    },
+    {
+      "at": {
+        "sheet": "Exp2 (2)",
+        "cell": "I13",
+        "within": "A1:N34"
+      },
+      "value": "1,160",
+      "row": ["30,000"],
+      "column": ["Total", "Gain (b)"]
+    },
+    {
+      "at": {
+        "sheet": "Exp2 (2)",
+        "cell": "G22",
+        "within": "A1:N34"
+      },
+      "value": "66,920",
+      "row": ["200,000"],
+      "column": ["Tax Liability", "Proposed"]
+    },
+    {
+      "at": {
+        "sheet": "Exp4",
+        "cell": "F9",
+        "within": "A1:K24"
+      },
+      "value": "1,872",
+      "row": ["25,000 (b)"],
+      "column": ["Tax Liability", "Existing"]
+    },
+    {
+      "at": {
+        "sheet": "Exp4",
+        "cell": "G13",
+        "within": "A1:K24"
+      },
+      "value": "7,790",
+      "row": ["45,000"],
+      "column": ["Tax Liability", "Proposed"]
+    }
+  ]
+}

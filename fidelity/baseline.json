@@ -1,0 +1,469 @@
+{
+  "csv-large-faa-wildlife-strikes": {
+    "format": "spreadsheet",
+    "converter": "csv",
+    "scores": {
+      "text": {
+        "got": 60,
+        "of": 60
+      },
+      "order": {
+        "got": 4,
+        "of": 4
+      },
+      "values": {
+        "got": 8,
+        "of": 8
+      },
+      "cites": {
+        "got": 12,
+        "of": 12
+      }
+    },
+    "misses": []
+  },
+  "image-typewritten-recipe": {
+    "format": "scan",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 56,
+        "of": 65
+      },
+      "order": {
+        "got": 4,
+        "of": 5
+      },
+      "values": {
+        "got": 2,
+        "of": 4
+      },
+      "cites": {
+        "got": 6,
+        "of": 6
+      }
+    },
+    "misses": [
+      "text: page 1, 2 of 4 words of \"Linzensoep à la Waterman\"",
+      "text: page 1, 10 of 13 words of \"De linzen wassen en in 1 liter kokend water 1 dag laten w...\"",
+      "text: page 1, 17 of 19 words of \"De helft van de uien bakken met laurier en kruidnagel. Al...\"",
+      "text: page 1, 23 of 25 words of \"Van de bloem met boter en melk een papje maken en verder...\"",
+      "order: 4 of 5 passages found in order",
+      "values: page 1, \"4 ons linzen\" not found in context",
+      "values: page 1, \"2 liter water bij de linzen voegen\" not found in context"
+    ]
+  },
+  "pdf-aviation-handbook": {
+    "format": "multi-column-pdf",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 154,
+        "of": 154
+      },
+      "order": {
+        "got": 8,
+        "of": 8
+      },
+      "values": {
+        "got": 4,
+        "of": 4
+      },
+      "cites": {
+        "got": 12,
+        "of": 12
+      }
+    },
+    "misses": []
+  },
+  "pdf-doclaynet-paper": {
+    "format": "multi-column-pdf",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 156,
+        "of": 198
+      },
+      "order": {
+        "got": 7,
+        "of": 9
+      },
+      "values": {
+        "got": 1,
+        "of": 12
+      },
+      "cites": {
+        "got": 9,
+        "of": 9
+      }
+    },
+    "misses": [
+      "text: page 1, 10 of 40 words of \"Accurate document layout analysis is a key requirement fo...\"",
+      "text: page 1, 18 of 30 words of \"Lastly, we compare models trained on PubLayNet, DocBank a...\"",
+      "order: 7 of 9 passages found in order",
+      "values: page 1, \"It contains 80863 manually annotated pages from diverse d...\" not found in context",
+      "values: page 1, \"provide labelled bounding-boxes with a choice of 11 disti...\" not found in context",
+      "values: page 6, \"68.4\" (Caption; MRCNN, R50) not found in context",
+      "values: page 6, \"71.8\" (Footnote; MRCNN, R101) not found in context",
+      "values: page 6, \"63.5\" (Formula; FRCNN, R101) not found in context",
+      "values: page 6, \"87-88\" (List-item; human) not found in context",
+      "values: page 6, \"61.1\" (Page-footer; YOLO, v5x6) not found in context",
+      "values: page 6, \"67.6\" (Section-header; MRCNN, R50) not found in context",
+      "values: page 6, \"82.9\" (Table; MRCNN, R101) not found in context",
+      "values: page 6, \"88.1\" (Text; YOLO, v5x6) not found in context",
+      "values: page 6, \"76.8\" (All; YOLO, v5x6) not found in context"
+    ]
+  },
+  "pdf-image-only-encyclopedia": {
+    "format": "scan",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 110,
+        "of": 122
+      },
+      "order": {
+        "got": 6,
+        "of": 6
+      },
+      "values": {
+        "got": 3,
+        "of": 6
+      },
+      "cites": {
+        "got": 9,
+        "of": 9
+      }
+    },
+    "misses": [
+      "text: page 1, 21 of 24 words of \"He became king of all England on his brother's death. He...\"",
+      "text: page 1, 30 of 34 words of \"A detailed account of Edgar's reign is not possible, beca...\"",
+      "text: page 1, 16 of 18 words of \"Edgar mainly followed the political policies of his prede...\"",
+      "text: page 1, 14 of 16 words of \"He also issued legislative codes which mainly concentrate...\"",
+      "text: page 1, 14 of 15 words of \"Three years later Edward was murdered and succeeded by hi...\"",
+      "values: page 1, \"between the mid-950s and the early 980s\" not found in context",
+      "values: page 1, \"Born 943/944\" not found in context",
+      "values: page 1, \"8 July 975 (aged 31/32)\" not found in context"
+    ]
+  },
+  "pdf-journal-paper": {
+    "format": "multi-column-pdf",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 176,
+        "of": 176
+      },
+      "order": {
+        "got": 8,
+        "of": 8
+      },
+      "values": {
+        "got": 8,
+        "of": 8
+      },
+      "cites": {
+        "got": 16,
+        "of": 16
+      }
+    },
+    "misses": []
+  },
+  "pdf-scanned-brochure": {
+    "format": "scan",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 129,
+        "of": 158
+      },
+      "order": {
+        "got": 7,
+        "of": 9
+      },
+      "values": {
+        "got": 8,
+        "of": 8
+      },
+      "cites": {
+        "got": 15,
+        "of": 15
+      }
+    },
+    "misses": [
+      "text: page 1, 12 of 21 words of \"To record a sequence, simply press RECORD and PLAY, then...\"",
+      "text: page 1, 12 of 22 words of \"To erase a wrong note, simply hold ERASE and press the no...\"",
+      "text: page 1, 8 of 13 words of \"The INSERT/COPY function allows you to move bars from one...\"",
+      "text: page 1, 11 of 16 words of \"The technology you use should never be so complex that it...\"",
+      "order: 7 of 9 passages found in order"
+    ]
+  },
+  "pdf-scanned-novel": {
+    "format": "scan",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 116,
+        "of": 134
+      },
+      "order": {
+        "got": 6,
+        "of": 6
+      },
+      "values": {
+        "got": 0,
+        "of": 0
+      },
+      "cites": {
+        "got": 6,
+        "of": 6
+      }
+    },
+    "misses": [
+      "text: page 1, 35 of 46 words of \"I got a good going-over in the morning, from old Miss Wat...\"",
+      "text: page 1, 21 of 23 words of \"She told me to pray every day, and whatever I asked for I...\"",
+      "text: page 1, 13 of 18 words of \"By-and-by, one day, I asked Miss Watson to try for me, bu...\""
+    ]
+  },
+  "pdf-trace-paper": {
+    "format": "multi-column-pdf",
+    "converter": "liteparse",
+    "scores": {
+      "text": {
+        "got": 198,
+        "of": 200
+      },
+      "order": {
+        "got": 9,
+        "of": 9
+      },
+      "values": {
+        "got": 14,
+        "of": 14
+      },
+      "cites": {
+        "got": 23,
+        "of": 23
+      }
+    },
+    "misses": [
+      "text: page 1, 25 of 27 words of \"Dynamic languages such as JavaScript, Python, and Ruby, a...\""
+    ]
+  },
+  "pptx-award-review": {
+    "format": "presentation",
+    "converter": "anydoc",
+    "scores": {
+      "text": {
+        "got": 63,
+        "of": 63
+      },
+      "order": {
+        "got": 8,
+        "of": 8
+      },
+      "values": {
+        "got": 7,
+        "of": 7
+      },
+      "cites": {
+        "got": 15,
+        "of": 15
+      }
+    },
+    "misses": []
+  },
+  "pptx-chart-government": {
+    "format": "presentation",
+    "converter": "anydoc",
+    "scores": {
+      "text": {
+        "got": 18,
+        "of": 18
+      },
+      "order": {
+        "got": 2,
+        "of": 2
+      },
+      "values": {
+        "got": 2,
+        "of": 2
+      },
+      "cites": {
+        "got": 4,
+        "of": 4
+      }
+    },
+    "misses": []
+  },
+  "pptx-college-completion": {
+    "format": "presentation",
+    "converter": "anydoc",
+    "scores": {
+      "text": {
+        "got": 87,
+        "of": 88
+      },
+      "order": {
+        "got": 9,
+        "of": 9
+      },
+      "values": {
+        "got": 8,
+        "of": 8
+      },
+      "cites": {
+        "got": 17,
+        "of": 17
+      }
+    },
+    "misses": ["text: slide 8, 4 of 5 words of \"HBCUs within the Current Landscape\""]
+  },
+  "pptx-identity-federation": {
+    "format": "presentation",
+    "converter": "anydoc",
+    "scores": {
+      "text": {
+        "got": 98,
+        "of": 98
+      },
+      "order": {
+        "got": 9,
+        "of": 9
+      },
+      "values": {
+        "got": 8,
+        "of": 8
+      },
+      "cites": {
+        "got": 17,
+        "of": 17
+      }
+    },
+    "misses": []
+  },
+  "pptx-server-tuning": {
+    "format": "presentation",
+    "converter": "anydoc",
+    "scores": {
+      "text": {
+        "got": 56,
+        "of": 56
+      },
+      "order": {
+        "got": 9,
+        "of": 9
+      },
+      "values": {
+        "got": 7,
+        "of": 7
+      },
+      "cites": {
+        "got": 16,
+        "of": 16
+      }
+    },
+    "misses": []
+  },
+  "tsv-county-unemployment": {
+    "format": "spreadsheet",
+    "converter": "csv",
+    "scores": {
+      "text": {
+        "got": 14,
+        "of": 14
+      },
+      "order": {
+        "got": 3,
+        "of": 3
+      },
+      "values": {
+        "got": 6,
+        "of": 6
+      },
+      "cites": {
+        "got": 9,
+        "of": 9
+      }
+    },
+    "misses": []
+  },
+  "xlsx-budget-examples": {
+    "format": "spreadsheet",
+    "converter": "xlsx",
+    "scores": {
+      "text": {
+        "got": 58,
+        "of": 58
+      },
+      "order": {
+        "got": 5,
+        "of": 5
+      },
+      "values": {
+        "got": 2,
+        "of": 10
+      },
+      "cites": {
+        "got": 7,
+        "of": 7
+      }
+    },
+    "misses": [
+      "values: Exp1!B11, \"436\" (17,500; PRSI Liability, Existing) not found in context",
+      "values: Exp1!G13, \"720\" (30,000; Tax Liability, Proposed) not found in context",
+      "values: Exp1!F20, \"28,230\" (100,000; Tax Liability, Existing) not found in context",
+      "values: Exp1!J11, \"2.6\" (17,500; Gain as % of, Net Income) not found in context",
+      "values: Exp2 (2)!I13, \"1,160\" (30,000; Total, Gain (b)) not found in context",
+      "values: Exp2 (2)!G22, \"66,920\" (200,000; Tax Liability, Proposed) not found in context",
+      "values: Exp4!F9, \"1,872\" (25,000 (b); Tax Liability, Existing) not found in context",
+      "values: Exp4!G13, \"7,790\" (45,000; Tax Liability, Proposed) not found in context"
+    ]
+  },
+  "xlsx-merged-cells": {
+    "format": "spreadsheet",
+    "converter": "xlsx",
+    "scores": {
+      "text": {
+        "got": 97,
+        "of": 97
+      },
+      "order": {
+        "got": 6,
+        "of": 6
+      },
+      "values": {
+        "got": 9,
+        "of": 9
+      },
+      "cites": {
+        "got": 15,
+        "of": 15
+      }
+    },
+    "misses": []
+  },
+  "xlsx-segment-results": {
+    "format": "spreadsheet",
+    "converter": "xlsx",
+    "scores": {
+      "text": {
+        "got": 46,
+        "of": 46
+      },
+      "order": {
+        "got": 5,
+        "of": 5
+      },
+      "values": {
+        "got": 12,
+        "of": 12
+      },
+      "cites": {
+        "got": 17,
+        "of": 17
+      }
+    },
+    "misses": []
+  }
+}

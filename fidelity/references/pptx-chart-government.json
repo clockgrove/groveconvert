@@ -1,0 +1,35 @@
+{
+  "id": "pptx-chart-government",
+  "format": "presentation",
+  "checked": "Read from the text and tables in the slides' XML, in presentation order.",
+  "passages": [
+    {
+      "at": {
+        "slide": 1
+      },
+      "text": "Thin Film Partnership Subcontract Budgets (out the door);"
+    },
+    {
+      "at": {
+        "slide": 1
+      },
+      "text": "Subcontract $$$ out the door has dropped 36% since 2002."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "slide": 1
+      },
+      "value": "36%",
+      "text": "door has dropped {} since 2002"
+    },
+    {
+      "at": {
+        "slide": 1
+      },
+      "value": "2002-2005",
+      "text": "{} Actuals"
+    }
+  ]
+}

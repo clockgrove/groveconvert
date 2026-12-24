@@ -1,0 +1,112 @@
+{
+  "id": "pptx-server-tuning",
+  "format": "presentation",
+  "checked": "Read from the text and tables in the slides' XML, in presentation order.",
+  "passages": [
+    {
+      "at": {
+        "slide": 1
+      },
+      "text": "Apache Performance Tuning Part 1: Scaling Up"
+    },
+    {
+      "at": {
+        "slide": 2
+      },
+      "text": "Apache is a general webserver, which is designed to be correct first, and fast second."
+    },
+    {
+      "at": {
+        "slide": 7
+      },
+      "text": "No Cookie Cutter Approach"
+    },
+    {
+      "at": {
+        "slide": 16
+      },
+      "text": "Access Log: TransferLog or CustomLog"
+    },
+    {
+      "at": {
+        "slide": 18
+      },
+      "text": "Periodically run vmstat, iostat"
+    },
+    {
+      "at": {
+        "slide": 24
+      },
+      "text": "Limit according to resources (memory, CPU)"
+    },
+    {
+      "at": {
+        "slide": 31
+      },
+      "text": "Context switches expensive on Solaris, AIX"
+    },
+    {
+      "at": {
+        "slide": 37
+      },
+      "text": "SSL Processing: a Perfect Storm"
+    },
+    {
+      "at": {
+        "slide": 43
+      },
+      "text": "Observe Before You Act"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "slide": 2
+      },
+      "value": "10Mbits",
+      "text": "Most sites have less than {} of outgoing bandwidth"
+    },
+    {
+      "at": {
+        "slide": 22
+      },
+      "value": "172.160.234.5",
+      "text": "Good: Deny from {}"
+    },
+    {
+      "at": {
+        "slide": 32
+      },
+      "value": "5.6",
+      "text": "experimental threading in Perl {}"
+    },
+    {
+      "at": {
+        "slide": 32
+      },
+      "value": "5.8",
+      "text": "more mature in Perl {}"
+    },
+    {
+      "at": {
+        "slide": 40
+      },
+      "value": "21600",
+      "text": "CacheMaxExpire {}"
+    },
+    {
+      "at": {
+        "slide": 40
+      },
+      "value": ".1",
+      "text": "CacheLastModifiedFactor {}"
+    },
+    {
+      "at": {
+        "slide": 48
+      },
+      "value": "0596002033",
+      "text": "The Definitive Guide (3rd Edition), 2002 O'Reilly & Associates; ISBN {}"
+    }
+  ]
+}

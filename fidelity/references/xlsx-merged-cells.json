@@ -1,0 +1,147 @@
+{
+  "id": "xlsx-merged-cells",
+  "format": "spreadsheet",
+  "checked": "Read from the cells, number formats and merged ranges in the workbook's XML; values are as a spreadsheet shows them.",
+  "passages": [
+    {
+      "at": {
+        "sheet": "KYC HEADER",
+        "cell": "A7",
+        "within": "A1:I7"
+      },
+      "text": "THE FIELDS IN THE FILE WOULD BE REQUIRED TO BE XML FILE FORMAT ONLY."
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "I4",
+        "within": "A1:K93"
+      },
+      "text": "RTA to update the POS code of the AMC on whose behalf they are updating the request. All other intermediaries to update their own POS code"
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "I11",
+        "within": "A1:K93"
+      },
+      "text": "Category under which person or entity is exempt. Mandatory if the PAN Exempt flag is Yes"
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "I20",
+        "within": "A1:K93"
+      },
+      "text": "If same as date of Incorporation then the date should be the same."
+    },
+    {
+      "at": {
+        "sheet": "KYC TRAILER",
+        "cell": "A6",
+        "within": "A1:I6"
+      },
+      "text": "THE FIELDS IN THE FILE WOULD BE REQUIRED TO BE IN XML FILE FORMAT."
+    },
+    {
+      "at": {
+        "sheet": "IPV Status",
+        "cell": "C4",
+        "within": "A1:C4"
+      },
+      "text": "Applicable only in case of MF investment less then 50000/Year/AMC. For the Individual only"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "D4",
+        "within": "A1:K93"
+      },
+      "value": "20",
+      "row": ["POS CODE", "APP_POS_CODE"],
+      "column": ["Field Length"]
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "D5",
+        "within": "A1:K93"
+      },
+      "value": "1",
+      "row": ["ENTITY TYPE"],
+      "column": ["Field Length"]
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "D16",
+        "within": "A1:K93"
+      },
+      "value": "100",
+      "row": ["APPLICANT NAME / ENTITY NAME"],
+      "column": ["Field Length"]
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "D18",
+        "within": "A1:K93"
+      },
+      "value": "50",
+      "row": ["ENTITY REGSITRATION NUMBER"],
+      "column": ["Field Length"]
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "D22",
+        "within": "A1:K93"
+      },
+      "value": "3",
+      "row": ["NATIONALITY (OTHERS)"],
+      "column": ["Field Length"]
+    },
+    {
+      "at": {
+        "sheet": "KYC",
+        "cell": "A28",
+        "within": "A1:K93"
+      },
+      "value": "26",
+      "row": ["CORR ADD 1"],
+      "column": ["S.No"]
+    },
+    {
+      "at": {
+        "sheet": "State Master",
+        "cell": "A20",
+        "within": "A1:C38"
+      },
+      "value": "019",
+      "row": ["West Bengal"],
+      "column": ["Code"]
+    },
+    {
+      "at": {
+        "sheet": "State Master",
+        "cell": "A38",
+        "within": "A1:C38"
+      },
+      "value": "037",
+      "row": ["Telangana"],
+      "column": ["Code"]
+    },
+    {
+      "at": {
+        "sheet": "Income Slab",
+        "cell": "A7",
+        "within": "A1:C18"
+      },
+      "value": "06",
+      "row": ["25 LAC - 1 CR"],
+      "column": ["Code"]
+    }
+  ]
+}

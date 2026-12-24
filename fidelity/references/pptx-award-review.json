@@ -1,0 +1,109 @@
+{
+  "id": "pptx-award-review",
+  "format": "presentation",
+  "checked": "Read from the text and tables in the slides' XML, in presentation order.",
+  "passages": [
+    {
+      "at": {
+        "slide": 1
+      },
+      "text": "Role of the Fair Work Commission in the 4 yearly review of modern awards"
+    },
+    {
+      "at": {
+        "slide": 2
+      },
+      "text": "Award modernisation overview"
+    },
+    {
+      "at": {
+        "slide": 3
+      },
+      "text": "casual employment and part-time employment"
+    },
+    {
+      "at": {
+        "slide": 4
+      },
+      "text": "Stage 1 — March 2014 to mid-2015"
+    },
+    {
+      "at": {
+        "slide": 6
+      },
+      "text": "Each award referred to single member for conference"
+    },
+    {
+      "at": {
+        "slide": 6
+      },
+      "text": "Decision or statement issued by Full Bench with determination varying award"
+    },
+    {
+      "at": {
+        "slide": 7
+      },
+      "text": "Expressing work-related allowances as monetary amounts as well as percentages"
+    },
+    {
+      "at": {
+        "slide": 8
+      },
+      "text": "An index of award facilitative provisions."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "slide": 5
+      },
+      "value": "2C",
+      "row": ["Passenger Vehicle Transportation Award 2010"],
+      "column": ["Group"]
+    },
+    {
+      "at": {
+        "slide": 5
+      },
+      "value": "3A",
+      "row": ["Clerks – Private Sector Award 2010"],
+      "column": ["Group"]
+    },
+    {
+      "at": {
+        "slide": 5
+      },
+      "value": "1C",
+      "row": ["Vehicle Manufacturing, Repair, Services and Retail Award 2010"],
+      "column": ["Group"]
+    },
+    {
+      "at": {
+        "slide": 2
+      },
+      "value": "2008-09",
+      "text": "{} — Award modernisation"
+    },
+    {
+      "at": {
+        "slide": 2
+      },
+      "value": "2012-13",
+      "text": "{} — Transitional review"
+    },
+    {
+      "at": {
+        "slide": 4
+      },
+      "value": "2014",
+      "text": "Stage 2 — October {} to late-2015"
+    },
+    {
+      "at": {
+        "slide": 4
+      },
+      "value": "early-2016",
+      "text": "Stage 4 — March 2015 to {}"
+    }
+  ]
+}

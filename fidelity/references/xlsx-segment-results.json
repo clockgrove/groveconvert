@@ -1,0 +1,169 @@
+{
+  "id": "xlsx-segment-results",
+  "format": "spreadsheet",
+  "checked": "Read from the cells, number formats and merged ranges in the workbook's XML; values are as a spreadsheet shows them.",
+  "passages": [
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "A3",
+        "within": "A1:O39"
+      },
+      "text": "3.1 Operating segments Revenue and results"
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "A36",
+        "within": "A1:O39"
+      },
+      "text": "Trading operating profit before Net other trading income/(expenses)."
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "A38",
+        "within": "A1:O39"
+      },
+      "text": "Composed of businesses not under the direct control of the Zones or GMBs and Group procurement activities."
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "A39",
+        "within": "A1:O39"
+      },
+      "text": "Mainly corporate expenses as well as research and development costs."
+    },
+    {
+      "at": {
+        "sheet": "Prod.Rev.and results 30 06 2023",
+        "cell": "A3",
+        "within": "A1:L35"
+      },
+      "text": "3.2 Products Revenue and results"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "B9",
+        "within": "A1:O39"
+      },
+      "value": "12,553",
+      "row": ["Zone NA"],
+      "column": ["Sales (a)"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "C10",
+        "within": "A1:O39"
+      },
+      "value": "1,570",
+      "row": ["Zone EUR"],
+      "column": ["Underlying Trading operating profit (b)"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "D12",
+        "within": "A1:O39"
+      },
+      "value": "1,101",
+      "row": ["Zone LATAM"],
+      "column": ["Trading operating profit"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "F11",
+        "within": "A1:O39"
+      },
+      "value": "(83)",
+      "row": ["Zone AOA"],
+      "column": ["Net other trading income/(expenses) (c)"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "G14",
+        "within": "A1:O39"
+      },
+      "value": "(11)",
+      "row": ["Nestlé Health Science"],
+      "column": ["of which impairment of property, plant and equipment"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "J18",
+        "within": "A1:O39"
+      },
+      "value": "(1,722)",
+      "row": ["Total"],
+      "column": ["Depreciation and amortization"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "B24",
+        "within": "A1:O39"
+      },
+      "value": "12,138",
+      "row": ["Zone NA"],
+      "column": ["Sales (a)"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "F28",
+        "within": "A1:O39"
+      },
+      "value": "3",
+      "row": ["Zone GC"],
+      "column": ["Net other trading income/(expenses) (c)"]
+    },
+    {
+      "at": {
+        "sheet": "OS-Rev.and results 30 06 2023",
+        "cell": "D30",
+        "within": "A1:O39"
+      },
+      "value": "757",
+      "row": ["Nespresso"],
+      "column": ["Trading operating profit"]
+    },
+    {
+      "at": {
+        "sheet": "Prod.Rev.and results 30 06 2023",
+        "cell": "B9",
+        "within": "A1:L35"
+      },
+      "value": "12,339",
+      "row": ["Powdered and Liquid Beverages"],
+      "column": ["Sales"]
+    },
+    {
+      "at": {
+        "sheet": "Prod.Rev.and results 30 06 2023",
+        "cell": "H10",
+        "within": "A1:L35"
+      },
+      "value": "(94)",
+      "row": ["Water"],
+      "column": ["of which restructuring costs"]
+    },
+    {
+      "at": {
+        "sheet": "Prod.Rev.and results 30 06 2023",
+        "cell": "D15",
+        "within": "A1:L35"
+      },
+      "value": "1,939",
+      "row": ["PetCare"],
+      "column": ["Trading operating profit"]
+    }
+  ]
+}
