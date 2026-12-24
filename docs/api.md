@@ -106,7 +106,7 @@ Without an `encoding` hint, text is read as UTF-16 when its zero bytes show it t
 
 ### Part of a file
 
-`pages: "1-3,7,12-"` converts those pages of a PDF or a multi-page TIFF, those slides of a PPTX, PPTM or ODP, or those sheets of a workbook in workbook order. An open end, as in `"12-"`, runs to the last page. Anchors keep the numbers of the whole file, `metadata.pageCount` stays its full count, and a `pages_selected` warning records what was converted. `maxPages` counts only the selected pages.
+`pages: "1-3,7,12-"` converts those pages of a PDF or a multi-page TIFF, those slides of a PPT, PPTX, PPTM or ODP, or those sheets of a workbook in workbook order. An open end, as in `"12-"`, runs to the last page. Anchors keep the numbers of the whole file, `metadata.pageCount` stays its full count, and a `pages_selected` warning records what was converted. `maxPages` counts only the selected pages.
 
 A selection that is malformed or selects nothing, a format with no pages, slides or sheets, such as DOCX, and a hosted converter that can only send the whole file all fail with `invalid_input` and `details.option: "pages"`. Of the hosted converters, `vision` takes `pages`.
 

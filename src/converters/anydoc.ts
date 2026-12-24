@@ -32,6 +32,7 @@ import {
   withoutMarks,
   withoutRtfDeletions,
 } from "./office-text.ts";
+import { bare, type PptSlides, type PptTable, pptSlides } from "./ppt.ts";
 import { xlsSheets } from "./xls.ts";
 
 type Anydoc = typeof import("@firecrawl/anydoc-wasm");
@@ -286,6 +287,7 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
   const info: PackageInfo = { metadata: {}, macros: false, external: 0 };
   if (isLegacy(mediaType)) {
     info.macros = readCfb(bytes)?.entries.some((e) => /^_?VBA/i.test(e.name)) ?? false;
+    if (mediaType === PPT) info.pages = pptSlides(bytes)?.count;
     const sheets = mediaType === XLS ? xlsSheets(bytes) : undefined;
     if (sheets) {
       const hidden = sheets.filter((s) => s.hidden).map((s) => s.name);
@@ -616,7 +618,8 @@ function usedRange(b: Blk | undefined): string {
 
 type Placement =
   | { kind: "section" }
-  | { kind: "slide"; slide: number }
+  /** With `titled`, a slide's title names a section too. */
+  | { kind: "slide"; slide: number; titled?: boolean }
   | { kind: "sheet"; first?: string; ranges?: Map<string, string> };
 
 /** True when the blocks hold an image and no text. */
@@ -694,10 +697,14 @@ class Mapper {
       return undefined;
     };
     let sheetAnchor: string | undefined;
+    const titled = place.kind === "slide" && place.titled === true;
+    if (titled) this.#stack.length = 0;
     blocks.forEach((b, index) => {
+      const slideAnchor =
+        place.kind === "slide" ? this.book.add({ slide: place.slide }) : undefined;
       let anchorId: string | undefined;
-      if (place.kind === "slide") {
-        anchorId = this.book.add({ slide: place.slide });
+      if (place.kind === "slide" && !titled) {
+        // The slide is the only place.
       } else if (place.kind === "sheet") {
         const sheet = sheetOf(index);
         if (sheet) sheetAnchor = this.book.add(sheet);
@@ -716,9 +723,9 @@ class Mapper {
         const section = this.#section();
         if (section) anchorId = this.book.add({ section });
       }
-      ctx.current = anchorId ? [anchorId] : [];
+      ctx.current = [slideAnchor, anchorId].filter((id) => id !== undefined);
       for (const node of block(b, ctx)) {
-        if (anchorId) anchorBlock(node, anchorId);
+        if (ctx.current.length > 0) anchorBlock(node, ...ctx.current);
         this.tree.children.push(node);
       }
     });
@@ -851,6 +858,62 @@ function odpSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   };
 }
 
+/** The text of a block and all it holds, as `bare` leaves it. */
+const bareText = (b: Blk): string =>
+  bare(plain(b.content) + (b.text ?? "")) +
+  [...(b.list?.items.flatMap((item) => item.blocks) ?? []), ...(b.blocks ?? [])]
+    .map(bareText)
+    .join("");
+
+/** Puts a table in place of the run of blocks that are its cells; the blocks as they are when none match. */
+function withTable(blocks: Blk[], table: PptTable): Blk[] {
+  // A block with no text, such as a table already placed, is no part of a cell.
+  const texts = blocks.map((b) => bareText(b) || "\0");
+  if (table.cells.every((c) => c.text === "")) return blocks;
+  for (let from = 0; from < blocks.length; from++) {
+    let next = from;
+    const held = table.cells.map((cell) => {
+      const start = next;
+      let text = "";
+      while (text.length < cell.text.length && next < blocks.length) text += texts[next++];
+      return text === cell.text ? blocks.slice(start, next) : undefined;
+    });
+    if (held.includes(undefined)) continue;
+    const grid: NonNullable<Blk["table"]>["grid"] = Array.from({ length: table.rows }, () =>
+      Array.from({ length: table.columns }, () => ({ kind: "covered" as const })),
+    );
+    table.cells.forEach(({ row, column, rowSpan, colSpan }, i) => {
+      const cell = { blocks: held[i] ?? [], rowSpan, colSpan };
+      (grid[row] as (typeof grid)[number])[column] = { kind: "origin", cell };
+    });
+    const block: Blk = { kind: "table", table: { grid, headerRows: 1, kind: "data" } };
+    return [...blocks.slice(0, from), block, ...blocks.slice(next)];
+  }
+  return blocks;
+}
+
+/**
+ * The blocks of each slide of a legacy presentation, by converting each slide alone. Undefined unless
+ * the slides together are exactly what the whole file gives, so no text is lost, doubled or misplaced.
+ */
+function pptSlideBlocks(
+  whole: Doc,
+  slides: PptSlides,
+  parse: (bytes: Uint8Array) => Doc,
+): Blk[][] | undefined {
+  try {
+    const each = Array.from({ length: slides.count }, (_, i) => {
+      const only = slides.only(i);
+      return only ? parse(only).blocks : [];
+    });
+    return whole.notes.length === 0 && JSON.stringify(each.flat()) === JSON.stringify(whole.blocks)
+      ? each.map((blocks, i) => slides.tables(i).reduce(withTable, blocks))
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function failure(error: unknown, id: string): ConvertError {
   if (error instanceof ConvertError) return error;
   const code = (error as { code?: unknown } | null)?.code;
@@ -863,7 +926,7 @@ function failure(error: unknown, id: string): ConvertError {
 
 export const anydocConverter: Converter = {
   id: "anydoc",
-  revision: "5",
+  revision: "6",
   accepts: Object.keys(formats),
   leavesMachine: false,
   paid: false,
@@ -979,7 +1042,17 @@ export const anydocConverter: Converter = {
                   ranges: input.mediaType === XLSB ? xlsbUsedRanges(bytes) : undefined,
                 }
               : { kind: "section" };
-        mapper.add(parse(bytes), place);
+        const doc = parse(bytes);
+        const deck = input.mediaType === PPT ? pptSlides(bytes) : undefined;
+        const slides = deck && pptSlideBlocks(doc, deck, parse);
+        if (slides)
+          slides.forEach((blocks, i) => {
+            mapper.add(
+              { blocks, notes: [], assets: i === 0 ? doc.assets : [] },
+              { kind: "slide", slide: i + 1, titled: true },
+            );
+          });
+        else mapper.add(doc, place);
       }
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code;

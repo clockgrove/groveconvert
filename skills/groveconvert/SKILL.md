@@ -63,7 +63,7 @@ These convert locally:
 | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG | `{ page, bbox }`, text read by OCR              |
 | HEIC, HEIF (needs `npm install libheif-js@1.23.7`) | `{ page, bbox }`, text read by OCR |
 | DOC, DOCX, DOCM, ODT, RTF, EPUB      | `{ section }`, such as `Results > North`        |
-| PPT, PPTX, PPTM, ODP                 | `{ slide }`; for PPT `{ section }`              |
+| PPT, PPTX, PPTM, ODP                 | `{ slide }`; PPT adds `{ section }` for a title |
 | XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV | `{ sheet, range }`                              |
 | HTML                                 | `{ section }` and `{ fragment }`                |
 | Markdown                             | `{ section }`                                   |

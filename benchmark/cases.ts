@@ -346,7 +346,7 @@ export const cases: Case[] = [
     parts: deck,
     files: [
       { file: "deck.pptx", place: "slide" },
-      { file: "deck.ppt" },
+      { file: "deck.ppt", place: "slide" },
       { file: "deck.odp", place: "slide" },
       { file: "deck.pdf", place: "page" },
     ],

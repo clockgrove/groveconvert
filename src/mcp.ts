@@ -19,7 +19,7 @@ const path = { type: "string", description: "File path, absolute or relative to 
 const pages = {
   type: "string",
   description:
-    'Only these pages, slides or sheets, such as "1-3,7,12-". For PDF, TIFF, PPTX, ODP and workbooks.',
+    'Only these pages, slides or sheets, such as "1-3,7,12-". For PDF, TIFF, PPT, PPTX, ODP and workbooks.',
 };
 const attachment = {
   type: "integer",

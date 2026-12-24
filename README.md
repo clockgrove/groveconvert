@@ -67,7 +67,7 @@ The type comes from the file's bytes. The file name only tells text formats apar
 | Input                    | Types                                                     | Runs                                               | Cite by                                          |
 | ------------------------ | --------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
 | Documents                | PDF with text or scanned; DOC, DOCX, DOCM, ODT, RTF, EPUB | Local                                              | `{ page, bbox }` for PDF, else `{ section }`     |
-| Slides                   | PPT, PPTX, PPTM, ODP                                      | Local                                              | `{ slide }`; `{ section }` for PPT               |
+| Slides                   | PPT, PPTX, PPTM, ODP                                      | Local                                              | `{ slide }`                                      |
 | Spreadsheets             | XLS, XLSX, XLSM, XLSB, ODS, CSV, TSV                      | Local                                              | `{ sheet, range }`                               |
 | Images: the text in them | PNG, JPEG, TIFF, WebP, BMP, GIF, SVG, HEIC, HEIF          | Local, by OCR; HEIC needs `libheif-js`             | `{ page, bbox }`                                 |
 | Images: what they show   | PNG, JPEG, WebP, GIF, and the pages of a PDF              | Hosted: `visionConverter`, with a model you choose | `{ page }`                                       |
