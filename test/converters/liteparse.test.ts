@@ -176,7 +176,10 @@ test("estimate counts pages needing OCR; convert warns only for pages left blank
     pagesNeedingOcr: 1,
   });
   const result = await s.converter.convert(input());
-  assert.equal(result.warnings.filter((w) => w.code === "needs_ocr").length, 1);
+  assert.deepEqual(
+    result.warnings.map((w) => w.code),
+    ["no_text_found"],
+  );
 });
 
 test("a PDF that needs a password is refused, and one that only restricts printing is read", async () => {
@@ -278,7 +281,7 @@ test("native peer: report.pdf gets bbox anchors, and page screenshots only with 
   skip: skipNative,
 }, async () => {
   const doc = await convert(bytes("pdf/report.pdf"));
-  assert.equal(doc.producer.converter, "liteparse@6");
+  assert.equal(doc.producer.converter, "liteparse@7");
   assert.ok(doc.segments.length > 0);
   for (const seg of doc.segments) {
     assert.ok(seg.anchors.length > 0);
@@ -316,9 +319,12 @@ test("native peer: estimate flags the scanned page and convert reads it with no 
   const e = await estimate(scanned.slice());
   assert.equal(e.pagesNeedingOcr, 1);
   const doc = await convert(scanned.slice());
-  // The page is a blank grey box: OCR finds no words, so the page keeps its warning.
+  // The page is a blank grey box: OCR finds no words, which the warning says.
   assert.equal(doc.markdown, "");
-  assert.ok(doc.warnings.some((w) => w.code === "needs_ocr"));
+  assert.deepEqual(
+    doc.warnings.map((w) => w.code),
+    ["no_text_found"],
+  );
 });
 
 test("native peer: OCR reads a rendered page with the bundled English data", {

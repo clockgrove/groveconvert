@@ -508,12 +508,12 @@ export function mapLiteParse(
   const present = new Set(result.pages.map((p) => p.pageNum));
   for (const n of [...(options.needsOcr ?? [])].sort((a, b) => a - b)) {
     if (blank.has(n) || !present.has(n)) {
+      const read = options.ocrRan && present.has(n);
       warnings.push({
-        code: "needs_ocr",
-        message:
-          options.ocrRan && present.has(n)
-            ? `page ${n} has no text layer, and OCR found no text on it`
-            : `page ${n} has no text layer; its text needs OCR`,
+        code: read ? "no_text_found" : "needs_ocr",
+        message: read
+          ? `page ${n} has no text layer, and OCR found no text on it`
+          : `page ${n} has no text layer; its text needs OCR`,
         anchor: book.add({ page: n }),
       });
     }

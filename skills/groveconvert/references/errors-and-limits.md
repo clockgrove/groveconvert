@@ -32,7 +32,8 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 
 | Content is missing: tell the user                                            | Why                                                               |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `needs_ocr`                                                                  | No text could be read there, even with OCR                        |
+| `no_text_found`                                                              | OCR ran and found no text. Normal for a photo without words; a scan of a document was not readable |
+| `needs_ocr`                                                                  | Text may be there, but OCR did not run on it                      |
 | `page_failed`, `part_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
 | `pages_selected`                                                             | Only the pages asked for with `pages` are here                    |
 | `repeated_text_dropped`                                                      | A very long PDF lost repeated lines; convert it with `liteparse`  |
