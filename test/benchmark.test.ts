@@ -100,6 +100,15 @@ test("an exponent is not the digits it is made of", async () => {
   assert.equal(await numbers("10<sup>6</sup>", literal), 0);
 });
 
+test("a tag the output never closes is not text", async () => {
+  const doc = await convert(new TextEncoder().encode(right), { name: "a.md" });
+  const whole = score(doc, small, undefined);
+  for (const tag of ["<script", '<div class="plums', "<div><b>\n<script"]) {
+    const markdown = `${doc.markdown}\n\n${tag}\n`;
+    assert.deepEqual(score({ ...doc, markdown }, small, undefined), whole, tag);
+  }
+});
+
 test("words, common order and cell pairs", () => {
   assert.deepEqual(words("“Yes,” it’s $1,200.50. (3,815) — \u2022 -4% 00917"), [
     "Yes",

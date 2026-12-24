@@ -51,9 +51,10 @@ const marked = (text: string): string =>
 /** The text a reader sees, with a line break around every block and cell. */
 function visible(node: Nodes): string {
   if (node.type === "html") {
+    // A tag cut short ends with the node, so no part of any tag is left.
     return marked(node.value)
       .replace(/<br\s*\/?>/gi, " ")
-      .replace(/<[^>]*>/g, "");
+      .replace(/<[^>]*(?:>|$)/g, "");
   }
   if ("value" in node) return node.value;
   if (node.type === "break") return " ";
