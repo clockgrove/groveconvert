@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { ConvertError, refuse } from "../errors.ts";
 import {
@@ -17,7 +17,7 @@ import {
 } from "./ffmpeg.ts";
 import { isMpegStream } from "./kind.ts";
 import { Resampler } from "./resample.ts";
-import { type AudioSamples, isWav, openSource, readWav, readWavFormat } from "./wav.ts";
+import { type AudioSamples, isWav, openOutput, openSource, readWav, readWavFormat } from "./wav.ts";
 
 /** Changes whenever `decodeAudio`, `audioChunks` or `videoFrames` may return something else for the same input. */
 export const mediaRevision = "2";
@@ -192,9 +192,14 @@ async function runOnTimeline(
   if (isMpegStream(head)) {
     const result = await run(["-map", other, "-frames", "1", "-f", "null", "-"]);
     if (result.code === 0) return result;
-    for (const name of await readdir(dir)) await rm(join(dir, name));
+    await emptyFolder(dir);
   }
   return run([]);
+}
+
+async function emptyFolder(dir: string): Promise<void> {
+  for (const name of await readdir(dir))
+    await rm(join(dir, name), { recursive: true, force: true });
 }
 
 /** FFmpeg prints the input's path, which could hold text that looks like its report. */
@@ -286,7 +291,10 @@ async function writeEven(
       exitCode: result.code,
     });
   }
-  return join(dir, name);
+  const path = join(dir, name);
+  // The next run gets this path, so what it leads to is checked here.
+  await (await openOutput(path)).close();
+  return path;
 }
 
 /** The decoded audio in pieces of any size, from the start of the stretch. `even`: made by `writeEven`. */
@@ -374,17 +382,15 @@ async function* decoded(
     }
     const path = join(dir, "audio.pcm");
     if (!even && /^\[[^\]]*\] Reconfiguring filter graph/m.test(result.stderr)) {
-      await rm(path, { force: true });
+      await rm(path, { recursive: true, force: true });
       yield* decoded({ path: await writeEven(source, options, dir, maxBytes) }, options, true);
       return;
     }
-    const stat = await lstat(path).catch(() => undefined);
-    if (!stat?.isFile()) throw decodeFailed("FFmpeg wrote no audio");
-    const dataBytes = Math.min(stat.size, (end - start) * 2);
-    if (dataBytes > maxBytes) throw tooLong();
-    if (stat.size === dataBytes) onEnd?.();
-    const file = await openSource({ path });
+    const file = await openOutput(path);
     try {
+      const dataBytes = Math.min(file.size, (end - start) * 2);
+      if (dataBytes > maxBytes) throw tooLong();
+      if (file.size === dataBytes) onEnd?.();
       const format = { codec: "", sampleRate, channels: 1, bits: 16, float: false };
       for await (const piece of readWav(file, { ...format, dataStart: 0, dataBytes })) {
         signal?.throwIfAborted();
@@ -527,7 +533,7 @@ export async function* videoFrames(
     let result = await run();
     // FFmpeg takes the colours of a JPEG from the first frame, and fails for a stretch that has none.
     if (result.code !== 0 && trim && !png && !noStream(result.stderr)) {
-      for (const name of await readdir(dir)) await rm(join(dir, name));
+      await emptyFolder(dir);
       result = await run(",format=yuvj420p|yuvj422p|yuvj444p");
     }
     const stderr = withoutPath(result, path);
@@ -560,20 +566,29 @@ export async function* videoFrames(
     let left = maxBytes;
     for (const [i, name] of names.entries()) {
       options.signal?.throwIfAborted();
-      const file = join(dir, name);
-      const stat = await lstat(file);
-      if (!stat.isFile()) throw decodeFailed("FFmpeg left something other than a picture");
-      left -= stat.size;
-      if (left < 0) {
+      const image = await readOutput(join(dir, name), (size) => {
+        left -= size;
+        if (left >= 0) return;
         throw refuse("maxBytes", `The frames are larger than the limit of ${maxBytes} bytes`, {
           reason: "output_too_large",
         });
-      }
+      });
       const startS = (kept[i] as { time: number }).time;
       const endS = Math.max(startS, (kept[i + 1] ?? next)?.time ?? durationS ?? startS);
-      yield { startS, endS, image: new Uint8Array(await readFile(file)), mediaType };
+      yield { startS, endS, image, mediaType };
     }
   });
+}
+
+/** All of a file that a run left. `check` gets its size before any of it is read. */
+async function readOutput(path: string, check?: (size: number) => void): Promise<Uint8Array> {
+  const file = await openOutput(path);
+  try {
+    check?.(file.size);
+    return await file.read(0, file.size);
+  } finally {
+    await file.close();
+  }
 }
 
 async function closed(wav: Awaited<ReturnType<typeof plainWav>>): Promise<boolean> {
@@ -631,7 +646,7 @@ export async function videoPart(
           `file:${join(output, "part.mp4")}`,
         ];
       });
-      yield { result, bytes: result.code === 0 ? new Uint8Array(await readFile(file)) : undefined };
+      yield { result, bytes: result.code === 0 ? await readOutput(file) : undefined };
     })) {
       return made;
     }

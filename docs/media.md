@@ -402,7 +402,7 @@ For a model that runs in your own process, write a `Transcriber` yourself: an `i
 
 FFmpeg runs as a separate program with fixed arguments, no shell and none of your environment variables. It may open only local files, and only audio and video containers, so a playlist cannot make it read another file. It is stopped when it passes `timeoutMs` (10 minutes by default) or `maxBytes`, or when `signal` aborts, and its temporary files are deleted.
 
-To run it in a container or a sandbox, pass a function as `ffmpeg` instead of a path. It gets an `FfmpegJob`, decides which paths FFmpeg sees, and returns the exit code and standard error. `ffmpegRunner(path)` is the plain runner, to wrap or copy.
+To run it in a container or a sandbox, pass a function as `ffmpeg` instead of a path. It gets an `FfmpegJob`, decides which paths FFmpeg sees, and returns the exit code and standard error. `ffmpegRunner(path)` is the plain runner, to wrap or copy. Whatever the runner, only regular files are read from the output folder; anything else there is a failed decode.
 
 `mediaRevision` changes whenever decoded audio or frames may differ for the same file. Keep it in the key of anything you cache from them.
 
