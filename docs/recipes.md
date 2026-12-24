@@ -206,7 +206,7 @@ Output:
 { mediaType: 'text/markdown', bytes: 129, pages: 1, pagesExact: false }
 {
   name: '@clockgrove/groveconvert',
-  version: '1.7.2',
+  version: '1.8.0',
   converter: 'markdown@1'
 }
 ```

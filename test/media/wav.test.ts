@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { audioChunks, decodeAudio, encodeWav, probeMedia, videoFrames } from "../../src/media.ts";
+import {
+  type AudioSamples,
+  audioChunks,
+  decodeAudio,
+  encodeWav,
+  probeMedia,
+  videoFrames,
+} from "../../src/media.ts";
 import { Resampler } from "../../src/media/resample.ts";
 import { speech } from "../support/media.ts";
 
@@ -133,6 +140,14 @@ test("maxS stops early and maxBytes refuses", async () => {
   assert.equal((await decodeAudio({ path: speech }, small)).samples.length, 24000);
 });
 
+test("no sample is lost between stretches where an edge falls between two samples", async () => {
+  const at = (startS: number) =>
+    decodeAudio({ path: speech }, { sampleRate: 11025, startS, maxS: 0.1 });
+  const [one, next] = [await at(4), await at(41 * 0.1)];
+  const first = (part: AudioSamples) => Math.round((part.startS ?? 0) * 11025);
+  assert.equal(first(one) + one.samples.length, first(next));
+});
+
 test("resampling keeps what fits the new rate, drops what does not, and ignores the cuts", () => {
   const convert = (samples: Float32Array, from: number, to: number, cut = samples.length) => {
     const r = new Resampler(from, to);
@@ -164,7 +179,9 @@ test("a WAV has no frames, and bad options are named", async () => {
   const bad: [Promise<unknown>, string][] = [
     [decodeAudio(source, { sampleRate: 0 }), "sampleRate"],
     [decodeAudio(source, { sampleRate: 16000, maxS: -1 }), "maxS"],
+    [decodeAudio(source, { sampleRate: 16000, startS: -1 }), "startS"],
     [audioChunks(source, { sampleRate: 16000, chunkS: 0 }).next(), "chunkS"],
+    [videoFrames(source, { startS: Number.NaN }).next(), "startS"],
     [videoFrames(source, { sceneThreshold: 1 }).next(), "sceneThreshold"],
     [videoFrames(source, { everyS: 0 }).next(), "everyS"],
     [videoFrames(source, { maxWidth: 1.5 }).next(), "maxWidth"],

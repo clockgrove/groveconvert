@@ -9,6 +9,7 @@ import {
   frameSettings,
   mediaRevision,
   probeMedia,
+  type StretchOptions,
   type VideoFrameOptions,
   videoFrames,
 } from "./decode.ts";
@@ -47,7 +48,7 @@ export interface TranscriptionConverterOptions {
   ffmpeg?: MediaOptions["ffmpeg"];
   language?: string;
   /** Lists a video's frames as assets, for a call with `assets: true`. */
-  frames?: Omit<VideoFrameOptions, keyof MediaOptions> | false;
+  frames?: Omit<VideoFrameOptions, keyof MediaOptions | keyof StretchOptions> | false;
 }
 
 function priceOf({ price }: Transcriber, durationS: number | undefined): PriceQuote | "unknown" {

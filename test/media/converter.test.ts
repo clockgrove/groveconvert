@@ -39,7 +39,7 @@ test("a recording becomes a document with a time for each segment", async () => 
     ["00:00:00–00:00:04", "00:00:05–00:00:07"],
   );
   assert.deepEqual(doc.metadata, { mediaType: "audio/wav", language: "en" });
-  assert.equal(doc.producer.converter, "transcription@1-1-7");
+  assert.equal(doc.producer.converter, "transcription@1-2-7");
   assert.equal(doc.producer.leavesMachine, false);
   assert.deepEqual(
     doc.warnings.map((w) => w.code),
