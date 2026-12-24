@@ -1,9 +1,7 @@
 import type { Heading, Root, Text } from "mdast";
-import readXlsxFile, {
-  SheetNotFoundError,
-  readSheet,
-} from "read-excel-file/universal-single-thread";
+import readXlsxFile, { readSheet } from "read-excel-file/universal-single-thread";
 import { strFromU8, unzipSync } from "fflate";
+import { Parser } from "saxen";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { DocumentMetadata, Warning } from "../document.ts";
@@ -57,21 +55,62 @@ function inspect(input: ConverterInput): Package {
 const failed = (message: string, cause?: unknown) =>
   new ConvertError("convert_failed", message, { converter: "xlsx" }, { cause });
 
+/** Calls `open` with each start tag of a part, names without their prefixes. Throws on XML that is not well formed. */
+function eachTag(
+  xml: string,
+  open: (name: string, attributes: Record<string, string>) => void = () => {},
+): void {
+  const local = (name: string) => name.slice(name.indexOf(":") + 1);
+  const parser = new Parser();
+  parser.on("error", (error) => {
+    throw error;
+  });
+  parser.on("openTag", (name, attributes, decode) => {
+    const values = Object.entries(attributes())
+      .filter(([key]) => !key.startsWith("xmlns:"))
+      .map(([key, value]) => [local(key), decode(value)]);
+    open(local(name), Object.fromEntries(values));
+  });
+  parser.write(xml);
+  parser.end();
+}
+
+/** Undoes the `_xHHHH_` escapes of a string in a workbook (ECMA-376 part 1, 22.9.2.19). */
+const unescapeName = (name: string): string =>
+  name.replace(/_x([0-9a-f]{4})_/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+
 /**
- * The workbook's sheet names as read-excel-file reads them: asking for a sheet that cannot
- * exist makes it list every sheet. A workbook with none is a failure.
+ * The sheet names in `xl/workbook.xml`, in its order, spelled as read-excel-file takes them.
+ * No worksheet is read, so a damaged one is still listed. The parts that every sheet needs are
+ * checked: without them the workbook cannot be read. A workbook with no sheets is a failure.
  */
-async function sheetNames(bytes: Uint8Array): Promise<string[]> {
-  let names: string[] | undefined;
+function sheetNames(bytes: Uint8Array): string[] {
+  const names: string[] = [];
+  const book = "xl/workbook.xml";
+  const rels = "xl/_rels/workbook.xml.rels";
   try {
-    await readSheet(bytes, Number.MAX_SAFE_INTEGER);
-  } catch (cause) {
-    if (!(cause instanceof SheetNotFoundError)) {
-      throw failed("the workbook could not be read", cause);
+    const parts = unzipSync(bytes, { filter: (f) => f.name === book || f.name === rels });
+    for (const name of [book, rels]) if (!parts[name]) throw new Error(`${name} is missing`);
+    eachTag(strFromU8(parts[book] as Uint8Array), (tag, { name }) => {
+      if (tag === "sheet" && name) names.push(unescapeName(name));
+    });
+    const shared = { styles: "xl/styles.xml", sharedStrings: "xl/sharedStrings.xml" };
+    eachTag(strFromU8(parts[rels] as Uint8Array), (tag, { Type = "", Target }) => {
+      const type = Type.slice(Type.lastIndexOf("/") + 1);
+      if (tag === "Relationship" && Target && (type === "styles" || type === "sharedStrings")) {
+        shared[type] = Target.startsWith("/") ? Target.slice(1) : `xl/${Target}`;
+      }
+    });
+    const needed = Object.values(shared);
+    for (const part of Object.values(
+      unzipSync(bytes, { filter: (f) => needed.includes(f.name) }),
+    )) {
+      eachTag(strFromU8(part));
     }
-    names = (cause as SheetNotFoundError & { sheets: string[] }).sheets;
+  } catch (cause) {
+    throw failed("the workbook could not be read", cause);
   }
-  if (!names || names.length === 0) throw failed("the workbook lists no sheets");
+  if (names.length === 0) throw failed("the workbook lists no sheets");
   return names;
 }
 
@@ -102,7 +141,7 @@ export const xlsxConverter: Converter = {
     return {
       mediaType: input.mediaType,
       bytes: input.bytes.byteLength,
-      pages: (await sheetNames(input.bytes)).length,
+      pages: sheetNames(input.bytes).length,
       pagesExact: true,
     };
   },
@@ -187,7 +226,7 @@ function formatted(workbook: FormattedBook, pkg: Package): ConverterResult {
 
 /** The workbook's stored values without their formats, for one the formatted reader cannot take. */
 async function raw(input: ConverterInput, pkg: Package): Promise<ConverterResult> {
-  const names = await sheetNames(input.bytes);
+  const names = sheetNames(input.bytes);
   // Every sheet at once; when one sheet breaks that, each is read alone and a failure is a warning.
   let all: Map<string, Cell[][]> | undefined;
   try {
