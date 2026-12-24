@@ -164,7 +164,9 @@ test("a WAV has no frames, and bad options are named", async () => {
   const bad: [Promise<unknown>, string][] = [
     [decodeAudio(source, { sampleRate: 0 }), "sampleRate"],
     [decodeAudio(source, { sampleRate: 16000, maxS: -1 }), "maxS"],
+    [decodeAudio(source, { sampleRate: 16000, startS: -1 }), "startS"],
     [audioChunks(source, { sampleRate: 16000, chunkS: 0 }).next(), "chunkS"],
+    [videoFrames(source, { startS: Number.NaN }).next(), "startS"],
     [videoFrames(source, { sceneThreshold: 1 }).next(), "sceneThreshold"],
     [videoFrames(source, { everyS: 0 }).next(), "everyS"],
     [videoFrames(source, { maxWidth: 1.5 }).next(), "maxWidth"],

@@ -32,10 +32,21 @@ export interface MediaInfo {
   video?: { codec: string; width: number; height: number };
 }
 
-export interface DecodeAudioOptions extends MediaOptions {
-  sampleRate: number;
-  /** Decode only the first `maxS` seconds. */
+/**
+ * One stretch of a recording. Stretches that follow on from each other give together exactly what the
+ * whole gives. Each is decoded from the start of the file, as seeking is not exact in every format.
+ */
+export interface StretchOptions {
+  /** Where the stretch starts, in seconds. Default 0. */
+  startS?: number;
+  /** The longest the stretch may be, in seconds. Default: to the end. */
   maxS?: number;
+  /** Called when nothing comes after this stretch, before its last item, or its end if it has none. */
+  onEnd?: () => void;
+}
+
+export interface DecodeAudioOptions extends MediaOptions, StretchOptions {
+  sampleRate: number;
   /** Most decoded bytes, at 2 per sample; more is refused with `input_refused`. Default 512 MiB. */
   maxBytes?: number;
 }
@@ -48,7 +59,7 @@ export interface VideoFrame {
   mediaType: "image/png" | "image/jpeg";
 }
 
-export interface VideoFrameOptions extends MediaOptions {
+export interface VideoFrameOptions extends MediaOptions, StretchOptions {
   /** Scene change that opens a frame, above 0 and below 1. Default 0.4. */
   sceneThreshold?: number;
   /** A frame at least this often, in seconds. Default 10. */
@@ -68,6 +79,13 @@ function invalid(message: string, option: string): ConvertError {
 function checkPositive(value: number | undefined, option: string): void {
   if (value === undefined || (Number.isFinite(value) && value > 0)) return;
   throw invalid(`${option} must be a positive number, got ${String(value)}`, option);
+}
+
+function checkStretch({ startS, maxS }: StretchOptions): void {
+  if (startS !== undefined && !(Number.isFinite(startS) && startS >= 0)) {
+    throw invalid(`startS must be 0 or more, got ${String(startS)}`, "startS");
+  }
+  checkPositive(maxS, "maxS");
 }
 
 function checkPositiveInteger(value: number | undefined, option: string): void {
@@ -132,14 +150,19 @@ export function parseProbe(stderr: string): MediaInfo {
   return info;
 }
 
-/** The time of each frame that FFmpeg's `showinfo` filter reports, in order. */
-export function parseFrameTimes(stderr: string): number[] {
-  const times: number[] = [];
+/** Each frame that FFmpeg's `showinfo` filters report, in order; `filter` is the filter's place in the chain. */
+export function parseFrames(stderr: string): { filter: number; pts: string; time: number }[] {
+  const frames: { filter: number; pts: string; time: number }[] = [];
   for (const line of stderr.split(/\r?\n/)) {
-    const m = /^\[Parsed_showinfo\S* @ \S+\].*?\bn:\s*\d+\s.*?\bpts_time:\s*(\S+)/.exec(line);
-    if (m) times.push(Math.max(0, Number(m[1])));
+    const m =
+      /^\[Parsed_showinfo_(\d+) @ \S+\].*?\bn:\s*\d+\s+pts:\s*(\S+)\s.*?\bpts_time:\s*(\S+)/.exec(
+        line,
+      );
+    if (!m) continue;
+    const [, filter, pts, time] = m as unknown as [string, string, string, string];
+    frames.push({ filter: Number(filter), pts, time: Math.max(0, Number(time)) });
   }
-  return times;
+  return frames;
 }
 
 /**
@@ -206,17 +229,25 @@ export async function probeMedia(
   throw new Error("unreachable");
 }
 
-/** The decoded audio in pieces of any size, from the file's time 0. */
+/** The first sample of a stretch, and the first after it: where one stretch ends the next starts. */
+function sampleRange({ startS = 0, maxS, sampleRate }: DecodeAudioOptions): [number, number] {
+  const end =
+    maxS === undefined ? Number.POSITIVE_INFINITY : Math.round((startS + maxS) * sampleRate);
+  return [Math.round(startS * sampleRate), end];
+}
+
+/** The decoded audio in pieces of any size, from the start of the stretch. */
 async function* decoded(
   source: MediaSource,
   options: DecodeAudioOptions,
 ): AsyncGenerator<Float32Array> {
   checkSource(source);
-  const { sampleRate, maxS, signal } = options;
+  const { sampleRate, signal, onEnd } = options;
   checkPositiveInteger(sampleRate, "sampleRate");
-  checkPositive(maxS, "maxS");
+  checkStretch(options);
   checkPositiveInteger(options.maxBytes, "maxBytes");
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const [start, end] = sampleRange(options);
   signal?.throwIfAborted();
   const tooLong = () =>
     refuse("maxBytes", `The decoded audio is larger than the limit of ${maxBytes} bytes`, {
@@ -228,17 +259,22 @@ async function* decoded(
     try {
       const { bits, channels, dataBytes, sampleRate: from } = wav.format;
       const have = Math.round((dataBytes / ((bits / 8) * channels) / from) * sampleRate);
-      let left = maxS === undefined ? have : Math.min(have, Math.round(maxS * sampleRate));
+      let left = Math.max(0, Math.min(have, end) - start);
       if (left * 2 > maxBytes) throw tooLong();
+      if (have <= end) onEnd?.();
+      if (left === 0) return;
+      let skip = start;
       const resampler = new Resampler(from, sampleRate);
       for await (const piece of readWav(wav.file, wav.format)) {
         signal?.throwIfAborted();
-        const out = resampler.push(piece).subarray(0, left);
+        const made = resampler.push(piece);
+        const out = made.subarray(skip).subarray(0, left);
+        skip -= Math.min(skip, made.length);
         left -= out.length;
         if (out.length > 0) yield out;
         if (left === 0) return;
       }
-      yield resampler.flush().subarray(0, left);
+      yield resampler.flush().subarray(skip).subarray(0, left);
     } finally {
       await wav.file.close();
     }
@@ -246,6 +282,12 @@ async function* decoded(
   }
 
   const runner = needRunner(options);
+  // One sample more than wanted tells whether the recording goes on.
+  const more = end < Number.POSITIVE_INFINITY ? 1 : 0;
+  const trim = [
+    ...(start > 0 ? [`start_sample=${start}`] : []),
+    ...(more ? [`end_sample=${end + more}`] : []),
+  ].join(":");
   yield* inOutputFolder(async function* (dir) {
     const args = (paths: { input: string; output: string }, extra: readonly string[]) => [
       ...openInput(paths.input, "error"),
@@ -253,7 +295,7 @@ async function* decoded(
       "0:a:0",
       "-af",
       // Silence fills a late start and gaps, so a sample's place gives its time in the file.
-      `aresample=${sampleRate}:async=1:first_pts=0${maxS === undefined ? "" : `,atrim=end=${maxS}`}`,
+      `aresample=${sampleRate}:async=1:first_pts=0${trim && `,atrim=${trim}`}`,
       "-ac",
       "1",
       "-c:a",
@@ -264,7 +306,7 @@ async function* decoded(
       ...extra,
     ];
     const result = await runOnTimeline(source, dir, "0:V:0", (extra) =>
-      runJob(runner, source, options, dir, maxBytes, (paths) => args(paths, extra)),
+      runJob(runner, source, options, dir, maxBytes + more * 2, (paths) => args(paths, extra)),
     );
     if (result.code !== 0) {
       if (noStream(result.stderr)) {
@@ -277,11 +319,13 @@ async function* decoded(
     const path = join(dir, "audio.pcm");
     const stat = await lstat(path).catch(() => undefined);
     if (!stat?.isFile()) throw decodeFailed("FFmpeg wrote no audio");
-    if (stat.size > maxBytes) throw tooLong();
+    const dataBytes = Math.min(stat.size, (end - start) * 2);
+    if (dataBytes > maxBytes) throw tooLong();
+    if (stat.size === dataBytes) onEnd?.();
     const file = await openSource({ path });
     try {
       const format = { codec: "", sampleRate, channels: 1, bits: 16, float: false };
-      for await (const piece of readWav(file, { ...format, dataStart: 0, dataBytes: stat.size })) {
+      for await (const piece of readWav(file, { ...format, dataStart: 0, dataBytes })) {
         signal?.throwIfAborted();
         yield piece;
       }
@@ -291,7 +335,7 @@ async function* decoded(
   });
 }
 
-/** The first audio stream, whole and mixed to mono. Time 0 is the file's time 0: silence fills a late start and gaps. */
+/** The first audio stream, or a stretch of it, mixed to mono. Time 0 is the file's time 0: silence fills a late start and gaps. */
 export async function decodeAudio(
   source: MediaSource,
   options: DecodeAudioOptions,
@@ -308,12 +352,14 @@ export async function decodeAudio(
     samples.set(piece, at);
     at += piece.length;
   }
-  return { samples, sampleRate: options.sampleRate, startS: 0 };
+  const { sampleRate } = options;
+  return { samples, sampleRate, startS: sampleRange(options)[0] / sampleRate };
 }
 
 /**
  * The same in pieces, so a long recording is never held in memory. Each is exactly `chunkS` seconds
- * but the last, with no gap or overlap. Leaving the loop early deletes the decoded audio.
+ * but the last, with no gap or overlap. When stretches follow on from each other, their chunks are those of
+ * the whole if each stretch but the last is a whole number of chunks long. Leaving the loop early deletes the decoded audio.
  */
 export async function* audioChunks(
   source: MediaSource,
@@ -325,6 +371,8 @@ export async function* audioChunks(
   let chunk = new Float32Array(size);
   let filled = 0;
   let sent = 0;
+  // Read before the options are checked, but used only for samples that come after that.
+  const [start] = sampleRange(options);
   for await (let piece of decoded(source, options)) {
     while (piece.length > 0) {
       const part = piece.subarray(0, size - filled);
@@ -332,19 +380,21 @@ export async function* audioChunks(
       filled += part.length;
       piece = piece.subarray(part.length);
       if (filled < size) continue;
-      yield { samples: chunk, sampleRate, startS: sent / sampleRate };
+      yield { samples: chunk, sampleRate, startS: (start + sent) / sampleRate };
       sent += size;
       chunk = new Float32Array(size);
       filled = 0;
     }
   }
   if (filled > 0) {
-    yield { samples: chunk.slice(0, filled), sampleRate, startS: sent / sampleRate };
+    yield { samples: chunk.slice(0, filled), sampleRate, startS: (start + sent) / sampleRate };
   }
 }
 
 /** The settings of `videoFrames` in effect; throws `invalid_input` for one out of range. */
-export function frameSettings(options: Omit<VideoFrameOptions, keyof MediaOptions>) {
+export function frameSettings(
+  options: Omit<VideoFrameOptions, keyof MediaOptions | keyof StretchOptions>,
+) {
   const { sceneThreshold = 0.4, everyS = 10, maxWidth = 512, mediaType = "image/png" } = options;
   const { maxBytes = DEFAULT_MAX_BYTES } = options;
   if (!(sceneThreshold > 0 && sceneThreshold < 1)) {
@@ -362,9 +412,12 @@ export function frameSettings(options: Omit<VideoFrameOptions, keyof MediaOption
   return { sceneThreshold, everyS, maxWidth, mediaType, maxBytes };
 }
 
+/** A time as FFmpeg reads one, which is to the microsecond. */
+const seconds = (s: number): string => s.toFixed(6);
+
 /**
  * The frames that open a shot, and one at least every `everyS` seconds. None for a file whose only
- * picture is cover art. Leaving the loop early deletes the frames not read.
+ * picture is cover art. A stretch has the frames that start in it. Leaving the loop early deletes the frames not read.
  */
 export async function* videoFrames(
   source: MediaSource,
@@ -372,10 +425,21 @@ export async function* videoFrames(
 ): AsyncGenerator<VideoFrame> {
   checkSource(source);
   const { sceneThreshold, everyS, maxWidth, mediaType, maxBytes } = frameSettings(options);
-  if (runnerFrom(options) === undefined && (await plainWav(source).then(closed))) return;
+  checkStretch(options);
+  const { startS: from = 0, maxS, onEnd } = options;
+  if (runnerFrom(options) === undefined && (await plainWav(source).then(closed))) {
+    onEnd?.();
+    return;
+  }
+  const trim = [
+    ...(from > 0 ? [`start=${seconds(from)}`] : []),
+    ...(maxS === undefined ? [] : [`end=${seconds(from + maxS)}`]),
+  ].join(":");
   const runner = needRunner(options);
   const png = mediaType === "image/png";
   const extension = png ? ".png" : ".jpg";
+  // FFmpeg finds these itself from the first frame, but a stretch may have none, and then it fails.
+  const jpegColours = trim && !png ? ",format=yuvj420p|yuvj422p|yuvj444p" : "";
   yield* inOutputFolder(async function* (dir) {
     let path = "";
     const args = (
@@ -388,7 +452,7 @@ export async function* videoFrames(
         "-map",
         "0:V:0",
         "-vf",
-        `select='gt(scene,${sceneThreshold})+isnan(prev_selected_t)+gte(t-prev_selected_t,${everyS})',showinfo,scale='min(${maxWidth},iw)':-2`,
+        `select='gt(scene,${sceneThreshold})+isnan(prev_selected_t)+gte(t-prev_selected_t,${everyS})',showinfo,${trim && `trim=${trim},showinfo,`}scale='min(${maxWidth},iw)':-2${jpegColours}`,
         "-fps_mode",
         "vfr",
         ...(png ? ["-c:v", "png"] : ["-c:v", "mjpeg", "-q:v", "3"]),
@@ -404,18 +468,30 @@ export async function* videoFrames(
     );
     const stderr = withoutPath(result, path);
     if (result.code !== 0) {
-      if (noStream(stderr)) return;
+      if (noStream(stderr)) {
+        onEnd?.();
+        return;
+      }
       throw decodeFailed(`FFmpeg could not decode the video: ${logTail(stderr)}`, {
         exitCode: result.code,
       });
     }
-    const times = parseFrameTimes(stderr);
+    // The first filter reports every frame chosen up to the one that ends the stretch, the second those in it.
+    const reported = parseFrames(stderr);
+    const chosen = reported.filter((f) => f.filter === reported[0]?.filter);
+    const kept = trim ? reported.filter((f) => f.filter !== reported[0]?.filter) : chosen;
+    const before = chosen.findIndex((f) => f.pts === kept[0]?.pts);
     const names = (await readdir(dir))
       .filter((n) => n.startsWith("frame-") && n.endsWith(extension))
       .sort();
-    if (names.length !== times.length) {
-      throw decodeFailed(`FFmpeg wrote ${names.length} frames but gave ${times.length} times`);
+    if (names.length !== kept.length) {
+      throw decodeFailed(`FFmpeg wrote ${names.length} frames but gave ${kept.length} times`);
     }
+    const next =
+      before >= 0
+        ? chosen[before + kept.length]
+        : chosen.findLast((f) => maxS !== undefined && f.time >= from + maxS / 2);
+    if (!next) onEnd?.();
     const { durationS } = parseProbe(stderr);
     let left = maxBytes;
     for (const [i, name] of names.entries()) {
@@ -429,8 +505,8 @@ export async function* videoFrames(
           reason: "output_too_large",
         });
       }
-      const startS = times[i] as number;
-      const endS = Math.max(startS, times[i + 1] ?? durationS ?? startS);
+      const startS = (kept[i] as { time: number }).time;
+      const endS = Math.max(startS, (kept[i + 1] ?? next)?.time ?? durationS ?? startS);
       yield { startS, endS, image: new Uint8Array(await readFile(file)), mediaType };
     }
   });

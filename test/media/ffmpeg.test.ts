@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { detectMediaType } from "../../src/index.ts";
 import {
+  type AudioSamples,
   audioChunks,
   decodeAudio,
   type FfmpegJob,
@@ -12,9 +14,10 @@ import {
   mediaHeadBytes,
   mediaKind,
   probeMedia,
+  type VideoFrame,
   videoFrames,
 } from "../../src/media.ts";
-import { parseFrameTimes, parseProbe } from "../../src/media/decode.ts";
+import { parseFrames, parseProbe } from "../../src/media/decode.ts";
 import {
   ffmpeg,
   mediaFolder,
@@ -89,6 +92,90 @@ test("sound and pictures keep their place in the file, in every container", { sk
   assert.deepEqual(info.video, { codec: "mpeg4", width: 640, height: 360 });
   assert.deepEqual(info.audio, { codec: "aac", sampleRate: 16000, channels: 1 });
   assert.ok(info.durationExact && Math.abs((info.durationS as number) - 11) < 0.1);
+});
+
+/** A hash stands for the bytes: when large arrays differ, `assert` takes many gigabytes to say where. */
+const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const sound = (c: AudioSamples) => [
+  c.startS,
+  c.samples.length,
+  hash(new Uint8Array(c.samples.buffer, c.samples.byteOffset, c.samples.byteLength)),
+];
+const shown = (f: VideoFrame) => [f.startS, f.endS, f.mediaType, hash(f.image)];
+
+/** What each stretch of `maxS` seconds gives, until one says that the recording ended. */
+async function stretches<T>(
+  maxS: number,
+  read: (stretch: { startS: number; maxS: number; onEnd: () => void }) => AsyncIterable<T>,
+): Promise<T[][]> {
+  const parts: T[][] = [];
+  for (let ended = false; !ended; ) {
+    assert.ok(parts.length < 100, "no stretch was the last");
+    const startS = parts.length * maxS;
+    parts.push(await all(read({ startS, maxS, onEnd: () => (ended = true) })));
+  }
+  return parts;
+}
+
+test("stretches of sound together are the whole", { skip }, async () => {
+  const two = ["-i", speech, "-i", speech, "-filter_complex", "concat=n=2:v=0:a=1", "-ac", "2"];
+  const files = [
+    make("two.mp3", ...two, "-ar", "44100", "-q:a", "5"),
+    make("two.m4a", ...two, "-ar", "48000", "-c:a", "aac"),
+    make("two.flac", ...two, "-ar", "22050"),
+    make("two.wav", ...two, "-ar", "44100"),
+    make("two.ts", ...[...picture, "-itsoffset", "3", "-i", speech, "-c:a", "aac"]),
+  ];
+  for (const path of files) {
+    const whole = await all(audioChunks({ path }, { ...options, chunkS: 0.7 }));
+    const parts = await stretches(3.5, (s) =>
+      audioChunks({ path }, { ...options, ...s, chunkS: 0.7 }),
+    );
+    assert.equal(parts.length, Math.ceil(((whole.at(-1)?.startS as number) + 0.01) / 3.5), path);
+    assert.deepEqual(parts.flat().map(sound), whole.map(sound), path);
+  }
+});
+
+test("a stretch says whether the recording ended", { skip }, async () => {
+  const flac = make("exact.flac", "-f", "lavfi", "-i", "sine=r=16000:d=4");
+  for (const path of [flac, make("exact.wav", "-i", flac)]) {
+    for (const [startS, maxS, samples, end] of [
+      [0, 3, 48000, false],
+      [2, 2, 32000, true],
+      [3, 5, 16000, true],
+      [4, 2, 0, true],
+      [9, 2, 0, true],
+    ] as const) {
+      let ended = false;
+      const stretch = { ...options, startS, maxS, onEnd: () => (ended = true) };
+      const part = await decodeAudio({ path }, { ...stretch, maxBytes: Math.max(2, samples * 2) });
+      assert.deepEqual([part.startS, part.samples.length, ended], [startS, samples, end], path);
+    }
+  }
+});
+
+test("stretches of a video together have the frames of the whole", { skip }, async () => {
+  const cuts = ["red", "testsrc", "blue", "testsrc2", "green"].flatMap((name, i) => {
+    const from = name.startsWith("testsrc") ? `${name}=` : `color=${name}:`;
+    return ["-f", "lavfi", "-i", `${from}s=320x180:r=25:d=${i + 1.3}`];
+  });
+  const path = make(
+    "cuts.mp4",
+    ...[...cuts, "-filter_complex", "concat=n=5", "-c:v", "mpeg4", "-g", "250", "-bf", "2"],
+  );
+  for (const mediaType of ["image/png", "image/jpeg"] as const) {
+    const how = { ffmpeg, everyS: 2, mediaType };
+    const whole = await all(videoFrames({ path }, how));
+    assert.ok(whole.length >= 9);
+    // The second length is shorter than the time between frames, so some stretches have none.
+    for (const maxS of [4, 1.3]) {
+      const parts = await stretches(maxS, (s) => videoFrames({ path }, { ...how, ...s }));
+      assert.deepEqual(parts.flat().map(shown), whole.map(shown), `${mediaType}, ${maxS} s`);
+      parts.forEach((part, i) => {
+        for (const f of part) assert.ok(f.startS >= i * maxS - 0.001 && f.startS < (i + 1) * maxS);
+      });
+    }
+  }
 });
 
 test("an M4A with its index at the end is read from memory", { skip }, async () => {
@@ -339,8 +426,9 @@ test("FFmpeg's report is read from its own lines only", () => {
   const guessed = `[mp3 @ 0x1] Estimating duration from bitrate, this may be inaccurate\n  Duration: 00:00:09.00, start`;
   assert.deepEqual(parseProbe(guessed), { durationS: 9, durationExact: false });
   const line = (t: string) => `[Parsed_showinfo_1 @ 0x5] n:   1 pts:  57600 pts_time:${t} dur`;
+  const log = [line("4.5"), "n: 2 pts_time:9", line("1e-05"), line("-0.1")].join("\n");
   assert.deepEqual(
-    parseFrameTimes([line("4.5"), "n: 2 pts_time:9", line("1e-05"), line("-0.1")].join("\n")),
-    [4.5, 0.00001, 0],
+    parseFrames(log),
+    [4.5, 0.00001, 0].map((time) => ({ filter: 1, pts: "57600", time })),
   );
 });

@@ -9,6 +9,7 @@
 - [Read captions](#read-captions)
 - [Decode audio](#decode-audio)
 - [Take frames from a video](#take-frames-from-a-video)
+- [Read a long recording in stretches](#read-a-long-recording-in-stretches)
 - [Read a file's header](#read-a-files-header)
 - [Tell audio from video](#tell-audio-from-video)
 - [Transcribe with a hosted service](#transcribe-with-a-hosted-service)
@@ -162,6 +163,28 @@ at-5.0s.png shown until 8.0 s
 ```
 
 `sceneThreshold` (0.4), `maxWidth` (512 pixels), `mediaType` (`image/png`) and `maxBytes` (512 MiB for all frames) are the other settings. To keep frames with a transcript, pass them to the converter, `transcriptionConverter({ transcriber, ffmpeg, frames: { everyS: 5 } })`, and call `convert` with `assets: true`.
+
+## Read a long recording in stretches
+
+The decoded sound of a recording of more than about four and a half hours, at 16 kHz, passes the limit of 512 MiB. `startS` and `maxS` choose a stretch, in seconds, for `decodeAudio`, `audioChunks` and `videoFrames`, and the limit then counts for each stretch. `onEnd` is called when nothing comes after the stretch, so you need not know the length. Save this as `stretches.mjs`:
+
+```js
+import { audioChunks } from "@clockgrove/groveconvert/media";
+
+const source = { path: process.argv[2] };
+const maxS = 1800;
+for (let startS = 0, ended = false; !ended; startS += maxS) {
+  const stretch = { startS, maxS, onEnd: () => (ended = true) };
+  const options = { ffmpeg: process.env.FFMPEG, sampleRate: 16000, chunkS: 30 };
+  for await (const chunk of audioChunks(source, { ...options, ...stretch })) {
+    console.log(chunk.startS, chunk.samples.length);
+  }
+}
+```
+
+- Stretches that follow on from each other give exactly what the whole gives: the same samples, frames and times. For `audioChunks`, make each a whole number of chunks long.
+- A frame belongs to the stretch it starts in, so a stretch of a video can have no frames before the video ends.
+- Each stretch is decoded from the start of the file, because seeking is not exact in every format. A later stretch therefore takes longer than the first.
 
 ## Read a file's header
 
@@ -449,9 +472,14 @@ export declare function mediaKind(
   head?: Uint8Array,
 ): "audio" | "video" | "unsure" | undefined;
 
-export interface DecodeAudioOptions extends MediaOptions {
-  sampleRate: number;
+export interface StretchOptions {
+  startS?: number;
   maxS?: number;
+  onEnd?: () => void;
+}
+
+export interface DecodeAudioOptions extends MediaOptions, StretchOptions {
+  sampleRate: number;
   maxBytes?: number;
 }
 
@@ -477,7 +505,7 @@ export interface VideoFrame {
   mediaType: "image/png" | "image/jpeg";
 }
 
-export interface VideoFrameOptions extends MediaOptions {
+export interface VideoFrameOptions extends MediaOptions, StretchOptions {
   sceneThreshold?: number;
   everyS?: number;
   maxWidth?: number;
@@ -753,7 +781,7 @@ export interface TranscriptionConverterOptions {
   transcriber: Transcriber;
   ffmpeg?: MediaOptions["ffmpeg"];
   language?: string;
-  frames?: Omit<VideoFrameOptions, keyof MediaOptions> | false;
+  frames?: Omit<VideoFrameOptions, keyof MediaOptions | keyof StretchOptions> | false;
 }
 
 export declare function transcriptionConverter(options: TranscriptionConverterOptions): Converter;

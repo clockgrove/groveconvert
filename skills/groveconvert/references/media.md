@@ -61,6 +61,7 @@ Each segment is a paragraph with a `{ startS, endS }` anchor. Everything else, s
 | Samples, to trim, analyse or resample                                   | `decodeAudio`, or `audioChunks` for a long file; `encodeWav` writes them             |
 | Pictures from a video                                                   | `videoFrames`, or `frames: { everyS: 10 }` on the converter with `assets: true`      |
 | What a video shows, in words | `videoConverter`, which uploads the video: see the `groveconvert-hosted` skill |
+| Part of a long recording, or all of it a part at a time | `startS`, `maxS` and `onEnd` on `decodeAudio`, `audioChunks` or `videoFrames`; `maxBytes` then counts for each part |
 | Length, codecs and picture size                                         | `probeMedia`                                                                         |
 | A file's type, an image's size (PNG, JPEG, GIF, WebP, BMP, TIFF, HEIC, HEIF), a WAV's or MP4's length, without FFmpeg | `readHeader(bytes)`; an MP4, WebM or Matroska file of sound only has the type of video |
 

@@ -16,6 +16,7 @@ export type {
   DecodeAudioOptions,
   MediaInfo,
   VideoFrame,
+  StretchOptions,
   VideoFrameOptions,
 } from "./media/decode.ts";
 export {
