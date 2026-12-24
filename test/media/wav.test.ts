@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { audioChunks, decodeAudio, encodeWav, probeMedia, videoFrames } from "../../src/media.ts";
+import {
+  type AudioSamples,
+  audioChunks,
+  decodeAudio,
+  encodeWav,
+  probeMedia,
+  videoFrames,
+} from "../../src/media.ts";
 import { Resampler } from "../../src/media/resample.ts";
 import { speech } from "../support/media.ts";
 
@@ -131,6 +138,14 @@ test("maxS stops early and maxBytes refuses", async () => {
   });
   const small = { sampleRate: 16000, maxBytes: 48000, maxS: 1.5 };
   assert.equal((await decodeAudio({ path: speech }, small)).samples.length, 24000);
+});
+
+test("no sample is lost between stretches where an edge falls between two samples", async () => {
+  const at = (startS: number) =>
+    decodeAudio({ path: speech }, { sampleRate: 11025, startS, maxS: 0.1 });
+  const [one, next] = [await at(4), await at(41 * 0.1)];
+  const first = (part: AudioSamples) => Math.round((part.startS ?? 0) * 11025);
+  assert.equal(first(one) + one.samples.length, first(next));
 });
 
 test("resampling keeps what fits the new rate, drops what does not, and ignores the cuts", () => {

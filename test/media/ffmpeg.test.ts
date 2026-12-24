@@ -117,7 +117,25 @@ async function stretches<T>(
   return parts;
 }
 
+/** Three seconds of stereo, then three of mono. */
+function changingChannels(): string {
+  const part = (name: string, channels: string, ...more: string[]) =>
+    readFileSync(
+      make(name, "-f", "lavfi", "-i", "sine=r=48000:d=3", "-ac", channels, "-c:a", "mp2", ...more),
+    );
+  const path = join(dir, "changing.ts");
+  writeFileSync(
+    path,
+    Buffer.concat([part("one.ts", "2"), part("next.ts", "1", "-output_ts_offset", "3")]),
+  );
+  return path;
+}
+
 test("stretches of sound together are the whole", { skip }, async () => {
+  const changing = changingChannels();
+  const { samples } = await decodeAudio({ path: changing }, options);
+  assert.ok(Math.abs(samples.length / 16000 - 6) < 0.1, `${samples.length} samples`);
+  assert.ok(samples.subarray(4 * 16000, 5 * 16000).some((s) => Math.abs(s) > 0.05));
   const two = ["-i", speech, "-i", speech, "-filter_complex", "concat=n=2:v=0:a=1", "-ac", "2"];
   const files = [
     make("two.mp3", ...two, "-ar", "44100", "-q:a", "5"),
@@ -125,6 +143,7 @@ test("stretches of sound together are the whole", { skip }, async () => {
     make("two.flac", ...two, "-ar", "22050"),
     make("two.wav", ...two, "-ar", "44100"),
     make("two.ts", ...[...picture, "-itsoffset", "3", "-i", speech, "-c:a", "aac"]),
+    changing,
   ];
   for (const path of files) {
     const whole = await all(audioChunks({ path }, { ...options, chunkS: 0.7 }));
@@ -429,6 +448,8 @@ test("FFmpeg's report is read from its own lines only", () => {
   const log = [line("4.5"), "n: 2 pts_time:9", line("1e-05"), line("-0.1")].join("\n");
   assert.deepEqual(
     parseFrames(log),
-    [4.5, 0.00001, 0].map((time) => ({ filter: 1, pts: "57600", time })),
+    [4.5, 0.00001, 0].map((time) => ({ filter: 1, pts: "57600", time, at: time })),
   );
+  const base = "[Parsed_showinfo_1 @ 0x5] config in time_base: 1/12800, frame_rate: 25/1";
+  assert.equal(parseFrames(`${base}\n${line("4")}`)[0]?.at, 4.5);
 });

@@ -20,7 +20,7 @@ import { Resampler } from "./resample.ts";
 import { type AudioSamples, isWav, openSource, readWav, readWavFormat } from "./wav.ts";
 
 /** Changes whenever `decodeAudio`, `audioChunks` or `videoFrames` may return something else for the same input. */
-export const mediaRevision = "1";
+export const mediaRevision = "2";
 
 export interface MediaInfo {
   /** Read from the header, without decoding. Absent when the file does not say. */
@@ -150,17 +150,27 @@ export function parseProbe(stderr: string): MediaInfo {
   return info;
 }
 
-/** Each frame that FFmpeg's `showinfo` filters report, in order; `filter` is the filter's place in the chain. */
-export function parseFrames(stderr: string): { filter: number; pts: string; time: number }[] {
-  const frames: { filter: number; pts: string; time: number }[] = [];
+/**
+ * Each frame that FFmpeg's `showinfo` filters report, in order. `filter` is the filter's place in the chain,
+ * and `at` the time without the rounding of `time`, which in some versions is to six digits.
+ */
+export function parseFrames(
+  stderr: string,
+): { filter: number; pts: string; time: number; at: number }[] {
+  const frames: { filter: number; pts: string; time: number; at: number }[] = [];
+  let unit = Number.NaN;
   for (const line of stderr.split(/\r?\n/)) {
+    const base = /^\[Parsed_showinfo_\d+ @ \S+\] config in time_base: (\d+)\/(\d+)/.exec(line);
+    if (base) unit = Number(base[1]) / Number(base[2]);
     const m =
       /^\[Parsed_showinfo_(\d+) @ \S+\].*?\bn:\s*\d+\s+pts:\s*(\S+)\s.*?\bpts_time:\s*(\S+)/.exec(
         line,
       );
     if (!m) continue;
-    const [, filter, pts, time] = m as unknown as [string, string, string, string];
-    frames.push({ filter: Number(filter), pts, time: Math.max(0, Number(time)) });
+    const [, filter, pts, printed] = m as unknown as [string, string, string, string];
+    const time = Math.max(0, Number(printed));
+    const at = Number(pts) * unit;
+    frames.push({ filter: Number(filter), pts, time, at: Number.isFinite(at) ? at : time });
   }
   return frames;
 }
@@ -229,17 +239,61 @@ export async function probeMedia(
   throw new Error("unreachable");
 }
 
+/** A time as FFmpeg reads one, which is to the microsecond. */
+const seconds = (s: number): string => s.toFixed(6);
+
 /** The first sample of a stretch, and the first after it: where one stretch ends the next starts. */
 function sampleRange({ startS = 0, maxS, sampleRate }: DecodeAudioOptions): [number, number] {
-  const end =
-    maxS === undefined ? Number.POSITIVE_INFINITY : Math.round((startS + maxS) * sampleRate);
-  return [Math.round(startS * sampleRate), end];
+  // A place between two samples must round alike for `3 * 0.1` and `0.2 + 0.1`, which differ a little.
+  const sample = (s: number) => Math.round(Number((s * sampleRate).toFixed(5)));
+  return [sample(startS), maxS === undefined ? Number.POSITIVE_INFINITY : sample(startS + maxS)];
 }
 
-/** The decoded audio in pieces of any size, from the start of the stretch. */
+/**
+ * Writes the sound from the start of the file to a second past the stretch, in one format with its times. Where the
+ * channels or the rate change within a file, FFmpeg starts its filters again, and what counts from the
+ * start of the file, as filling and cutting do, is then wrong; here nothing does. It starts where the file
+ * does because FFmpeg leaves out a gap of less than 0.1 seconds, which moves all that comes after.
+ */
+async function writeEven(
+  source: MediaSource,
+  options: DecodeAudioOptions,
+  dir: string,
+  maxBytes: number,
+): Promise<string> {
+  const { sampleRate, startS = 0, maxS } = options;
+  const until = maxS === undefined ? "" : `,atrim=end=${seconds(startS + maxS + 1)}`;
+  const name = "even.mov";
+  // The second more, and what the container itself takes.
+  const around = 2 * sampleRate + 1024 * 1024;
+  const result = await runOnTimeline(source, dir, "0:V:0", (extra) =>
+    runJob(needRunner(options), source, options, dir, maxBytes + around, ({ input, output }) => [
+      ...openInput(input, "error"),
+      "-map",
+      "0:a:0",
+      "-af",
+      `aresample=${sampleRate}:async=1${until}`,
+      "-ac",
+      "1",
+      "-c:a",
+      "pcm_s16le",
+      `file:${join(output, name)}`,
+      ...extra,
+    ]),
+  );
+  if (result.code !== 0) {
+    throw decodeFailed(`FFmpeg could not decode the audio: ${logTail(result.stderr)}`, {
+      exitCode: result.code,
+    });
+  }
+  return join(dir, name);
+}
+
+/** The decoded audio in pieces of any size, from the start of the stretch. `even`: made by `writeEven`. */
 async function* decoded(
   source: MediaSource,
   options: DecodeAudioOptions,
+  even = false,
 ): AsyncGenerator<Float32Array> {
   checkSource(source);
   const { sampleRate, signal, onEnd } = options;
@@ -290,7 +344,9 @@ async function* decoded(
   ].join(":");
   yield* inOutputFolder(async function* (dir) {
     const args = (paths: { input: string; output: string }, extra: readonly string[]) => [
-      ...openInput(paths.input, "error"),
+      // Its times are those of the file it was made from, also when it starts late.
+      ...(even ? ["-copyts"] : []),
+      ...openInput(paths.input),
       "-map",
       "0:a:0",
       "-af",
@@ -317,6 +373,11 @@ async function* decoded(
       });
     }
     const path = join(dir, "audio.pcm");
+    if (!even && /^\[[^\]]*\] Reconfiguring filter graph/m.test(result.stderr)) {
+      await rm(path, { force: true });
+      yield* decoded({ path: await writeEven(source, options, dir, maxBytes) }, options, true);
+      return;
+    }
     const stat = await lstat(path).catch(() => undefined);
     if (!stat?.isFile()) throw decodeFailed("FFmpeg wrote no audio");
     const dataBytes = Math.min(stat.size, (end - start) * 2);
@@ -359,7 +420,7 @@ export async function decodeAudio(
 /**
  * The same in pieces, so a long recording is never held in memory. Each is exactly `chunkS` seconds
  * but the last, with no gap or overlap. When stretches follow on from each other, their chunks are those of
- * the whole if each stretch but the last is a whole number of chunks long. Leaving the loop early deletes the decoded audio.
+ * the whole if a chunk is a whole number of samples and each stretch but the last a whole number of chunks. Leaving the loop early deletes the decoded audio.
  */
 export async function* audioChunks(
   source: MediaSource,
@@ -412,9 +473,6 @@ export function frameSettings(
   return { sceneThreshold, everyS, maxWidth, mediaType, maxBytes };
 }
 
-/** A time as FFmpeg reads one, which is to the microsecond. */
-const seconds = (s: number): string => s.toFixed(6);
-
 /**
  * The frames that open a shot, and one at least every `everyS` seconds. None for a file whose only
  * picture is cover art. A stretch has the frames that start in it. Leaving the loop early deletes the frames not read.
@@ -438,13 +496,12 @@ export async function* videoFrames(
   const runner = needRunner(options);
   const png = mediaType === "image/png";
   const extension = png ? ".png" : ".jpg";
-  // FFmpeg finds these itself from the first frame, but a stretch may have none, and then it fails.
-  const jpegColours = trim && !png ? ",format=yuvj420p|yuvj422p|yuvj444p" : "";
   yield* inOutputFolder(async function* (dir) {
     let path = "";
     const args = (
       { input, output }: { input: string; output: string },
       extra: readonly string[],
+      colours = "",
     ) => {
       path = input;
       return [
@@ -452,7 +509,7 @@ export async function* videoFrames(
         "-map",
         "0:V:0",
         "-vf",
-        `select='gt(scene,${sceneThreshold})+isnan(prev_selected_t)+gte(t-prev_selected_t,${everyS})',showinfo,${trim && `trim=${trim},showinfo,`}scale='min(${maxWidth},iw)':-2${jpegColours}`,
+        `select='gt(scene,${sceneThreshold})+isnan(prev_selected_t)+gte(t-prev_selected_t,${everyS})',showinfo,${trim && `trim=${trim},showinfo,`}scale='min(${maxWidth},iw)':-2${colours}`,
         "-fps_mode",
         "vfr",
         ...(png ? ["-c:v", "png"] : ["-c:v", "mjpeg", "-q:v", "3"]),
@@ -463,9 +520,16 @@ export async function* videoFrames(
         ...extra,
       ];
     };
-    const result = await runOnTimeline(source, dir, "0:a:0", (extra) =>
-      runJob(runner, source, options, dir, maxBytes, (paths) => args(paths, extra)),
-    );
+    const run = (colours?: string) =>
+      runOnTimeline(source, dir, "0:a:0", (extra) =>
+        runJob(runner, source, options, dir, maxBytes, (paths) => args(paths, extra, colours)),
+      );
+    let result = await run();
+    // FFmpeg takes the colours of a JPEG from the first frame, and fails for a stretch that has none.
+    if (result.code !== 0 && trim && !png && !noStream(result.stderr)) {
+      for (const name of await readdir(dir)) await rm(join(dir, name));
+      result = await run(",format=yuvj420p|yuvj422p|yuvj444p");
+    }
     const stderr = withoutPath(result, path);
     if (result.code !== 0) {
       if (noStream(stderr)) {
@@ -490,7 +554,7 @@ export async function* videoFrames(
     const next =
       before >= 0
         ? chosen[before + kept.length]
-        : chosen.findLast((f) => maxS !== undefined && f.time >= from + maxS / 2);
+        : chosen.findLast((f) => maxS !== undefined && f.at >= from + maxS / 2);
     if (!next) onEnd?.();
     const { durationS } = parseProbe(stderr);
     let left = maxBytes;

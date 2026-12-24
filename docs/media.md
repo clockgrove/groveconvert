@@ -182,9 +182,10 @@ for (let startS = 0, ended = false; !ended; startS += maxS) {
 }
 ```
 
-- Stretches that follow on from each other give exactly what the whole gives: the same samples, frames and times. For `audioChunks`, make each a whole number of chunks long.
+- Stretches that follow on from each other give exactly what the whole gives: the same samples, frames and times. For `audioChunks`, make each a whole number of chunks long, and `chunkS` a whole number of samples (`chunkS * sampleRate`).
 - A frame belongs to the stretch it starts in, so a stretch of a video can have no frames before the video ends.
 - Each stretch is decoded from the start of the file, because seeking is not exact in every format. A later stretch therefore takes longer than the first.
+- Where the channels or the sample rate change within a file, as in some broadcasts, the sound is written to a temporary file first. For such a file `maxBytes` counts from the start of the file to the end of the stretch.
 
 ## Read a file's header
 
@@ -525,7 +526,7 @@ export declare function decodeAudio(
   options: DecodeAudioOptions,
 ): Promise<AudioSamples>;
 
-export declare const mediaRevision = "1";
+export declare const mediaRevision = "2";
 
 export interface MediaHeader {
   mediaType: string;
