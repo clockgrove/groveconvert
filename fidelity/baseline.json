@@ -401,24 +401,15 @@
         "of": 5
       },
       "values": {
-        "got": 2,
+        "got": 10,
         "of": 10
       },
       "cites": {
-        "got": 7,
-        "of": 7
+        "got": 15,
+        "of": 15
       }
     },
-    "misses": [
-      "values: Exp1!B11, \"436\" (17,500; PRSI Liability, Existing) not found in context",
-      "values: Exp1!G13, \"720\" (30,000; Tax Liability, Proposed) not found in context",
-      "values: Exp1!F20, \"28,230\" (100,000; Tax Liability, Existing) not found in context",
-      "values: Exp1!J11, \"2.6\" (17,500; Gain as % of, Net Income) not found in context",
-      "values: Exp2 (2)!I13, \"1,160\" (30,000; Total, Gain (b)) not found in context",
-      "values: Exp2 (2)!G22, \"66,920\" (200,000; Tax Liability, Proposed) not found in context",
-      "values: Exp4!F9, \"1,872\" (25,000 (b); Tax Liability, Existing) not found in context",
-      "values: Exp4!G13, \"7,790\" (45,000; Tax Liability, Proposed) not found in context"
-    ]
+    "misses": []
   },
   "xlsx-merged-cells": {
     "format": "spreadsheet",

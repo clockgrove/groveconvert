@@ -229,7 +229,15 @@ test("estimate fails on an empty or unreadable workbook", async () => {
 function formattedWorkbook(cells: string): Uint8Array {
   const parts = unzipSync(fixture("budget.xlsx"));
   const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
-  const formats = ["&quot;$&quot;#,##0.00", "0.0%", "00000", "h:mm", "[h]:mm:ss", "yyyy-mm-dd"];
+  const formats = [
+    "&quot;$&quot;#,##0.00",
+    "0.0%",
+    "00000",
+    "h:mm",
+    "[h]:mm:ss",
+    "yyyy-mm-dd",
+    "#,##0;-#,##0;",
+  ];
   parts["xl/styles.xml"] = strToU8(
     `<styleSheet ${ns}><numFmts count="${formats.length}">${formats
       .map((code, i) => `<numFmt numFmtId="${200 + i}" formatCode="${code}"/>`)
@@ -310,4 +318,107 @@ test("formulas without a result at the edge of the table keep the other cells in
     { id: "a1", sheet: "Budget", range: "B2:B2" },
     1,
   ]);
+});
+
+const unformatted = (doc: { warnings: { code: string }[] }) =>
+  doc.warnings.some((w) => w.code === "cell_formats_ignored");
+
+test("cells that show nothing at the end of a sheet do not cost the workbook its formats", async () => {
+  const read = async (cells: string) => {
+    const bytes = formattedWorkbook(cells);
+    return toCanonical(await xlsxConverter.convert(input(bytes, XLSX)), XLSX, producer);
+  };
+  const row = '<row r="2"><c r="A2" s="1"><v>1200.5</v></c><c r="B2" s="2"><v>0.1234</v></c></row>';
+  const nothing = {
+    space: '<c r="B9" t="inlineStr"><is><t xml:space="preserve"> </t></is></c>',
+    "blank formula result": '<c r="B9" t="str"><f>A1</f><v xml:space="preserve"> </v></c>',
+    "number its format hides": '<c r="B9" s="7"><v>0</v></c>',
+  };
+  for (const [what, cell] of Object.entries(nothing)) {
+    const doc = await read(`${row}<row r="9">${cell}</row>`);
+    assert.match(
+      doc.markdown,
+      /^## Budget\n\n\| \\\$1,200\.50 \| 12\.3% \|\n\| - \| - \|\n\n/,
+      what,
+    );
+    assert.equal(doc.anchors[0]?.range, "A2:B2", what);
+    assert.ok(!unformatted(doc), what);
+    // With nothing else on the sheet it is empty, and the next sheet keeps its own table.
+    const empty = await read(`<row r="9">${cell}</row>`);
+    assert.match(empty.markdown, /^## Budget\n\n## Notes\n\n\|/, what);
+    assert.ok(!unformatted(empty), what);
+  }
+});
+
+test("a blank shared string at the end of the only sheet is left out", async () => {
+  const parts = unzipSync(
+    formattedWorkbook(
+      '<row r="1"><c r="A1" s="2"><v>0.5</v></c></row><row r="3"><c r="C3" t="s"><v>1</v></c></row>',
+    ),
+  );
+  const text = (name: string) => new TextDecoder().decode(parts[name]);
+  parts["xl/sharedStrings.xml"] = strToU8(
+    '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Word</t></si><si><r><t xml:space="preserve"> </t></r><r><t>&#160;</t></r></si></sst>',
+  );
+  parts["xl/workbook.xml"] = strToU8(
+    text("xl/workbook.xml").replace(/<sheet [^>]*name="Notes"[^>]*\/>/, ""),
+  );
+  const doc = await xlsxConverter.convert(input(zipSync(parts), XLSX));
+  assert.ok(!unformatted(doc));
+  const { markdown } = toCanonical(doc, XLSX, producer);
+  assert.match(markdown, /50\.0%/);
+});
+
+test("a table stays on its own sheet and rows when others show nothing, and lost content is noticed", async () => {
+  // In this workbook style 7 hides zeros, and style 1 is a currency.
+  const read = async (first: string, second: string) => {
+    const parts = unzipSync(formattedWorkbook(first));
+    parts["xl/worksheets/sheet2.xml"] = strToU8(
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${second}</sheetData></worksheet>`,
+    );
+    const doc = await xlsxConverter.convert(input(zipSync(parts), XLSX));
+    const { markdown, anchors } = toCanonical(doc, XLSX, producer);
+    return { markdown, ranges: anchors.map((a) => `${a.sheet}!${a.range}`), raw: unformatted(doc) };
+  };
+  const zero = (ref: string) => `<c r="${ref}" s="7"><v>0</v></c>`;
+  const money = (ref: string, n: number) => `<c r="${ref}" s="1"><v>${n}</v></c>`;
+  const sales = `<row r="1">${money("A1", 7)}</row><row r="2">${money("A2", 8)}</row>`;
+  const other = await read(`<row r="1">${zero("A1")}</row>`, sales);
+  assert.equal(other.markdown, "## Budget\n\n## Notes\n\n| \\$7.00 |\n| - |\n| \\$8.00 |\n");
+  assert.deepEqual([other.ranges, other.raw], [["Notes!A1:A2"], false]);
+  const leading = await read(
+    `<row r="1">${zero("A1")}</row><row r="2">${money("A2", 5)}</row>`,
+    sales,
+  );
+  assert.match(leading.markdown, /^## Budget\n\n\| \|\n\| - \|\n\| \\\$5\.00 \|\n/);
+  assert.deepEqual([leading.ranges, leading.raw], [["Budget!A1:A2", "Notes!A1:A2"], false]);
+  // Damage in the first sheet ends its reading there.
+  const damagedRows = `<row r="1">${money("A1", 1)}</row></row><row r="3">${money("A3", 3)}</row>`;
+  assert.equal((await read(damagedRows, sales)).raw, true);
+  // A cell whose place or value is written in an unusual way is never dropped in silence.
+  for (const cell of [
+    '<c t="inlineStr"><is><t>VISIBLE</t></is></c>',
+    '<c r="b1" t="inlineStr"><is><t>VISIBLE</t></is></c>',
+    '<c r="B1" t="inlineStr"><is><t><![CDATA[VISIBLE]]></t></is></c>',
+  ]) {
+    const odd = await read(
+      `<row r="1">${money("A1", 1)}${cell}</row><row r="9">${zero("A9")}</row>`,
+      sales,
+    );
+    assert.equal(odd.raw, true, cell);
+  }
+  const slash = '<c r="B1" t="inlineStr"><is><t q="a/b">VISIBLE</t></is></c>';
+  const kept = await read(
+    `<row r="1">${money("A1", 1)}${slash}</row><row r="9">${zero("A9")}</row>`,
+    sales,
+  );
+  assert.match(kept.markdown, /\$1\.00 \| VISIBLE \|/);
+  const placed = await read(
+    `<row r="1">${zero("A1")}</row>`,
+    '<row><c t="inlineStr"><is><t>NOR</t></is></c></row>',
+  );
+  assert.doesNotMatch(placed.markdown, /## Budget\s+\| NOR/);
+  // Without its place a formula that has no result takes no part.
+  const placeless = await read("<row><c><f>1+1</f></c></row>", sales);
+  assert.deepEqual([placeless.ranges, placeless.raw], [["Notes!A1:A2"], false]);
 });

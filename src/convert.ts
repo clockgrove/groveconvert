@@ -326,6 +326,7 @@ export async function runPipeline(
       registry,
       depth: depth + 1,
       assets: store,
+      signal: options.signal,
     });
   };
   try {
@@ -337,6 +338,8 @@ export async function runPipeline(
         `The input has ${pages} pages to convert, more than the limit of ${limits.maxPages}`,
       );
     }
+    // The estimate is a step of the converter's own, which may have outlived the call.
+    options.signal?.throwIfAborted();
     const result = await converter.convert(input);
     if (input.pages) selectPages(result, input.pages, forecast);
     takeDataUrls(result, store !== undefined);
@@ -378,7 +381,8 @@ async function withinTime<T>(
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) cancel();
   try {
-    return await run(stop.signal);
+    // Whatever `run` waits for, a cache of the caller's included, the call ends in time.
+    return await orAborted(run(stop.signal), stop.signal);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", cancel);
