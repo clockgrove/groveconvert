@@ -1,0 +1,119 @@
+{
+  "id": "pptx-identity-federation",
+  "format": "presentation",
+  "checked": "Read from the text and tables in the slides' XML, in presentation order.",
+  "passages": [
+    {
+      "at": {
+        "slide": 1
+      },
+      "text": "Government-University Identity Management Opportunities"
+    },
+    {
+      "at": {
+        "slide": 2
+      },
+      "text": "Current State of Affairs (60 years old now)"
+    },
+    {
+      "at": {
+        "slide": 2
+      },
+      "text": "The application owner gives you a new password"
+    },
+    {
+      "at": {
+        "slide": 3
+      },
+      "text": "Government online services shall trust externally-issued electronic identity credentials at known levels of assurance (LOA)"
+    },
+    {
+      "at": {
+        "slide": 11
+      },
+      "text": "How Can A School Credential be Trusted and Used by a Government Application?"
+    },
+    {
+      "at": {
+        "slide": 13
+      },
+      "text": "Credential service providers [CSP] submit to credential assessment and evaluation of LOA"
+    },
+    {
+      "at": {
+        "slide": 14
+      },
+      "text": "Candor requires this disclaimer: they're still trying to figure it out after two years and two tries"
+    },
+    {
+      "at": {
+        "slide": 16
+      },
+      "text": "Independent auditors, not FPKI auditors"
+    },
+    {
+      "at": {
+        "slide": 19
+      },
+      "text": "Universities issuing PKI-based electronic credentials may cross-certify with the Federal PKI at Basic Assurance or above"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "slide": 2
+      },
+      "value": "60",
+      "text": "Current State of Affairs ({} years old now)"
+    },
+    {
+      "at": {
+        "slide": 3
+      },
+      "value": "04-04",
+      "text": "OMB M-{} determines required authN LOA"
+    },
+    {
+      "at": {
+        "slide": 3
+      },
+      "value": "800-63",
+      "text": "NIST SP {} translates required LOA"
+    },
+    {
+      "at": {
+        "slide": 14
+      },
+      "value": "2.0",
+      "text": "technical interoperability targeted for SAML {}"
+    },
+    {
+      "at": {
+        "slide": 17
+      },
+      "value": "01/2002",
+      "text": "Cross-certified (test) with Higher Education PKI Bridge, {}"
+    },
+    {
+      "at": {
+        "slide": 17
+      },
+      "value": "07/2006",
+      "text": "at Medium Hardware (EAuth Level 4), {}"
+    },
+    {
+      "at": {
+        "slide": 18
+      },
+      "value": "1.0",
+      "text": "interoperability testing using SAML {} technology"
+    },
+    {
+      "at": {
+        "slide": 19
+      },
+      "value": "6",
+      "text": "Usually 3 - {} months"
+    }
+  ]
+}

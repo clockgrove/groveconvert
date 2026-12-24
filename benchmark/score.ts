@@ -25,13 +25,13 @@ export interface Scores {
 
 export const scoreNames = ["text", "clean", "order", "numbers", "tables", "cites"] as const;
 
-const parse = (markdown: string): Root =>
+export const parse = (markdown: string): Root =>
   fromMarkdown(markdown, {
     extensions: [gfm(), math()],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   });
 
-const phrasing = new Set([
+export const phrasing = new Set([
   ..."break delete emphasis footnoteReference html image imageReference inlineCode".split(" "),
   ..."inlineMath link linkReference strong text".split(" "),
 ]);
@@ -48,14 +48,18 @@ const marked = (text: string): string =>
     .replace(new RegExp(`[${superscripts}]+`, "g"), (run) => `^${run}`)
     .replace(/\^\{([^{}]*)\}/g, "^$1");
 
+/**
+ * The text a reader sees in raw HTML, with superscripts marked. A tag cut short ends with the
+ * node, so no part of any tag is left.
+ */
+export const htmlText = (html: string): string =>
+  marked(html)
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]*(?:>|$)/g, "");
+
 /** The text a reader sees, with a line break around every block and cell. */
 function visible(node: Nodes): string {
-  if (node.type === "html") {
-    // A tag cut short ends with the node, so no part of any tag is left.
-    return marked(node.value)
-      .replace(/<br\s*\/?>/gi, " ")
-      .replace(/<[^>]*(?:>|$)/g, "");
-  }
+  if (node.type === "html") return htmlText(node.value);
   if ("value" in node) return node.value;
   if (node.type === "break") return " ";
   if (!("children" in node)) return "";

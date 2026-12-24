@@ -1,0 +1,170 @@
+{
+  "id": "pdf-trace-paper",
+  "format": "multi-column-pdf",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Dynamic languages such as JavaScript are more difficult to compile than statically typed ones. Since no concrete type information is available, traditional compilers need to emit generic code that can handle all possible type combinations at runtime."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Dynamic languages such as JavaScript, Python, and Ruby, are popular since they are expressive, accessible to non-experts, and make deployment as easy as distributing a source file."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "In this domain, in order to provide a fluid user experience and enable a new generation of applications, virtual machines must provide a low startup time and high performance."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Unlike method-based dynamic compilers, our dynamic compiler operates at the granularity of individual loops."
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "text": "Detailed trace recording statistics for the SunSpider benchmark set."
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "text": "Dividing the total execution time in processor clock cycles by the number of bytecodes executed in the base interpreter shows that on average, a bytecode executes in about 35 cycles."
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "text": "These estimates also indicate that our startup performance could be substantially better if we improved the speed of trace recording and compilation."
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "text": "The closest area of related work is on applying trace optimization to type-specialize dynamic languages."
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "text": "Dynamo (7) by Bala et al, introduced native code tracing as a replacement for profile-guided optimization (PGO)."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "10x",
+      "text": "we have measured speedups of {} and more for certain benchmark programs"
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "2.20x",
+      "row": ["3d-cube"],
+      "column": ["Speedup"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "100",
+      "row": ["3d-raytrace"],
+      "column": ["Traces"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "24",
+      "row": ["access-fannkuch"],
+      "column": ["Aborts"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "25.47x",
+      "row": ["bitops-3bit-bits-in-byte"],
+      "column": ["Speedup"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "72",
+      "row": ["crypto-aes"],
+      "column": ["Trees"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "3.7",
+      "row": ["date-format-xparb"],
+      "column": ["Traces/Tree"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "15",
+      "row": ["math-spectral-norm"],
+      "column": ["Loops"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "2.2",
+      "row": ["string-fasta"],
+      "column": ["Trees/Loop"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "9.3",
+      "row": ["string-unpack-code"],
+      "column": ["Traces/Loop"]
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "3800",
+      "text": "trace recording takes about {} cycles per bytecode"
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "3150",
+      "text": "and compilation {} cycles per bytecode"
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "6950",
+      "text": "Because it costs {} cycles to compile a bytecode"
+    },
+    {
+      "at": {
+        "page": 12
+      },
+      "value": "270",
+      "text": "we break even after running a trace {} times"
+    }
+  ]
+}

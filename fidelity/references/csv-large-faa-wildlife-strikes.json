@@ -1,0 +1,121 @@
+{
+  "id": "csv-large-faa-wildlife-strikes",
+  "format": "spreadsheet",
+  "checked": "Read from the rows of the file.",
+  "passages": [
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "A2",
+        "within": "A1:N10001"
+      },
+      "text": "BARKSDALE AIR FORCE BASE ARPT T-38A None 1990-01-08 MILITARY Louisiana Climb Large Turkey vulture Day"
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "A1614",
+        "within": "A1:N10001"
+      },
+      "text": "JOHN F KENNEDY INTL B-747-400 Substantial 1992-10-24 JAPAN AIRLINES New York Take-off run Medium Herring gull Day"
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "A5426",
+        "within": "A1:N10001"
+      },
+      "text": "AUSTIN-BERGSTROM INTL B-727-200 Substantial 1998-02-24 FEDEX EXPRESS Texas Climb Large Unknown bird - large Dawn"
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "A10001",
+        "within": "A1:N10001"
+      },
+      "text": "GREATER PITTSBURGH EMB-145 None 2002-07-25 TRANS STATES AIRLINES Pennsylvania Climb Medium Red-tailed hawk Day"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "N2",
+        "within": "A1:N10001"
+      },
+      "value": "300",
+      "row": ["1990-01-08", "T-38A", "Turkey vulture"],
+      "column": ["Speed IAS in knots"]
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "K2682",
+        "within": "A1:N10001"
+      },
+      "value": "1565354",
+      "row": ["CHICAGO O'HARE INTL ARPT", "1994-08-03"],
+      "column": ["Cost Other"]
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "K3498",
+        "within": "A1:N10001"
+      },
+      "value": "762315",
+      "row": ["LAGUARDIA NY", "1995-09-19"],
+      "column": ["Cost Other"]
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "L3498",
+        "within": "A1:N10001"
+      },
+      "value": "3049261",
+      "row": ["LAGUARDIA NY", "1995-09-19"],
+      "column": ["Cost Repair"]
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "M3498",
+        "within": "A1:N10001"
+      },
+      "value": "3811576",
+      "row": ["LAGUARDIA NY", "1995-09-19"],
+      "column": ["Cost Total $"]
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "N7286",
+        "within": "A1:N10001"
+      },
+      "value": "180",
+      "row": ["PHILADELPHIA INTL", "2000-02-22", "A-320"],
+      "column": ["Speed IAS in knots"]
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "L7286",
+        "within": "A1:N10001"
+      },
+      "value": "3340917",
+      "row": ["PHILADELPHIA INTL", "2000-02-22", "A-320"],
+      "column": ["Cost Repair"]
+    },
+    {
+      "at": {
+        "sheet": "birdstrikes",
+        "cell": "N10001",
+        "within": "A1:N10001"
+      },
+      "value": "140",
+      "row": ["GREATER PITTSBURGH", "2002-07-25", "EMB-145"],
+      "column": ["Speed IAS in knots"]
+    }
+  ]
+}

@@ -72,7 +72,8 @@
     "format": "biome format --write .",
     "test": "node --test \"test/**/*.test.ts\"",
     "corpus": "node corpus/run.ts",
-    "benchmark": "node benchmark/run.ts"
+    "benchmark": "node benchmark/run.ts",
+    "fidelity": "node fidelity/run.ts"
   },
   "devDependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",

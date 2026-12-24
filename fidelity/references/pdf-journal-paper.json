@@ -1,0 +1,120 @@
+{
+  "id": "pdf-journal-paper",
+  "format": "multi-column-pdf",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Scalability of Controlling Heterogenous Stress-Engineered MEMS Microrobots (MicroStressBots) through Common Control Signal using Electrostatic Hysteresis"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Control of multiple MicroStressBots is achieved by varying the geometry of the steering-arm, and hence affecting its electrostatic pull-down and/or release voltages."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Our analysis presents an important step for developing multi-microrobots control of MicroStressBots."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "A MicroStressBot contains an untethered scratch drive actuator (USDA) [7] which provides forward propulsion, and a steering-arm actuator which controls when the robot moves in straight line or turns."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Controlling a distributed system of many devices that differ in behavior falls under the concept of Ensemble Control (EC) [8, 9] and Global Control Selective Response (GCSR) [6]."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The paper is structured as follows: in Sec. II, we introduce the stress-engineered Microrobot (MicroStressBot)."
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "text": "An algorithm that can plan the motion (i.e., finds the control sequence) for a String-Cluster system can be applied to plan the motion for any (ESATC) system of stress-engineered microrobots."
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "text": "compares the control voltage bandwidth requirements, the number of control pulses in the control cycle, Reconfigurability and Multi-shapes-Assembly of the five classes of microrobotic systems"
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "240",
+      "text": "a globally controllable {} μm × 60 μm × 10 μm mobile stress-engineered"
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "value": "1",
+      "row": ["No. control pulses"],
+      "column": ["NHG"]
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "value": "6",
+      "row": ["No. control pulses"],
+      "column": ["SESATC"]
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "value": "10",
+      "row": ["Number of robots with ξn=20"],
+      "column": ["NHG"]
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "value": "19",
+      "row": ["Number of robots with ξn=20"],
+      "column": ["STRING"]
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "value": "100",
+      "row": ["Number of robots with ξn=20"],
+      "column": ["SESat"]
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "value": "18",
+      "row": ["Number of robots with ξn=20"],
+      "column": ["String-Cluster"]
+    },
+    {
+      "at": {
+        "page": 9
+      },
+      "value": "90",
+      "row": ["Number of robots with ξn=20"],
+      "column": ["SESATC"]
+    }
+  ]
+}

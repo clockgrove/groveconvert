@@ -1,0 +1,85 @@
+{
+  "id": "pdf-aviation-handbook",
+  "format": "multi-column-pdf",
+  "checked": "Transcribed from the rendered page images.",
+  "passages": [
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Plates must be attached to the structure in a positive manner to eliminate rotation or misalignment when tightening the bolts or screws."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The two general types of self-locking nuts currently in use are the all-metal type and the fiber lock type."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Note in Figure 7-26 that it has two sections and is essentially two nuts in one: a locking nut and a load-carrying nut."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The nut can be removed and reused without impairing its efficiency."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Boots self-locking nuts are made with three different spring styles and in various shapes and sizes."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "Wing-type nuts are made of anodized aluminum alloy, cadmium-plated carbon steel, or stainless steel."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The stainless steel self-locking nut may be spun on and off by hand as its locking action takes places only when the nut is seated against a solid surface and tightened."
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "text": "The elastic stop nut is a standard nut with the height increased to accommodate a fiber locking collar."
+    }
+  ],
+  "values": [
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "7-26",
+      "text": "Note in Figure {} that it has two sections"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "7-27",
+      "text": "The cross-sectional view in Figure {} shows how the key of the case fits"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "6",
+      "text": "the most common ranges in size for No. {} up to"
+    },
+    {
+      "at": {
+        "page": 1
+      },
+      "value": "8",
+      "text": "the bellows type ranges in size from No. {} up to"
+    }
+  ]
+}
