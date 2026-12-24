@@ -9,10 +9,11 @@ const index = new URL("../src/index.ts", import.meta.url).href;
 const pdf = fileURLToPath(new URL("./fixtures/pdf/report.pdf", import.meta.url));
 
 /** Runs code that converts in a process of its own, where every worker started is counted. */
-function run(body: string): { lines: string[]; ms: number } {
+function run(body: string, processors?: number): { lines: string[]; ms: number } {
   const code = `
     import { createRequire, syncBuiltinESMExports } from "node:module";
     const threads = createRequire(import.meta.url)("node:worker_threads");
+    if (${processors ?? 0}) createRequire(import.meta.url)("node:os").availableParallelism = () => ${processors ?? 0};
     let started = 0;
     threads.Worker = class extends threads.Worker { constructor(...a) { super(...a); started++; } };
     syncBuiltinESMExports();
@@ -39,6 +40,22 @@ test("small text files share workers, and the process exits by itself", () => {
   assert.ok(Number(lines[0]) <= 2, `${lines[0]} workers`);
   // Well under the 10 seconds that a worker waits.
   assert.ok(ms < 9000, `${ms} ms`);
+});
+
+test("small text files share workers on one processor, one by one and four at a time", () => {
+  const { lines } = run(
+    `
+    let next = 0;
+    const work = async () => { while (next < 40) await text("# Note " + next++); };
+    await work();
+    console.log(started);
+    next = 0;
+    await Promise.all([work(), work(), work(), work()]);
+    console.log(started);`,
+    1,
+  );
+  assert.ok(Number(lines[0]) <= 2, `${lines[0]} workers`);
+  assert.ok(Number(lines[1]) <= 6, `${lines[1]} workers`);
 });
 
 test("calls at the same time each have a worker of their own, and get their own answer", async () => {

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 import type {
   Converter,
@@ -380,8 +379,11 @@ export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints" |
 
 /** How long a worker waits for a call before it is stopped. */
 const IDLE_MS = 10_000;
-/** Workers kept waiting, enough for the calls an app makes at the same time. */
-const MOST_IDLE = Math.min(8, availableParallelism());
+/**
+ * Workers kept waiting, enough for the calls an app makes at the same time. That does not depend on the
+ * processors: with a place for one alone, the worker started ahead takes it, and each call starts another.
+ */
+const MOST_IDLE = 8;
 /** Calls after which a worker is replaced. */
 const MOST_CALLS = 1000;
 /** Largest file after which a worker is used again. */
