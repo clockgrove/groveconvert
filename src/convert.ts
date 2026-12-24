@@ -326,6 +326,7 @@ export async function runPipeline(
       registry,
       depth: depth + 1,
       assets: store,
+      signal: options.signal,
     });
   };
   try {

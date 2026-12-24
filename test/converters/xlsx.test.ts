@@ -395,6 +395,29 @@ test("a table stays on its own sheet and rows when others show nothing, and lost
   // Damage in the first sheet ends its reading there.
   const damagedRows = `<row r="1">${money("A1", 1)}</row></row><row r="3">${money("A3", 3)}</row>`;
   assert.equal((await read(damagedRows, sales)).raw, true);
+  // A cell whose place or value is written in an unusual way is never dropped in silence.
+  for (const cell of [
+    '<c t="inlineStr"><is><t>VISIBLE</t></is></c>',
+    '<c r="b1" t="inlineStr"><is><t>VISIBLE</t></is></c>',
+    '<c r="B1" t="inlineStr"><is><t><![CDATA[VISIBLE]]></t></is></c>',
+  ]) {
+    const odd = await read(
+      `<row r="1">${money("A1", 1)}${cell}</row><row r="9">${zero("A9")}</row>`,
+      sales,
+    );
+    assert.equal(odd.raw, true, cell);
+  }
+  const slash = '<c r="B1" t="inlineStr"><is><t q="a/b">VISIBLE</t></is></c>';
+  const kept = await read(
+    `<row r="1">${money("A1", 1)}${slash}</row><row r="9">${zero("A9")}</row>`,
+    sales,
+  );
+  assert.match(kept.markdown, /\$1\.00 \| VISIBLE \|/);
+  const placed = await read(
+    `<row r="1">${zero("A1")}</row>`,
+    '<row><c t="inlineStr"><is><t>NOR</t></is></c></row>',
+  );
+  assert.doesNotMatch(placed.markdown, /## Budget\s+\| NOR/);
   // Without its place a formula that has no result takes no part.
   const placeless = await read("<row><c><f>1+1</f></c></row>", sales);
   assert.deepEqual([placeless.ranges, placeless.raw], [["Notes!A1:A2"], false]);
