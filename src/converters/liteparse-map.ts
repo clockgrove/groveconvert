@@ -28,6 +28,7 @@ import type {
   Rect,
 } from "../liteparse-types.ts";
 import { parseInline } from "./liteparse-inline.ts";
+import { bottom, raiseNumbers, readColumnsDown, right } from "./liteparse-layout.ts";
 import { joinTableLines } from "./ocr-tables.ts";
 
 const round = (n: number): number => Math.round(n * 100) / 100;
@@ -266,9 +267,6 @@ interface Word extends Rect {
   text: string;
 }
 
-const bottom = (r: Rect): number => r.y + r.height;
-const right = (r: Rect): number => r.x + r.width;
-
 /** The words in lines from the top, each from left to right, as Markdown text. */
 function readLines(words: Word[]): string {
   const lines: { words: Word[]; top: number; bottom: number }[] = [];
@@ -297,6 +295,18 @@ function ocrWords(block: LayoutBlock, page: LiteParsePage): Word[] | undefined {
     words.push({ text, x, y, width, height });
   }
   return words.length > 0 ? words : undefined;
+}
+
+/**
+ * A paragraph of one scanned line with its words from left to right. LiteParse can put low words, such
+ * as "a", after the others when a raised figure makes the line uneven. Only the order may change.
+ */
+function orderLine(block: LayoutBlock, words: Word[], lineHeight: number): LayoutBlock {
+  const middles = words.map((w) => w.y + w.height / 2);
+  if (Math.max(...middles) - Math.min(...middles) > lineHeight / 2) return block;
+  const text = readLines(words);
+  const sorted = (s: string) => s.split(/\s+/).sort().join(" ");
+  return sorted(text) === sorted(block.text ?? "") ? { ...block, text } : block;
 }
 
 /**
@@ -348,7 +358,7 @@ function joinSplitLines(page: LiteParsePage): LayoutBlock[] {
       textItemIndices: [...(before.block.textItemIndices ?? []), ...(block.textItemIndices ?? [])],
     };
   }
-  return out.map((o) => o.block);
+  return out.map((o) => (o.words ? orderLine(o.block, o.words, lineHeight) : o.block));
 }
 
 const wordsOf = (text: string): string[] =>
@@ -411,7 +421,9 @@ export function mapLiteParse(
       }
       continue;
     }
-    const blocks = joinTableLines(joinSplitLines(page), page);
+    const blocks = readColumnsDown(joinTableLines(joinSplitLines(page), page), page).map((b) =>
+      raiseNumbers(b, page),
+    );
     const links = linksOn(page);
     const first = tree.children.length;
     for (let i = 0; i < blocks.length; i++) {
