@@ -368,3 +368,34 @@ test("a blank shared string at the end of the only sheet is left out", async () 
   const { markdown } = toCanonical(doc, XLSX, producer);
   assert.match(markdown, /50\.0%/);
 });
+
+test("a table stays on its own sheet and rows when others show nothing, and lost content is noticed", async () => {
+  // In this workbook style 7 hides zeros, and style 1 is a currency.
+  const read = async (first: string, second: string) => {
+    const parts = unzipSync(formattedWorkbook(first));
+    parts["xl/worksheets/sheet2.xml"] = strToU8(
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${second}</sheetData></worksheet>`,
+    );
+    const doc = await xlsxConverter.convert(input(zipSync(parts), XLSX));
+    const { markdown, anchors } = toCanonical(doc, XLSX, producer);
+    return { markdown, ranges: anchors.map((a) => `${a.sheet}!${a.range}`), raw: unformatted(doc) };
+  };
+  const zero = (ref: string) => `<c r="${ref}" s="7"><v>0</v></c>`;
+  const money = (ref: string, n: number) => `<c r="${ref}" s="1"><v>${n}</v></c>`;
+  const sales = `<row r="1">${money("A1", 7)}</row><row r="2">${money("A2", 8)}</row>`;
+  const other = await read(`<row r="1">${zero("A1")}</row>`, sales);
+  assert.equal(other.markdown, "## Budget\n\n## Notes\n\n| \\$7.00 |\n| - |\n| \\$8.00 |\n");
+  assert.deepEqual([other.ranges, other.raw], [["Notes!A1:A2"], false]);
+  const leading = await read(
+    `<row r="1">${zero("A1")}</row><row r="2">${money("A2", 5)}</row>`,
+    sales,
+  );
+  assert.match(leading.markdown, /^## Budget\n\n\| \|\n\| - \|\n\| \\\$5\.00 \|\n/);
+  assert.deepEqual([leading.ranges, leading.raw], [["Budget!A1:A2", "Notes!A1:A2"], false]);
+  // Damage in the first sheet ends its reading there.
+  const damagedRows = `<row r="1">${money("A1", 1)}</row></row><row r="3">${money("A3", 3)}</row>`;
+  assert.equal((await read(damagedRows, sales)).raw, true);
+  // Without its place a formula that has no result takes no part.
+  const placeless = await read("<row><c><f>1+1</f></c></row>", sales);
+  assert.deepEqual([placeless.ranges, placeless.raw], [["Notes!A1:A2"], false]);
+});

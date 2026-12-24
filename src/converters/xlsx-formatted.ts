@@ -29,6 +29,15 @@ const attribute = (tag: string, name: string): string | undefined => {
   return value === undefined ? undefined : unescapeXml(value);
 };
 
+/** The letters of a 0-based column. */
+function letters(col: number): string {
+  let out = "";
+  for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+    out = String.fromCharCode(65 + ((n - 1) % 26)) + out;
+  }
+  return out;
+}
+
 /** 0-based row and column of an A1 reference. */
 function position(ref: string): { row: number; col: number } | undefined {
   const m = /^([A-Z]{1,3})(\d+)/.exec(ref);
@@ -69,61 +78,23 @@ function extend(box: Box, { row, col }: { row: number; col: number }): void {
   box.right = Math.max(box.right, col);
 }
 
-const isBlank = (xml: string): boolean => unescapeXml(xml).trim() === "";
-
-/** The text of a string's `t` elements, still escaped. */
-const textOf = (xml: string): string =>
-  [...xml.matchAll(/<(?:\w+:)?t\b[^>]*?(?:\/>|>([^<]*)<)/g)].map((m) => m[1] ?? "").join("");
-
-/** The indexes of the shared strings that show nothing. */
-function blankStrings(xml: string): Set<string> {
-  const out = new Set<string>();
-  let index = 0;
-  for (const [, body = ""] of xml.matchAll(
-    /<(?:\w+:)?si\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g,
-  )) {
-    if (isBlank(textOf(body))) out.add(String(index));
-    index++;
-  }
-  return out;
-}
-
-/** Whether a cell with a value may show nothing: a blank string, or a number whose format can hide it. */
-function mayShowNothing(attributes: string, body: string, blanks: ReadonlySet<string>): boolean {
-  const type = attribute(attributes, "t") ?? "n";
-  const value = /<(?:\w+:)?v\b[^>]*>([^<]*)/.exec(body)?.[1] ?? "";
-  if (type === "s") return blanks.has(value.trim());
-  if (type === "str") return isBlank(value);
-  if (type === "inlineStr") return isBlank(textOf(body));
-  return type === "n" && (attribute(attributes, "s") ?? "0") !== "0";
-}
-
-/**
- * The cells with a value, the formulas that have no saved result and their number, and the last row
- * that is sure to show something, or -1.
- */
-function scan(
-  xml: string,
-  blanks: ReadonlySet<string>,
-): { valued: Box; missing: Box; uncached: number; shown: number } {
+/** The cells with a value, the formulas that have no saved result, and their number. */
+function scan(xml: string): { valued: Box; missing: Box; uncached: number } {
   const valued = emptyBox();
   const missing = emptyBox();
   let uncached = 0;
-  let shown = -1;
-  for (const [, inTag = "", body = ""] of xml.matchAll(cellTag)) {
-    const attributes = ` ${inTag}`;
+  for (const [, attributes = "", body = ""] of xml.matchAll(cellTag)) {
     const value = /<(?:\w+:)?(?:v|t)\b[^>/]*>[^<]/.test(body);
     // A result of type `str` can be the empty string.
     const noResult =
       !value && /<(?:\w+:)?f\b/.test(body) && !/\bt\s*=\s*["']str["']/.test(attributes);
     if (!value && !noResult) continue;
     if (noResult) uncached++;
-    const at = position(attribute(attributes, "r") ?? "");
+    const at = position(attribute(` ${attributes}`, "r") ?? "");
     if (!at) continue;
     extend(value ? valued : missing, at);
-    if (value && at.row > shown && !mayShowNothing(attributes, body, blanks)) shown = at.row;
   }
-  return { valued, missing, uncached, shown };
+  return { valued, missing, uncached };
 }
 
 /** Addresses of linked cells by `row,col`; only web and mail links are kept. */
@@ -140,13 +111,125 @@ function links(xml: string, rels: string | undefined): Map<string, string> {
   return out;
 }
 
+/** The largest part of a sheet that merged cells may add to a marked copy. */
+const MOST_ROWS_ADDED = 10_000;
+const MOST_COLUMNS_ADDED = 500;
+
+/** A sheet with marks around the cells with a value, and where they stand in its table. */
+interface Marked {
+  xml: string;
+  mark: string;
+  row: number;
+  col: number;
+}
+
+/**
+ * Adds a text at the top right, the bottom left and the bottom right of the cells with a value. anydoc
+ * leaves out rows and columns at the edges that show nothing; between marks it leaves out none, and a mark
+ * that is missing or elsewhere shows that it did not read the sheet whole.
+ */
+function withMarks(
+  xml: string,
+  { top, left, bottom, right }: Box,
+  mark: string,
+): Marked | undefined {
+  // A mark inside merged cells would not be read.
+  let lastRow = bottom;
+  let lastCol = right;
+  for (const [tag] of xml.matchAll(/<(?:\w+:)?mergeCell\b[^>]*>/g)) {
+    const to = position((attribute(tag, "ref") ?? "").split(":").at(-1) ?? "");
+    if (!to) continue;
+    lastRow = Math.max(lastRow, to.row);
+    lastCol = Math.max(lastCol, to.col);
+  }
+  if (lastRow - bottom > MOST_ROWS_ADDED || lastCol - right > MOST_COLUMNS_ADDED) return undefined;
+  const end = xml.lastIndexOf("sheetData>");
+  const open = xml.lastIndexOf("</", end);
+  const prefix = xml.slice(open + 2, end);
+  if (open < 0 || !/^(?:\w+:)?$/.test(prefix)) return undefined;
+  const cell = (row: number, col: number) =>
+    `<${prefix}c r="${letters(col)}${row + 1}" t="inlineStr"><${prefix}is><${prefix}t>${mark}</${prefix}t></${prefix}is></${prefix}c>`;
+  const row = (at: number, cells: string) => `<${prefix}row r="${at + 1}">${cells}</${prefix}row>`;
+  const marks =
+    row(top, cell(top, lastCol + 1)) +
+    row(lastRow + 1, cell(lastRow + 1, left) + cell(lastRow + 1, lastCol + 1));
+  return {
+    xml: xml.slice(0, open) + marks + xml.slice(open),
+    mark,
+    row: lastRow + 1 - top,
+    col: lastCol + 1 - left,
+  };
+}
+
+type Grid = NonNullable<Doc["blocks"][number]["table"]>["grid"];
+
+const shownIn = (slot: Grid[number][number] | undefined): string =>
+  slot?.cell?.blocks.map((b) => plain(b.content)).join(" ") ?? "";
+
+const tablesOf = (doc: Doc): (Grid | undefined)[] =>
+  doc.blocks.filter((b) => b.kind === "table").map((b) => b.table?.grid);
+
+/** Each sheet's table as anydoc gives it; undefined when they are not surely the sheets' own and whole. */
+function plainGrids(doc: Doc, boxes: readonly Box[]): Grid[] | undefined {
+  const tables = tablesOf(doc);
+  const out: Grid[] = [];
+  let next = 0;
+  for (const box of boxes) {
+    // anydoc's table is the cells with a value, and it has none for a sheet without any.
+    const grid = box.bottom < 0 ? [] : tables[next++];
+    const width = grid?.reduce((n, r) => Math.max(n, r.length), 0) ?? 0;
+    if (
+      !grid ||
+      (box.bottom >= 0 &&
+        (grid.length < box.bottom - box.top + 1 || width < box.right - box.left + 1))
+    ) {
+      return undefined;
+    }
+    out.push(grid);
+  }
+  return next === tables.length ? out : undefined;
+}
+
+/** The same from a copy with marks, which are taken out again, as are rows at the end that show nothing. */
+function markedGrids(
+  doc: Doc,
+  boxes: readonly Box[],
+  marked: readonly (Marked | undefined)[],
+): Grid[] | undefined {
+  const tables = tablesOf(doc);
+  const out: Grid[] = [];
+  let next = 0;
+  for (const [i, box] of boxes.entries()) {
+    const m = marked[i];
+    if (!m) {
+      out.push([]);
+      continue;
+    }
+    const grid = tables[next++];
+    if (
+      grid?.length !== m.row + 1 ||
+      shownIn(grid[0]?.[m.col]) !== m.mark ||
+      shownIn(grid[m.row]?.[0]) !== m.mark ||
+      shownIn(grid[m.row]?.[m.col]) !== m.mark
+    ) {
+      return undefined;
+    }
+    const rows = grid
+      .slice(0, box.bottom - box.top + 1)
+      .map((r) => r.slice(0, box.right - box.left + 1));
+    out.push(rows.slice(0, rows.findLastIndex((r) => r.some((c) => shownIn(c).trim() !== "")) + 1));
+  }
+  return next === tables.length ? out : undefined;
+}
+
 /**
  * Reads a workbook with every cell as its number format shows it: `$1,200.50`, `09:15:00`,
  * `02134`, `#DIV/0!`, dates as `2026-03-14`. Undefined when anydoc cannot read the workbook
  * whole or its sheets do not match the package, so the caller can read the stored values.
  */
 export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | undefined> {
-  let doc: Doc;
+  let grids: Grid[] | undefined;
+  let scans: ReturnType<typeof scan>[];
   let listed: { name: string; hidden: boolean; path: string }[];
   const partlyHidden = new Set<string>();
   let files: Record<string, Uint8Array>;
@@ -184,52 +267,44 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
     for (const { path } of listed) {
       show(path, /(<(?:\w+:)?(?:row|col)\b[^>]*?)\shidden\s*=\s*(?:"(?:1|true)"|'(?:1|true)')/g);
     }
+    const sheets = listed.map((s) => read(s.path));
+    // anydoc reads a truncated sheet as far as it goes and says nothing.
+    if (sheets.some((xml) => !/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))))
+      return undefined;
+    scans = sheets.map(scan);
+    const boxes = scans.map((s) => s.valued);
+    const anydoc = await load();
     const shown = changed ? zipSync(files, { level: 0 }) : bytes;
-    doc = (await load()).toDocument(shown, "xlsx");
+    grids = plainGrids(anydoc.toDocument(shown, "xlsx"), boxes);
+    if (!grids) {
+      const marked: (Marked | undefined)[] = [];
+      const copy = { ...files };
+      for (const [i, box] of boxes.entries()) {
+        const m =
+          box.bottom < 0 ? undefined : withMarks(sheets[i] as string, box, `\uE000${i}\uE001`);
+        if (box.bottom >= 0 && !m) return undefined;
+        marked.push(m);
+        if (m) copy[(listed[i] as { path: string }).path] = strToU8(m.xml);
+      }
+      grids = markedGrids(anydoc.toDocument(zipSync(copy, { level: 0 }), "xlsx"), boxes, marked);
+    }
   } catch {
     return undefined;
   }
 
-  // A sheet's table comes after a heading with its name, which the only sheet of a workbook does not have.
-  // A sheet that shows nothing has neither.
-  const tables = doc.blocks.flatMap((b, i) => {
-    const heading = doc.blocks[i - 1];
-    return b.kind === "table" && b.table
-      ? [
-          {
-            grid: b.table.grid,
-            sheet: heading?.kind === "heading" ? plain(heading.content) : undefined,
-          },
-        ]
-      : [];
-  });
-  const strings = files["xl/sharedStrings.xml"];
-  const blanks = blankStrings(strings ? strFromU8(strings) : "");
+  if (!grids) return undefined;
   const sheets: FormattedSheet[] = [];
-  let next = 0;
-  for (const { name, hidden, path } of listed) {
+  for (const [i, { name, hidden, path }] of listed.entries()) {
     const xml = strFromU8(files[path] as Uint8Array);
-    // anydoc reads a truncated sheet as far as it goes and says nothing.
-    if (!/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))) return undefined;
-    const { valued, missing, uncached, shown } = scan(xml, blanks);
-    const table = tables[next];
-    const another = !table || (table.sheet !== undefined && table.sheet !== name);
-    const empty = valued.bottom < 0 || (shown < 0 && another);
-    if (empty && uncached === 0) {
-      sheets.push({ name, hidden, hiddenCells: false, uncached: 0 });
+    const { valued, missing, uncached } = scans[i] as (typeof scans)[number];
+    const grid = grids[i] as Grid;
+    if (grid.length === 0 && missing.bottom < 0) {
+      sheets.push({ name, hidden, hiddenCells: false, uncached });
       continue;
     }
-    const grid = empty ? [] : tables[next++]?.grid;
-    const width = grid?.reduce((n, r) => Math.max(n, r.length), 0) ?? 0;
-    // anydoc leaves out rows at the end that show nothing.
-    if (
-      !grid ||
-      (!empty && (grid.length < shown - valued.top + 1 || width < valued.right - valued.left + 1))
-    ) {
-      return undefined;
-    }
+    const width = grid.reduce((n, r) => Math.max(n, r.length), 0);
     const used = { ...missing };
-    if (!empty) {
+    if (grid.length > 0) {
       extend(used, { row: valued.top, col: valued.left });
       extend(used, { row: valued.top + grid.length - 1, col: valued.right });
     }
@@ -243,7 +318,7 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
     const full = Math.max(before + width, used.right - used.left + 1);
     const rows = grid.map((row, r) => {
       const cells = row.map((slot, c): FormattedCell => {
-        const text = slot.cell?.blocks.map((b) => plain(b.content)).join(" ") ?? "";
+        const text = shownIn(slot);
         const url = urls.get(`${valued.top + r},${valued.left + c}`);
         return url ? { text, url } : { text };
       });
@@ -261,5 +336,5 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
       cells: { rows, top: used.top, left: used.left },
     });
   }
-  return next === tables.length ? { sheets } : undefined;
+  return { sheets };
 }

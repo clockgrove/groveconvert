@@ -5,7 +5,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import { zipSync } from "fflate";
 import { ConvertError, canonicalDocumentSchema, convert, estimate } from "../src/index.ts";
-import type { Converter } from "../src/index.ts";
+import type { ConversionCache, Converter, ConverterInput } from "../src/index.ts";
 import { buildCfb } from "./support/cfb.ts";
 import { validate } from "./support/json-schema.ts";
 
@@ -220,6 +220,37 @@ test("reading the input and converting it share one time limit", async () => {
   assert.equal(err.details.limit, "timeoutMs");
   const ms = performance.now() - from;
   assert.ok(ms < 750, `${ms} ms`);
+});
+
+test("the time limit covers a cache that hangs, and no conversion starts after it", async () => {
+  const csv = new TextEncoder().encode("a,b\n1,2\n");
+  const never = new Promise<never>(() => {});
+  let started = 0;
+  const own = hang({
+    convert: () => {
+      started++;
+      return never;
+    },
+  });
+  const call = (converter: Converter, cache?: ConversionCache) =>
+    refused(
+      convert(csv, {
+        name: "x.csv",
+        converters: [converter],
+        converter: "hang",
+        limits: { timeoutMs: 60 },
+        ...(cache ? { cache } : {}),
+      }),
+    );
+  const cache = { get: () => never, set: () => never };
+  assert.equal((await call({ ...own, deterministic: false }, cache)).details.limit, "timeoutMs");
+  const slow = async (input: ConverterInput) => {
+    await new Promise((r) => setTimeout(r, 120));
+    return own.estimate(input);
+  };
+  assert.equal((await call({ ...own, estimate: slow })).details.limit, "timeoutMs");
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(started, 0);
 });
 
 test("a legacy DOC with no document inside is convert_failed", async () => {
