@@ -1,4 +1,5 @@
-import { open } from "node:fs/promises";
+import { constants } from "node:fs";
+import { type FileHandle, lstat, open } from "node:fs/promises";
 import { decodeFailed, type MediaSource } from "./ffmpeg.ts";
 
 /** Mono samples from -1 to 1. */
@@ -26,7 +27,28 @@ export async function openSource(source: MediaSource): Promise<Reader> {
       close: async () => {},
     };
   }
-  const file = await open(source.path, "r");
+  return readerOf(await open(source.path, "r"));
+}
+
+/** Opens a file that a run left in its output folder. Anything but a regular file is a failed decode. */
+export async function openOutput(path: string): Promise<Reader> {
+  const refused = (cause?: unknown) =>
+    decodeFailed("FFmpeg left no regular file", cause ? { cause: String(cause) } : {});
+  // Windows has neither flag, so there this check stands alone.
+  const found = await lstat(path).catch((e: unknown) => Promise.reject(refused(e)));
+  if (!found.isFile()) throw refused();
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const file = await open(path, flags).catch((e: unknown) => Promise.reject(refused(e)));
+  try {
+    if (!(await file.stat()).isFile()) throw refused();
+    return await readerOf(file);
+  } catch (e) {
+    await file.close();
+    throw e;
+  }
+}
+
+async function readerOf(file: FileHandle): Promise<Reader> {
   return {
     size: (await file.stat()).size,
     async read(at, length) {

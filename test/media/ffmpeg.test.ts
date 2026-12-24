@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -17,7 +18,7 @@ import {
   type VideoFrame,
   videoFrames,
 } from "../../src/media.ts";
-import { parseFrames, parseProbe } from "../../src/media/decode.ts";
+import { parseFrames, parseProbe, videoPart } from "../../src/media/decode.ts";
 import {
   ffmpeg,
   mediaFolder,
@@ -373,10 +374,28 @@ test("links and other non-files that a run leaves behind are refused", {
   skip: process.platform === "win32" && "Windows needs a privilege to make links",
 }, async () => {
   const source = { bytes: Buffer.from("anything") };
-  const audio = fake([], ({ outputDir }) => symlinkSync(speech, join(outputDir, "audio.pcm")));
-  await assert.rejects(decodeAudio(source, { ffmpeg: audio, sampleRate: 1 }), decodeFailed);
-  const frame = fake([], ({ outputDir }) => symlinkSync(speech, join(outputDir, "frame-1.png")));
-  await assert.rejects(all(videoFrames(source, { ffmpeg: frame })), decodeFailed);
+  const kinds = {
+    link: (path: string) => symlinkSync(speech, path),
+    pipe: (path: string) => execFileSync("mkfifo", [path]),
+    folder: (path: string) => mkdirSync(path),
+  };
+  for (const leave of Object.values(kinds)) {
+    const run = (name: string) => fake([], ({ outputDir }) => leave(join(outputDir, name)));
+    const sound = { ffmpeg: run("audio.pcm"), sampleRate: 1 };
+    await assert.rejects(decodeAudio(source, sound), decodeFailed);
+    await assert.rejects(all(videoFrames(source, { ffmpeg: run("frame-1.png") })), decodeFailed);
+    const part = { ffmpeg: run("part.mp4"), startS: 0, endS: 1, maxBytes: 99 };
+    await assert.rejects(videoPart(source, part), decodeFailed);
+    // The sound's format changes, so a second run would read what the first left.
+    let runs = 0;
+    const twice: FfmpegRunner = async ({ outputDir }) => {
+      runs += 1;
+      if (runs === 2) leave(join(outputDir, "even.mov"));
+      return { code: 0, stderr: "[fc#0 @ 0x1] Reconfiguring filter graph" };
+    };
+    await assert.rejects(decodeAudio(source, { ffmpeg: twice, sampleRate: 1 }), decodeFailed);
+    assert.equal(runs, 2);
+  }
 });
 
 test("FFmpeg sees none of the caller's environment, and cannot load character-set modules", {
