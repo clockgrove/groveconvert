@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
-import { Worker } from "node:worker_threads";
 import type {
   Converter,
   ConverterInput,
@@ -12,7 +11,7 @@ import type {
 } from "./converter.ts";
 import { type ConversionCache, cacheKey, memoryCache, optionsHash } from "./cache.ts";
 import type { CanonicalDocument } from "./document.ts";
-import { ConvertError, type ErrorRecord, fromErrorRecord, refuse } from "./errors.ts";
+import { ConvertError, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
 import { calendarConverter } from "./converters/calendar.ts";
 import { captionsConverter } from "./converters/captions.ts";
@@ -21,11 +20,11 @@ import { htmlConverter } from "./converters/html.ts";
 import { markdownConverter } from "./converters/markdown.ts";
 import { textConverter } from "./converters/text.ts";
 import { detectMediaType } from "./detect.ts";
-import { end, newState, unwatch, watch } from "./native.ts";
 import { countSelected, formatPages, type PageRanges, parsePages, selectPages } from "./pages.ts";
 import type { Registry } from "./registry.ts";
 import { toCanonical } from "./serialize.ts";
 import { takeDataUrls } from "./data-urls.ts";
+import { runInWorker } from "./worker-pool.ts";
 import { scanZip } from "./zip.ts";
 
 export type ConvertInput =
@@ -387,25 +386,14 @@ async function withinTime<T>(
 }
 
 type Task = "convert" | "convertAssets" | "estimate";
-type WorkerReply = { ok: true; result: unknown } | { ok: false; error: ErrorRecord };
 
-export interface WorkerData extends Omit<PipelineOptions, "registry" | "hints" | "signal"> {
+/** What a worker gets for one call. */
+export interface WorkerCall extends Omit<PipelineOptions, "registry" | "hints" | "signal"> {
   task: Task;
-  /** See `native.ts`. */
-  state: SharedArrayBuffer;
   hints?: Hints;
   bytes: Uint8Array;
 }
 
-/** How long a worker waits for a call before it is stopped. */
-const IDLE_MS = 10_000;
-/**
- * Workers kept waiting, enough for the calls an app makes at the same time. That does not depend on the
- * processors: with a place for one alone, the worker started ahead takes it, and each call starts another.
- */
-const MOST_IDLE = 8;
-/** Calls after which a worker is replaced. */
-const MOST_CALLS = 1000;
 /** Largest file after which a worker is used again. */
 const SMALL = 1024 * 1024;
 
@@ -424,101 +412,23 @@ const plainTypes = new Set(
   ].flatMap((c) => c.accepts),
 );
 
-interface PooledWorker {
-  worker: Worker;
-  maxMemoryMb: number;
-  calls: number;
-}
-
-/** Workers that wait for a call; `stop` ends the waiting, not the worker. */
-const idle: (PooledWorker & { stop: () => void })[] = [];
-let calls = 0;
-
-/**
- * A worker takes over Node's own flags, but its file refuses `--input-type`, which code given to `node -e`
- * needs. Only then the flags are named one by one: those that load code first or resolve it.
- */
-function workerArgv(argv: readonly string[]): { execArgv?: string[] } {
-  if (!argv.some((a) => a.startsWith("--input-type"))) return {};
-  const kept = /^(?:--(?:import|require|conditions|experimental-loader|loader)|-r|-C)(=|$)/;
-  return {
-    execArgv: argv.flatMap((a, i) => {
-      const flag = kept.exec(a);
-      return flag ? (flag[1] === "=" ? [a] : [a, argv[i + 1] ?? ""]) : [];
-    }),
-  };
-}
-
-function startWorker(maxMemoryMb: number): Worker {
-  const url = new URL(
-    import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js",
-    import.meta.url,
-  );
-  return new Worker(url, {
-    ...workerArgv(process.execArgv),
-    resourceLimits: {
-      maxOldGenerationSizeMb: maxMemoryMb,
-      maxYoungGenerationSizeMb: Math.max(16, Math.min(128, Math.floor(maxMemoryMb / 8))),
-      stackSizeMb: 4,
-    },
-  });
-}
-
-/** Keeps a worker for a later call. It does not keep the process alive, and is stopped when no call comes. */
-function keep(pooled: PooledWorker): void {
-  const { worker } = pooled;
-  worker.unref();
-  const drop = () => {
-    stop();
-    void worker.terminate();
-  };
-  const timer = setTimeout(drop, IDLE_MS).unref();
-  const stop = () => {
-    clearTimeout(timer);
-    worker.off("error", drop).off("exit", drop);
-    const at = idle.findIndex((w) => w.worker === worker);
-    if (at >= 0) idle.splice(at, 1);
-  };
-  worker.on("error", drop).on("exit", drop);
-  idle.push({ ...pooled, stop });
-}
-
-/**
- * A worker for one call: one that waits, else a new one. From a process's second call on, one is started
- * ahead when none waits, since starting one takes longer than most conversions.
- */
-function takeWorker(maxMemoryMb: number): PooledWorker {
-  const ready = idle.findLast((w) => w.maxMemoryMb === maxMemoryMb);
-  ready?.stop();
-  const worker = ready?.worker ?? startWorker(maxMemoryMb);
-  worker.ref();
-  if (++calls > 1 && idle.length === 0) {
-    keep({ worker: startWorker(maxMemoryMb), maxMemoryMb, calls: 0 });
-  }
-  return { worker, maxMemoryMb, calls: (ready?.calls ?? 0) + 1 };
-}
-
-/** Whether a worker may take another call after this reply: only a small, plain text that converted normally. */
-function reusable(reply: WorkerReply, { calls }: PooledWorker, size: number): boolean {
-  if (!reply.ok || size > SMALL || calls >= MOST_CALLS || idle.length >= MOST_IDLE) return false;
-  const result = reply.result as Partial<CanonicalDocument & Estimate & DocumentWithAssets>;
-  const mediaType =
-    result.mediaType ?? result.metadata?.mediaType ?? result.document?.metadata.mediaType;
+/** Whether the worker may take another call after this result: only a small, plain text. */
+function leavesNothing(result: unknown, size: number): boolean {
+  if (size > SMALL) return false;
+  const r = result as Partial<CanonicalDocument & Estimate & DocumentWithAssets>;
+  const mediaType = r.mediaType ?? r.metadata?.mediaType ?? r.document?.metadata.mediaType;
   return mediaType !== undefined && plainTypes.has(mediaType);
 }
 
-function runInWorker<T>(
+function convertInWorker<T>(
   task: Task,
   bytes: Uint8Array,
   options: ConvertOptions,
   limits: Limits,
   signal: AbortSignal,
 ): Promise<T> {
-  signal.throwIfAborted();
-  const state = newState();
-  const workerData: WorkerData = {
+  const call: WorkerCall = {
     task,
-    state,
     bytes,
     name: options.name,
     hints: options.hints,
@@ -529,61 +439,11 @@ function runInWorker<T>(
     depth: 0,
   };
   const size = bytes.byteLength;
-  return new Promise<T>((resolve, reject) => {
-    const pooled = takeWorker(limits.maxMemoryMb);
-    const { worker } = pooled;
-    let settled = false;
-    const finish = (fn: () => void, again = false): void => {
-      if (settled) return;
-      settled = true;
-      clearInterval(heap);
-      signal.removeEventListener("abort", cancel);
-      worker.off("message", onReply).off("error", onError).off("exit", onExit);
-      if (again) {
-        unwatch(state);
-        keep(pooled);
-      } else {
-        // Ending a worker can still raise an error, which is no longer anyone's.
-        worker.on("error", () => {});
-        end(worker, state);
-      }
-      fn();
-    };
-    const cancel = () => finish(() => reject(signal.reason));
-    const tooMuchMemory = () =>
-      refuse("maxMemoryMb", `Conversion used more than ${limits.maxMemoryMb} MiB`);
-    // `--max-old-space-size` on the host process overrides `resourceLimits`, so the heap is watched too.
-    const heap = setInterval(() => {
-      worker.getHeapStatistics().then(
-        ({ used_heap_size }) => {
-          if (used_heap_size > limits.maxMemoryMb * 1024 * 1024) {
-            finish(() => reject(tooMuchMemory()));
-          }
-        },
-        () => {},
-      );
-    }, 100);
-    const onReply = (reply: WorkerReply) =>
-      finish(
-        () => (reply.ok ? resolve(reply.result as T) : reject(fromErrorRecord(reply.error))),
-        reusable(reply, pooled, size),
-      );
-    const onError = (e: Error & { code?: string }) =>
-      finish(() =>
-        reject(
-          e.code === "ERR_WORKER_OUT_OF_MEMORY"
-            ? tooMuchMemory()
-            : new ConvertError("convert_failed", e.message, {}, { cause: e }),
-        ),
-      );
-    const onExit = (code: number) =>
-      finish(() =>
-        reject(new ConvertError("convert_failed", `Worker exited with code ${code}`, {})),
-      );
-    worker.on("message", onReply).on("error", onError).on("exit", onExit);
-    signal.addEventListener("abort", cancel, { once: true });
-    watch(state);
-    worker.postMessage(workerData, [bytes.buffer as ArrayBuffer]);
+  return runInWorker<T>(call, {
+    transfer: [bytes.buffer as ArrayBuffer],
+    maxMemoryMb: limits.maxMemoryMb,
+    signal,
+    reuseAfter: (result) => leavesNothing(result, size),
   });
 }
 
@@ -615,14 +475,14 @@ async function runCall<T>(
   const pages = options.pages === undefined ? undefined : parsePages(options.pages);
   const bytes = await readInput(input, limits, signal);
   const own = options.converters ?? [];
-  if (own.length === 0) return runInWorker<T>(task, bytes, options, limits, signal);
+  if (own.length === 0) return convertInWorker<T>(task, bytes, options, limits, signal);
   const { defaultRegistry } = await import("./converters/index.ts");
   const registry = defaultRegistry();
   for (const c of own) registry.register(c);
   const mediaType = await detectMediaType(bytes, options.name, options.hints ?? {});
   const chosen = await registry.select(mediaType, options.converter);
   if (!own.includes(chosen)) {
-    return runInWorker<T>(task, bytes, { ...options, converter: chosen.id }, limits, signal);
+    return convertInWorker<T>(task, bytes, { ...options, converter: chosen.id }, limits, signal);
   }
   const pipeline = {
     name: options.name,
