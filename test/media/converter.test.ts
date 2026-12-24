@@ -96,8 +96,10 @@ test("without a converter, a recording's error says what to add", async () => {
 
 test("the time limit and a cancel stop FFmpeg too", async () => {
   const stopped: unknown[] = [];
+  let started = () => {};
   const hangs: FfmpegRunner = ({ signal }) =>
     new Promise((_, reject) => {
+      started();
       signal?.addEventListener("abort", () => {
         stopped.push(signal.reason);
         reject(signal.reason);
@@ -107,13 +109,14 @@ test("the time limit and a cancel stop FFmpeg too", async () => {
   const mp3 = Buffer.alloc(1000);
   mp3.set([0xff, 0xfb, 0x90, 0x64]);
   mp3.set([0xff, 0xfb, 0x90, 0x64], 417);
-  await assert.rejects(convert(mp3, { converters, limits: { timeoutMs: 50 } }), {
+  // Long enough for a slow machine to get as far as FFmpeg.
+  await assert.rejects(convert(mp3, { converters, limits: { timeoutMs: 2000 } }), {
     code: "input_refused",
   });
   const reason = new Error("enough");
   await assert.rejects(convert(mp3, { converters, signal: AbortSignal.abort(reason) }), reason);
   const cancel = new AbortController();
-  setTimeout(() => cancel.abort(reason), 50);
+  started = () => setImmediate(() => cancel.abort(reason));
   await assert.rejects(convert(mp3, { converters, signal: cancel.signal }), reason);
   assert.equal((stopped[0] as { code: string }).code, "input_refused");
   assert.equal(stopped[1], reason);
