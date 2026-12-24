@@ -8,7 +8,7 @@ Written by `pnpm fidelity --update` from `baseline.json`; do not edit. [README.m
 | ---------------- | --------- | -------- | ------ | ---------------- | -------------- | -------------- | -------------- |
 | multi-column-pdf | 4         | 34       | 38     | 94.0% (684/728)  | 94.1% (32/34)  | 71.1% (27/38)  | 100.0% (60/60) |
 | scan             | 4         | 26       | 18     | 85.8% (411/479)  | 88.5% (23/26)  | 72.2% (13/18)  | 100.0% (36/36) |
-| spreadsheet      | 5         | 23       | 45     | 100.0% (275/275) | 100.0% (23/23) | 82.2% (37/45)  | 100.0% (60/60) |
+| spreadsheet      | 5         | 23       | 45     | 100.0% (275/275) | 100.0% (23/23) | 100.0% (45/45) | 100.0% (68/68) |
 | presentation     | 5         | 37       | 32     | 99.7% (322/323)  | 100.0% (37/37) | 100.0% (32/32) | 100.0% (69/69) |
 
 ## By document
@@ -25,7 +25,7 @@ Written by `pnpm fidelity --update` from `baseline.json`; do not edit. [README.m
 | pdf-scanned-novel              | scan             | liteparse | 86.6% (116/134)  | 100.0% (6/6) | - (0/0)        | 100.0% (6/6)   |
 | csv-large-faa-wildlife-strikes | spreadsheet      | csv       | 100.0% (60/60)   | 100.0% (4/4) | 100.0% (8/8)   | 100.0% (12/12) |
 | tsv-county-unemployment        | spreadsheet      | csv       | 100.0% (14/14)   | 100.0% (3/3) | 100.0% (6/6)   | 100.0% (9/9)   |
-| xlsx-budget-examples           | spreadsheet      | xlsx      | 100.0% (58/58)   | 100.0% (5/5) | 20.0% (2/10)   | 100.0% (7/7)   |
+| xlsx-budget-examples           | spreadsheet      | xlsx      | 100.0% (58/58)   | 100.0% (5/5) | 100.0% (10/10) | 100.0% (15/15) |
 | xlsx-merged-cells              | spreadsheet      | xlsx      | 100.0% (97/97)   | 100.0% (6/6) | 100.0% (9/9)   | 100.0% (15/15) |
 | xlsx-segment-results           | spreadsheet      | xlsx      | 100.0% (46/46)   | 100.0% (5/5) | 100.0% (12/12) | 100.0% (17/17) |
 | pptx-award-review              | presentation     | anydoc    | 100.0% (63/63)   | 100.0% (8/8) | 100.0% (7/7)   | 100.0% (15/15) |
@@ -91,17 +91,6 @@ Written by `pnpm fidelity --update` from `baseline.json`; do not edit. [README.m
 - `text: page 1, 35 of 46 words of "I got a good going-over in the morning, from old Miss Wat..."`
 - `text: page 1, 21 of 23 words of "She told me to pray every day, and whatever I asked for I..."`
 - `text: page 1, 13 of 18 words of "By-and-by, one day, I asked Miss Watson to try for me, bu..."`
-
-### xlsx-budget-examples
-
-- `values: Exp1!B11, "436" (17,500; PRSI Liability, Existing) not found in context`
-- `values: Exp1!G13, "720" (30,000; Tax Liability, Proposed) not found in context`
-- `values: Exp1!F20, "28,230" (100,000; Tax Liability, Existing) not found in context`
-- `values: Exp1!J11, "2.6" (17,500; Gain as % of, Net Income) not found in context`
-- `values: Exp2 (2)!I13, "1,160" (30,000; Total, Gain (b)) not found in context`
-- `values: Exp2 (2)!G22, "66,920" (200,000; Tax Liability, Proposed) not found in context`
-- `values: Exp4!F9, "1,872" (25,000 (b); Tax Liability, Existing) not found in context`
-- `values: Exp4!G13, "7,790" (45,000; Tax Liability, Proposed) not found in context`
 
 ### pptx-college-completion
 

@@ -68,12 +68,12 @@
     {
       "at": {
         "sheet": "Exp1",
-        "cell": "B11",
+        "cell": "H18",
         "within": "A1:L26"
       },
-      "value": "436",
-      "row": ["17,500"],
-      "column": ["PRSI Liability", "Existing"]
+      "value": "1,062",
+      "row": ["60,000"],
+      "column": ["Total", "Gain"]
     },
     {
       "at": {
@@ -108,41 +108,41 @@
     {
       "at": {
         "sheet": "Exp2 (2)",
-        "cell": "I13",
+        "cell": "I11",
         "within": "A1:N34"
       },
-      "value": "1,160",
-      "row": ["30,000"],
+      "value": "1,116",
+      "row": ["17,500"],
       "column": ["Total", "Gain (b)"]
     },
     {
       "at": {
         "sheet": "Exp2 (2)",
-        "cell": "G22",
+        "cell": "K11",
         "within": "A1:N34"
       },
-      "value": "66,920",
-      "row": ["200,000"],
-      "column": ["Tax Liability", "Proposed"]
+      "value": "2,104",
+      "row": ["17,500"],
+      "column": ["FIS applies (d)", "(Per Year)"]
     },
     {
       "at": {
         "sheet": "Exp4",
-        "cell": "F9",
+        "cell": "F15",
         "within": "A1:K24"
       },
-      "value": "1,872",
-      "row": ["25,000 (b)"],
+      "value": "12,940",
+      "row": ["55,000"],
       "column": ["Tax Liability", "Existing"]
     },
     {
       "at": {
         "sheet": "Exp4",
-        "cell": "G13",
+        "cell": "G15",
         "within": "A1:K24"
       },
-      "value": "7,790",
-      "row": ["45,000"],
+      "value": "11,890",
+      "row": ["55,000"],
       "column": ["Tax Liability", "Proposed"]
     }
   ]

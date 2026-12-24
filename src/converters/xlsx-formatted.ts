@@ -69,24 +69,61 @@ function extend(box: Box, { row, col }: { row: number; col: number }): void {
   box.right = Math.max(box.right, col);
 }
 
-/** The cells with a value, the same with formulas that have no saved result, and their number. */
-function scan(xml: string): { valued: Box; used: Box; uncached: number } {
+const isBlank = (xml: string): boolean => unescapeXml(xml).trim() === "";
+
+/** The text of a string's `t` elements, still escaped. */
+const textOf = (xml: string): string =>
+  [...xml.matchAll(/<(?:\w+:)?t\b[^>]*?(?:\/>|>([^<]*)<)/g)].map((m) => m[1] ?? "").join("");
+
+/** The indexes of the shared strings that show nothing. */
+function blankStrings(xml: string): Set<string> {
+  const out = new Set<string>();
+  let index = 0;
+  for (const [, body = ""] of xml.matchAll(
+    /<(?:\w+:)?si\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g,
+  )) {
+    if (isBlank(textOf(body))) out.add(String(index));
+    index++;
+  }
+  return out;
+}
+
+/** Whether a cell with a value may show nothing: a blank string, or a number whose format can hide it. */
+function mayShowNothing(attributes: string, body: string, blanks: ReadonlySet<string>): boolean {
+  const type = attribute(attributes, "t") ?? "n";
+  const value = /<(?:\w+:)?v\b[^>]*>([^<]*)/.exec(body)?.[1] ?? "";
+  if (type === "s") return blanks.has(value.trim());
+  if (type === "str") return isBlank(value);
+  if (type === "inlineStr") return isBlank(textOf(body));
+  return type === "n" && (attribute(attributes, "s") ?? "0") !== "0";
+}
+
+/**
+ * The cells with a value, the formulas that have no saved result and their number, and the last row
+ * that is sure to show something, or -1.
+ */
+function scan(
+  xml: string,
+  blanks: ReadonlySet<string>,
+): { valued: Box; missing: Box; uncached: number; shown: number } {
   const valued = emptyBox();
-  const used = emptyBox();
+  const missing = emptyBox();
   let uncached = 0;
-  for (const [, attributes = "", body = ""] of xml.matchAll(cellTag)) {
+  let shown = -1;
+  for (const [, inTag = "", body = ""] of xml.matchAll(cellTag)) {
+    const attributes = ` ${inTag}`;
     const value = /<(?:\w+:)?(?:v|t)\b[^>/]*>[^<]/.test(body);
     // A result of type `str` can be the empty string.
-    const missing =
+    const noResult =
       !value && /<(?:\w+:)?f\b/.test(body) && !/\bt\s*=\s*["']str["']/.test(attributes);
-    if (!value && !missing) continue;
-    if (missing) uncached++;
-    const at = position(attribute(` ${attributes}`, "r") ?? "");
+    if (!value && !noResult) continue;
+    if (noResult) uncached++;
+    const at = position(attribute(attributes, "r") ?? "");
     if (!at) continue;
-    extend(used, at);
-    if (value) extend(valued, at);
+    extend(value ? valued : missing, at);
+    if (value && at.row > shown && !mayShowNothing(attributes, body, blanks)) shown = at.row;
   }
-  return { valued, used, uncached };
+  return { valued, missing, uncached, shown };
 }
 
 /** Addresses of linked cells by `row,col`; only web and mail links are kept. */
@@ -153,27 +190,48 @@ export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | 
     return undefined;
   }
 
-  const tables = doc.blocks.filter((b) => b.kind === "table");
+  // A sheet's table comes after a heading with its name, which the only sheet of a workbook does not have.
+  // A sheet that shows nothing has neither.
+  const tables = doc.blocks.flatMap((b, i) => {
+    const heading = doc.blocks[i - 1];
+    return b.kind === "table" && b.table
+      ? [
+          {
+            grid: b.table.grid,
+            sheet: heading?.kind === "heading" ? plain(heading.content) : undefined,
+          },
+        ]
+      : [];
+  });
+  const strings = files["xl/sharedStrings.xml"];
+  const blanks = blankStrings(strings ? strFromU8(strings) : "");
   const sheets: FormattedSheet[] = [];
   let next = 0;
   for (const { name, hidden, path } of listed) {
     const xml = strFromU8(files[path] as Uint8Array);
     // anydoc reads a truncated sheet as far as it goes and says nothing.
     if (!/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))) return undefined;
-    const { valued, used, uncached } = scan(xml);
-    if (used.bottom < 0) {
+    const { valued, missing, uncached, shown } = scan(xml, blanks);
+    const table = tables[next];
+    const another = !table || (table.sheet !== undefined && table.sheet !== name);
+    const empty = valued.bottom < 0 || (shown < 0 && another);
+    if (empty && uncached === 0) {
       sheets.push({ name, hidden, hiddenCells: false, uncached: 0 });
       continue;
     }
-    // anydoc's table is the cells with a value, and it has none for a sheet without any.
-    const grid = valued.bottom < 0 ? [] : tables[next++]?.table?.grid;
+    const grid = empty ? [] : tables[next++]?.grid;
     const width = grid?.reduce((n, r) => Math.max(n, r.length), 0) ?? 0;
+    // anydoc leaves out rows at the end that show nothing.
     if (
       !grid ||
-      grid.length < valued.bottom - valued.top + 1 ||
-      width < valued.right - valued.left + 1
+      (!empty && (grid.length < shown - valued.top + 1 || width < valued.right - valued.left + 1))
     ) {
       return undefined;
+    }
+    const used = { ...missing };
+    if (!empty) {
+      extend(used, { row: valued.top, col: valued.left });
+      extend(used, { row: valued.top + grid.length - 1, col: valued.right });
     }
     const slash = path.lastIndexOf("/");
     const rels = files[`${path.slice(0, slash)}/_rels${path.slice(slash)}.rels`];
