@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Readable } from "node:stream";
 import { Worker } from "node:worker_threads";
 import type {
   Converter,
@@ -109,13 +110,52 @@ function checkOptions(options: ConvertOptions): void {
   if (wrong) throw new TypeError(wrong);
 }
 
-/** Reads the whole input, refusing as soon as it passes `maxBytes`. Always returns a fresh buffer. */
+/** `work`, or a rejection with the signal's reason as soon as it is aborted. The work itself goes on. */
+function orAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) cancel();
+    void work.then(resolve, reject).then(() => signal.removeEventListener("abort", cancel));
+  });
+}
+
+/** Reads the chunks of a stream one at a time; `end` tells its producer to stop. */
+function chunkReader(input: ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>): {
+  next: () => Promise<{ done?: boolean; value?: Uint8Array | undefined }>;
+  end: () => Promise<unknown>;
+  release: () => void;
+} {
+  if (typeof (input as ReadableStream<Uint8Array>).getReader === "function") {
+    const reader = (input as ReadableStream<Uint8Array>).getReader();
+    return {
+      next: () => reader.read(),
+      end: () => reader.cancel(),
+      release: () => reader.releaseLock(),
+    };
+  }
+  const iterator = (input as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
+  return {
+    next: async () => iterator.next(),
+    end: async () => {
+      // A generator that waits for data takes `return` only after that, so a Node stream is ended itself.
+      if (input instanceof Readable) input.destroy();
+      return iterator.return?.();
+    },
+    release: () => {},
+  };
+}
+
+/**
+ * Reads the whole input, refusing as soon as it passes `maxBytes` and stopping as soon as `signal` is
+ * aborted, also while a chunk is awaited. Always returns a fresh buffer.
+ */
 export async function readInput(
   input: ConvertInput,
   limits: Limits,
-  signal?: AbortSignal,
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<Uint8Array> {
-  signal?.throwIfAborted();
+  signal.throwIfAborted();
   const kind = input as Partial<ReadableStream & AsyncIterable<Uint8Array>> | null | undefined;
   if (
     !(input instanceof Uint8Array || input instanceof ArrayBuffer) &&
@@ -134,42 +174,30 @@ export async function readInput(
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
-  const take = (chunk: Uint8Array): void => {
-    signal?.throwIfAborted();
-    total += chunk.byteLength;
-    if (total > limits.maxBytes) throw tooBig(limits);
-    chunks.push(chunk);
-  };
-  if (typeof (input as ReadableStream<Uint8Array>).getReader === "function") {
-    const reader = (input as ReadableStream<Uint8Array>).getReader();
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        take(value);
+  const reader = chunkReader(input);
+  let finished = false;
+  try {
+    for (;;) {
+      const { done, value } = await orAborted(reader.next(), signal);
+      if (done) {
+        finished = true;
+        break;
       }
-    } catch (e) {
-      await reader.cancel().catch(() => {});
-      throw e;
-    } finally {
-      reader.releaseLock();
-    }
-  } else {
-    const iterator = (input as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
-    let finished = false;
-    try {
-      for (;;) {
-        const r = await iterator.next();
-        if (r.done) {
-          finished = true;
-          break;
-        }
-        take(r.value);
+      signal.throwIfAborted();
+      if (!(value instanceof Uint8Array)) {
+        throw new TypeError(
+          `input must be a stream of Uint8Array chunks, not ${value === null ? "null" : typeof value}${typeof value === "string" ? "; leave out the stream's encoding" : ""}`,
+        );
       }
-    } catch (e) {
-      if (!finished) await iterator.return?.().catch(() => {});
-      throw e;
+      total += value.byteLength;
+      if (total > limits.maxBytes) throw tooBig(limits);
+      // A copy, since a producer may fill the same buffer again for its next chunk.
+      chunks.push(new Uint8Array(value));
     }
+  } finally {
+    // Not awaited: a producer that hangs would hold up the error.
+    if (!finished) void reader.end().catch(() => {});
+    reader.release();
   }
   const out = new Uint8Array(total);
   let at = 0;
@@ -337,32 +365,24 @@ function timeoutError(limits: Limits): ConvertError {
 }
 
 /**
- * Races `work` against the time limit and the caller's signal. When either ends it, the work is abandoned,
- * and `stop` is aborted with the reason so that the work can end too.
+ * Runs a whole call, reading its input included, within one time limit. The signal that `run` gets is
+ * aborted when the time is up or the caller's signal is, with the reason that the call then rejects with.
  */
-export async function withTimeout<T>(
-  work: Promise<T>,
+async function withinTime<T>(
   limits: Limits,
-  signal?: AbortSignal,
-  stop?: AbortController,
+  signal: AbortSignal | undefined,
+  run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  let cancel: (() => void) | undefined;
-  const expired = new Promise<never>((_, reject) => {
-    const end = (reason: unknown) => {
-      reject(reason);
-      stop?.abort(reason);
-    };
-    timer = setTimeout(() => end(timeoutError(limits)), limits.timeoutMs);
-    cancel = () => end(signal?.reason);
-    signal?.addEventListener("abort", cancel, { once: true });
-    if (signal?.aborted) cancel();
-  });
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(timeoutError(limits)), limits.timeoutMs);
+  const cancel = () => stop.abort(signal?.reason);
+  signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
   try {
-    return await Promise.race([work, expired]);
+    return await run(stop.signal);
   } finally {
     clearTimeout(timer);
-    if (cancel) signal?.removeEventListener("abort", cancel);
+    signal?.removeEventListener("abort", cancel);
   }
 }
 
@@ -492,7 +512,9 @@ function runInWorker<T>(
   bytes: Uint8Array,
   options: ConvertOptions,
   limits: Limits,
+  signal: AbortSignal,
 ): Promise<T> {
+  signal.throwIfAborted();
   const state = newState();
   const workerData: WorkerData = {
     task,
@@ -506,7 +528,6 @@ function runInWorker<T>(
     pages: options.pages === undefined ? undefined : parsePages(options.pages),
     depth: 0,
   };
-  const { signal } = options;
   const size = bytes.byteLength;
   return new Promise<T>((resolve, reject) => {
     const pooled = takeWorker(limits.maxMemoryMb);
@@ -515,9 +536,8 @@ function runInWorker<T>(
     const finish = (fn: () => void, again = false): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
       clearInterval(heap);
-      signal?.removeEventListener("abort", cancel);
+      signal.removeEventListener("abort", cancel);
       worker.off("message", onReply).off("error", onError).off("exit", onExit);
       if (again) {
         unwatch(state);
@@ -529,8 +549,7 @@ function runInWorker<T>(
       }
       fn();
     };
-    const cancel = () => finish(() => reject(signal?.reason));
-    const timer = setTimeout(() => finish(() => reject(timeoutError(limits))), limits.timeoutMs);
+    const cancel = () => finish(() => reject(signal.reason));
     const tooMuchMemory = () =>
       refuse("maxMemoryMb", `Conversion used more than ${limits.maxMemoryMb} MiB`);
     // `--max-old-space-size` on the host process overrides `resourceLimits`, so the heap is watched too.
@@ -562,8 +581,7 @@ function runInWorker<T>(
         reject(new ConvertError("convert_failed", `Worker exited with code ${code}`, {})),
       );
     worker.on("message", onReply).on("error", onError).on("exit", onExit);
-    signal?.addEventListener("abort", cancel, { once: true });
-    if (signal?.aborted) return cancel();
+    signal.addEventListener("abort", cancel, { once: true });
     watch(state);
     worker.postMessage(workerData, [bytes.buffer as ArrayBuffer]);
   });
@@ -582,20 +600,30 @@ export async function dispatch<T>(
 ): Promise<T> {
   checkOptions(options);
   const limits = resolveLimits(options.limits);
+  return withinTime(limits, options.signal, (signal) =>
+    runCall<T>(task, input, options, limits, signal),
+  );
+}
+
+async function runCall<T>(
+  task: Task,
+  input: ConvertInput,
+  options: ConvertOptions,
+  limits: Limits,
+  signal: AbortSignal,
+): Promise<T> {
   const pages = options.pages === undefined ? undefined : parsePages(options.pages);
-  const { signal } = options;
   const bytes = await readInput(input, limits, signal);
   const own = options.converters ?? [];
-  if (own.length === 0) return runInWorker<T>(task, bytes, options, limits);
+  if (own.length === 0) return runInWorker<T>(task, bytes, options, limits, signal);
   const { defaultRegistry } = await import("./converters/index.ts");
   const registry = defaultRegistry();
   for (const c of own) registry.register(c);
   const mediaType = await detectMediaType(bytes, options.name, options.hints ?? {});
   const chosen = await registry.select(mediaType, options.converter);
   if (!own.includes(chosen)) {
-    return runInWorker<T>(task, bytes, { ...options, converter: chosen.id }, limits);
+    return runInWorker<T>(task, bytes, { ...options, converter: chosen.id }, limits, signal);
   }
-  const stop = new AbortController();
   const pipeline = {
     name: options.name,
     hints: options.hints,
@@ -603,21 +631,22 @@ export async function dispatch<T>(
     limits,
     converter: options.converter,
     pages,
-    signal: stop.signal,
+    signal,
     registry,
     depth: 0,
   };
   const run = async (): Promise<T> => {
+    signal.throwIfAborted();
     if (task === "convertAssets") {
       const assets: AssetStore = { bytes: new Map(), total: 0 };
       const work = runPipeline(bytes, { ...pipeline, assets }).then((document) => ({
         document,
         assets: assets.bytes,
       }));
-      return withTimeout(work as Promise<T>, limits, signal, stop);
+      return orAborted(work as Promise<T>, signal);
     }
     const work = task === "estimate" ? runEstimate(bytes, pipeline) : runPipeline(bytes, pipeline);
-    return withTimeout(work as Promise<T>, limits, signal, stop);
+    return orAborted(work as Promise<T>, signal);
   };
   if (chosen.deterministic || task === "estimate") return run();
   const cache = options.cache ?? defaultCache;

@@ -60,7 +60,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `maxZipEntries`      | 10,000  |                                                               |
 | `maxPages`           | 10,000  | Enforced only when the page count is exact                    |
 | `maxAttachmentDepth` | 3       | Deeper attachments are listed, not converted                  |
-| `timeoutMs`          | 60,000  | The whole call. OCR of a long scan often needs more           |
+| `timeoutMs`          | 60,000  | The whole call, reading a stream included. OCR of a long scan often needs more           |
 | `maxMemoryMb`        | 1024    | Memory of the call. Images past about 59 megapixels need more |
 
 Raise only the limit a file hit, for that call. `estimate()` returns `pages` and, for PDFs and images, `pagesNeedingOcr`; use them to choose `timeoutMs`, or convert a long file in parts with `pages`. An aborted `signal` rejects with the signal's own reason, not a `ConvertError`.

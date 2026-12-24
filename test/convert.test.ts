@@ -127,6 +127,101 @@ test("a web stream is cancelled when it passes maxBytes", async () => {
   assert.equal(cancelled, true);
 });
 
+test("a producer may fill the same buffer again for each chunk", async () => {
+  const words = ["Alpha ", "Bravo ", "Delta "];
+  async function* reused() {
+    // A view into the middle of a larger allocation, as Node's buffers are.
+    const chunk = Buffer.from(new ArrayBuffer(64), 16, 6);
+    for (const word of words) {
+      chunk.write(word);
+      yield chunk;
+    }
+  }
+  const whole = await convert(Buffer.from(words.join("")), { name: "a.txt" });
+  assert.deepEqual(await convert(reused(), { name: "a.txt" }), whole);
+  const text = Readable.from(["Alpha"]) as AsyncIterable<never>;
+  await assert.rejects(convert(text, { name: "a.txt" }), TypeError);
+});
+
+test("a stream that stalls ends the call at once on abort and at timeoutMs, and is told to stop", async () => {
+  const first = new TextEncoder().encode("a,b\n");
+  const never = new Promise<never>(() => {});
+  for (const how of ["abort", "timeout"]) {
+    const ended: string[] = [];
+    let late: (() => void) | undefined;
+    const web = new ReadableStream<Uint8Array>({
+      start: (c) => c.enqueue(first),
+      cancel: () => {
+        ended.push("web");
+        return never;
+      },
+    });
+    let given = 0;
+    const iterable: AsyncIterable<Uint8Array> = {
+      [Symbol.asyncIterator]: () => ({
+        next: () =>
+          given++ === 0
+            ? Promise.resolve({ done: false, value: first })
+            : new Promise((r) => {
+                late = () => r({ done: false, value: first });
+              }),
+        return: () => {
+          ended.push("iterable");
+          return never;
+        },
+      }),
+    };
+    const node = new Readable({ read() {} });
+    node.push(first);
+    for (const input of [web, iterable, node]) {
+      let started = false;
+      const own = { ...hang(), convert: () => ((started = true), never) };
+      const reason = new Error("no longer needed");
+      const stop = new AbortController();
+      if (how === "abort") setTimeout(() => stop.abort(reason), 30);
+      const from = performance.now();
+      const e = await convert(input, {
+        name: "x.csv",
+        converters: [own],
+        converter: "hang",
+        signal: stop.signal,
+        limits: { timeoutMs: how === "abort" ? 20_000 : 60 },
+      }).catch((e: unknown) => e);
+      assert.ok(performance.now() - from < 5000);
+      if (how === "abort") assert.equal(e, reason);
+      else {
+        assert.equal((e as ConvertError).code, "input_refused");
+        assert.equal((e as ConvertError).details.limit, "timeoutMs");
+      }
+      late?.();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(started, false);
+    }
+    assert.deepEqual(ended, ["web", "iterable"]);
+    assert.equal(web.locked, false);
+    assert.equal(node.destroyed, true);
+  }
+});
+
+test("reading the input and converting it share one time limit", async () => {
+  async function* slow() {
+    await new Promise((r) => setTimeout(r, 300));
+    yield new TextEncoder().encode("a,b\n1,2\n");
+  }
+  const from = performance.now();
+  const err = await refused(
+    convert(slow(), {
+      name: "x.csv",
+      converters: [hang()],
+      converter: "hang",
+      limits: { timeoutMs: 500 },
+    }),
+  );
+  assert.equal(err.details.limit, "timeoutMs");
+  const ms = performance.now() - from;
+  assert.ok(ms < 750, `${ms} ms`);
+});
+
 test("a legacy DOC with no document inside is convert_failed", async () => {
   const cfb = buildCfb([{ name: "WordDocument", data: new Uint8Array(16) }]);
   const err = await refused(convert(cfb));

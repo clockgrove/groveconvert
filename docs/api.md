@@ -79,19 +79,19 @@ interface Estimate {
 
 `convert` and `estimate` take the same options. All are optional. `estimate` ignores `assets`.
 
-| Option       | Type              | Meaning                                                                                                                                                          |
-| ------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`       | `string`          | The file name. Its extension tells text formats apart. CSV and TSV use its stem as the sheet name.                                                               |
-| `hints`      | `Hints`           | See below.                                                                                                                                                       |
-| `limits`     | `Partial<Limits>` | Overrides of the [limits](#limits). Keys you leave out keep their defaults.                                                                                      |
-| `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                                                                            |
-| `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry).                                                             |
-| `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                                                                                   |
-| `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).                                                                      |
-| `cache`      | `ConversionCache` | Where results of non-deterministic converters are kept. Default: one in-memory cache per process. See [Hosted converters](hosted.md#caching).                    |
-| `force`      | `boolean`         | Runs a non-deterministic converter again even when the cache holds a result, and replaces it.                                                                    |
-| `pages`      | `string`          | The pages, slides or sheets to convert, such as `"1-3,7,12-"`, counted from 1. See [Part of a file](#part-of-a-file).                                            |
-| `signal`     | `AbortSignal`     | Cancels the call, which rejects at once with the signal's reason. The worker is ended as at [`timeoutMs`](#isolation); a request to a hosted service is stopped. |
+| Option       | Type              | Meaning                                                                                                                                                                                                                           |
+| ------------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | `string`          | The file name. Its extension tells text formats apart. CSV and TSV use its stem as the sheet name.                                                                                                                                |
+| `hints`      | `Hints`           | See below.                                                                                                                                                                                                                        |
+| `limits`     | `Partial<Limits>` | Overrides of the [limits](#limits). Keys you leave out keep their defaults.                                                                                                                                                       |
+| `converter`  | `string`          | The id of the one converter to use. Required for a converter that leaves the machine.                                                                                                                                             |
+| `converters` | `Converter[]`     | Your own converters, registered after the built-ins. See [Converters](#converters-and-the-registry).                                                                                                                              |
+| `ocr`        | `OcrOptions`      | Where OCR data may come from. See [OCR](#ocr).                                                                                                                                                                                    |
+| `assets`     | `true`            | `convert` only. Returns the bytes of the assets with the document. See [convert](#convert).                                                                                                                                       |
+| `cache`      | `ConversionCache` | Where results of non-deterministic converters are kept. Default: one in-memory cache per process. See [Hosted converters](hosted.md#caching).                                                                                     |
+| `force`      | `boolean`         | Runs a non-deterministic converter again even when the cache holds a result, and replaces it.                                                                                                                                     |
+| `pages`      | `string`          | The pages, slides or sheets to convert, such as `"1-3,7,12-"`, counted from 1. See [Part of a file](#part-of-a-file).                                                                                                             |
+| `signal`     | `AbortSignal`     | Cancels the call, which rejects at once with the signal's reason, also while it waits for the input stream, which is told to stop. The worker is ended as at [`timeoutMs`](#isolation); a request to a hosted service is stopped. |
 
 `Hints`:
 
@@ -135,7 +135,7 @@ Input is untrusted, so every conversion is bounded. Pass `limits` to change a bo
 | `maxInflatedBytes`   | 536870912 (512 MiB) | Total size after inflating a container, and total size of an email's attachments.         |
 | `maxAttachmentDepth` | 3                   | Attachments inside attachments, and files inside archives. The top-level file is depth 0. |
 | `maxPages`           | 10000               | Counted pages, slides or sheets.                                                          |
-| `timeoutMs`          | 60000               | Time for one call, in milliseconds.                                                       |
+| `timeoutMs`          | 60000               | Time for one call, in milliseconds, reading the input stream included.                    |
 | `maxMemoryMb`        | 1024                | Memory for the call, in MiB.                                                              |
 
 `defaultLimits` exports these values, frozen.
