@@ -106,7 +106,6 @@ function configFor(
     // Links in block text come only as underlines; their addresses are annotations, matched by words.
     extractAnnotations: true,
     emitWordBoxes: true,
-    // Drawing every page takes longer than reading its text.
     extractScreenshots: input.keepAssets === true,
     extractImages: true,
     imageMode: "off",
@@ -119,7 +118,7 @@ function configFor(
   };
 }
 
-/** Resolution pages are drawn at. */
+/** Resolution pages are drawn at, and of the page pictures. */
 const DEFAULT_DPI = 150;
 
 /** Resolution when some pages need OCR: small print and tables read worse at 150. */
@@ -127,6 +126,34 @@ const OCR_DPI = 250;
 
 /** Pages read again at other angles in one file; each costs three more OCR passes. */
 const MAX_TURNED_PAGES = 8;
+
+/**
+ * Reads the file and then draws its page pictures. In one pass every page would be drawn at the
+ * resolution OCR needs, while the memory OCR takes is still held.
+ */
+async function parseAndDraw(
+  mod: LiteParseModule,
+  config: LiteParseConfig,
+  bytes: Uint8Array,
+): Promise<LiteParseResult> {
+  const result = await parseUpright(mod, { ...config, extractScreenshots: false }, bytes);
+  if (!config.extractScreenshots) return result;
+  const drawn = await new mod.LiteParse({
+    ...config,
+    ocrEnabled: false,
+    extractBlocks: false,
+    extractAnnotations: false,
+    emitWordBoxes: false,
+    extractImages: false,
+    dpi: Math.min(config.dpi ?? DEFAULT_DPI, DEFAULT_DPI),
+  }).parse(bytes);
+  const failed = new Set(result.pageErrors.map((e) => e.pageNum));
+  return {
+    ...result,
+    screenshots: drawn.screenshots,
+    pageErrors: [...result.pageErrors, ...drawn.pageErrors.filter((e) => !failed.has(e.pageNum))],
+  };
+}
 
 /**
  * Parses the file, then reads each page whose OCR is mostly wrong or sideways again, turned by 90,
@@ -152,7 +179,6 @@ async function parseUpright(
     const turned = await new mod.LiteParse({
       ...config,
       extractImages: false,
-      extractScreenshots: false,
       targetPages: poor.join(","),
       pageOrientationCorrections: poor.map((page) => ({ page, angle })),
     }).parse(bytes);
@@ -182,7 +208,7 @@ async function parseTiff(
   for (const offset of tiffDirectories(input.bytes, input.limits.maxPages) ?? []) {
     const n = ++all.totalPages;
     if (input.pages && !inPages(input.pages, n)) continue;
-    const one = await parseUpright(
+    const one = await parseAndDraw(
       mod,
       { ...config, targetPages: undefined },
       tiffStartingAt(input.bytes, offset),
@@ -302,7 +328,7 @@ export function liteparseConverterWith(
 
   return {
     id,
-    revision: "5",
+    revision: "6",
     accepts,
     leavesMachine: false,
     paid: false,
@@ -361,7 +387,7 @@ export function liteparseConverterWith(
         const parsed =
           input.mediaType === "image/tiff" && (tiffDirectories(input.bytes, 2)?.length ?? 0) > 1
             ? await parseTiff(mod, config, input)
-            : await parseUpright(mod, config, png ?? input.bytes);
+            : await parseAndDraw(mod, config, png ?? input.bytes);
         const needsOcr = new Set(stats.filter((s) => s.needsOcr).map((s) => s.pageNumber));
         result = mapLiteParse(parsed, {
           needsOcr,
