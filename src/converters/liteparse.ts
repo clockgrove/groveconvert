@@ -328,7 +328,7 @@ export function liteparseConverterWith(
 
   return {
     id,
-    revision: "6",
+    revision: "7",
     accepts,
     leavesMachine: false,
     paid: false,
