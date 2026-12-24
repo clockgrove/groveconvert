@@ -269,6 +269,8 @@ function keepAssetBytes(result: ConverterResult, store: AssetStore, limits: Limi
     }
     store.bytes.set(asset.sha256, new Uint8Array(b));
     store.total += b.byteLength;
+    // Large files hold hundreds of megabytes of pictures, so each is let go once it is copied.
+    result.assetBytes?.delete(asset.sha256);
   }
 }
 

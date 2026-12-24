@@ -540,7 +540,7 @@ export function mapLiteParse(
     const bytes = shot.imageBuffer;
     if (!bytes) continue;
     const digest = sha256(bytes);
-    assetBytes?.set(digest, Uint8Array.from(bytes));
+    assetBytes?.set(digest, bytes);
     assets.push({
       id: `page${shot.pageNum}`,
       name: `page-${shot.pageNum}.png`,

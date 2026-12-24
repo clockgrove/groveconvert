@@ -278,7 +278,7 @@ test("native peer: report.pdf gets bbox anchors, and page screenshots only with 
   skip: skipNative,
 }, async () => {
   const doc = await convert(bytes("pdf/report.pdf"));
-  assert.equal(doc.producer.converter, "liteparse@5");
+  assert.equal(doc.producer.converter, "liteparse@6");
   assert.ok(doc.segments.length > 0);
   for (const seg of doc.segments) {
     assert.ok(seg.anchors.length > 0);
@@ -293,6 +293,20 @@ test("native peer: report.pdf gets bbox anchors, and page screenshots only with 
   const shots = document.assets.filter((a) => a.id.startsWith("page"));
   assert.equal(shots.length, document.metadata.pageCount);
   for (const shot of shots) assert.ok(assets.get(shot.sha256 ?? ""));
+});
+
+test("native peer: page pictures are at 150 dpi, also when OCR reads the page at 250", {
+  skip: skipNative,
+}, async () => {
+  const { document, assets } = await convert(bytes("pdf/scanned.pdf"), {
+    converter: "liteparse",
+    assets: true,
+  });
+  const shots = document.assets.filter((a) => a.name.startsWith("page-"));
+  assert.equal(shots.length, 1);
+  const png = Buffer.from(assets.get(shots[0]?.sha256 ?? "") ?? []);
+  // A US Letter page of 8.5 by 11 inches.
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1275, 1650]);
 });
 
 test("native peer: estimate flags the scanned page and convert reads it with no option", {
