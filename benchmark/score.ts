@@ -36,9 +36,13 @@ export const phrasing = new Set([
   ..."inlineMath link linkReference strong text".split(" "),
 ]);
 
+/** The text a reader sees in raw HTML: none of a tag, even one that never closes. */
+export const htmlText = (html: string): string =>
+  html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>?/g, "");
+
 /** The text a reader sees, with a line break around every block and cell. */
 function visible(node: Nodes): string {
-  if (node.type === "html") return node.value.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "");
+  if (node.type === "html") return htmlText(node.value);
   if ("value" in node) return node.value;
   if (node.type === "break") return " ";
   if (!("children" in node)) return "";

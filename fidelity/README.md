@@ -45,7 +45,7 @@ The first run downloads the documents into the corpus cache (`GROVECONVERT_CORPU
 
 ## Add a document
 
-1. Add it to `corpus/manifest.json` as `CONTRIBUTING.md` describes. Use a licence its publisher could give; leave out third-party material that a repository only happens to hold.
+1. Add it to `corpus/manifest.json` as `CONTRIBUTING.md` describes. Record the licence the pinned repository distributes the file under, or `LicenseRef-Public-Domain` for a public-domain work. For a third party's file in a project's test data, that is the project's licence, not a grant traced to the author.
 2. Read the source itself and write `references/<id>.json`. Copy what a reader sees: rejoin words hyphenated at a line end, and give spreadsheet values as their number format shows them. Pick values that occur once with their labels; add a row label when two rows look alike.
 3. Run with `--update`, and check every miss against the source before accepting it as a gap.
 

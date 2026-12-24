@@ -1,5 +1,5 @@
 import type { Nodes, TableRow } from "mdast";
-import { parse, phrasing, words as split } from "../benchmark/score.ts";
+import { htmlText, parse, phrasing, words as split } from "../benchmark/score.ts";
 import type { CanonicalDocument } from "../src/index.ts";
 import { contains, type Place, type Reference, type Value } from "./reference.ts";
 
@@ -47,9 +47,8 @@ function readWords(tree: Nodes): Word[] {
     text += piece;
   };
   const walk = (node: Nodes): void => {
-    if (node.type === "html") {
-      add(node.value.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, ""), node);
-    } else if ("value" in node) add(node.value, node);
+    if (node.type === "html") add(htmlText(node.value), node);
+    else if ("value" in node) add(node.value, node);
     else if (node.type === "break") add(" ", node);
     else if ("children" in node) {
       const block = !phrasing.has(node.type);

@@ -106,6 +106,12 @@ test("a passage broken up by another column is not found", () => {
   assert.match(misses.join("\n"), /order: 2 of 3/);
 });
 
+test("text inside a tag that never closes is not found, as no reader sees it", () => {
+  const hidden = edit("The last page says", '<div title="The last page says');
+  const { text, order } = score(docOf("page", hidden), paper).scores;
+  assert.deepEqual([text.got, order.got], [13, 2], "one word is found elsewhere");
+});
+
 test("a value found twice does not count, as one copy could hide an error in the other", () => {
   assert.equal(scored([...pages, [2, table]]).values, "1/3");
 });
