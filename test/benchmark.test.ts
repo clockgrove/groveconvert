@@ -71,6 +71,35 @@ test("each kind of damage lowers its own score", async () => {
   assert.ok(unplaced.text === 1 && unplaced.cites === 0);
 });
 
+test("an exponent is not the digits it is made of", async () => {
+  const power: Case = {
+    id: "power",
+    tests: "",
+    files: [],
+    parts: [{ blocks: [{ h: 1, text: "Flow" }, { p: "It carried 10<sup>6</sup> tonnes" }] }],
+  };
+  const numbers = async (written: string, c = power) =>
+    score(
+      await convert(new TextEncoder().encode(`# Flow\n\nIt carried ${written} tonnes\n`), {
+        name: "a.md",
+      }),
+      c,
+      undefined,
+    ).numbers;
+  for (const right of ["10<sup>6</sup>", "10\u2076", "10^6", "$10^6$", "$10^{6}$"]) {
+    assert.equal(await numbers(right), 1, right);
+  }
+  for (const wrong of ["106", "10 6", "10\u00b0", "10<sup>5</sup>", "10<sub>6</sub>"]) {
+    assert.equal(await numbers(wrong), 0, wrong);
+  }
+  const literal: Case = {
+    ...power,
+    parts: [{ blocks: [{ h: 1, text: "Flow" }, { p: "It carried 106 tonnes" }] }],
+  };
+  assert.equal(await numbers("106", literal), 1);
+  assert.equal(await numbers("10<sup>6</sup>", literal), 0);
+});
+
 test("words, common order and cell pairs", () => {
   assert.deepEqual(words("“Yes,” it’s $1,200.50. (3,815) — \u2022 -4% 00917"), [
     "Yes",
