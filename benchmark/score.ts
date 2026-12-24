@@ -15,7 +15,7 @@ export interface Scores {
   clean: number;
   /** Share of the document's words that the output has in the right order. */
   order: number;
-  /** Share of the document's numbers that are in the output, exact to the digit. */
+  /** Share of the document's numbers that are in the output, exact to the digit and with their exponents. */
   numbers: number;
   /** F1 of the pairs of neighbouring cells, so a shifted column costs every pair it breaks. */
   tables?: number;
@@ -36,9 +36,26 @@ export const phrasing = new Set([
   ..."inlineMath link linkReference strong text".split(" "),
 ]);
 
-/** The text a reader sees in raw HTML: none of a tag, even one that never closes. */
+const superscripts = "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207a\u207b";
+
+/**
+ * Text with every superscript written `^6`, whether it was `<sup>6</sup>`, a Unicode superscript or
+ * TeX's `^{6}`. Without the mark 10 to the sixth power and the number 106 would be the same word.
+ */
+const marked = (text: string): string =>
+  text
+    .replace(/<sup(?:\s[^>]*)?>/gi, "^")
+    .replace(new RegExp(`[${superscripts}]+`, "g"), (run) => `^${run}`)
+    .replace(/\^\{([^{}]*)\}/g, "^$1");
+
+/**
+ * The text a reader sees in raw HTML, with superscripts marked. A tag cut short ends with the
+ * node, so no part of any tag is left.
+ */
 export const htmlText = (html: string): string =>
-  html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>?/g, "");
+  marked(html)
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]*(?:>|$)/g, "");
 
 /** The text a reader sees, with a line break around every block and cell. */
 function visible(node: Nodes): string {
@@ -52,7 +69,7 @@ function visible(node: Nodes): string {
 
 /** Words without the punctuation around them, in one form of quote and dash. */
 export function words(text: string): string[] {
-  return text
+  return marked(text)
     .normalize("NFKC")
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
@@ -125,7 +142,7 @@ function tablesIn(node: Nodes, into: string[][][] = []): string[][][] {
   return into;
 }
 
-const untagged = (text: string): string => text.replace(/<\/?(?:b|i|sup)>/g, "");
+const untagged = (text: string): string => marked(text).replace(/<\/?(?:b|i|sup)>/g, "");
 
 const textOf = (b: Block): string =>
   untagged(

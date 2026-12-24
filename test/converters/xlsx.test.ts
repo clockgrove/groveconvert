@@ -104,7 +104,7 @@ test("garbage input is convert_failed", async () => {
   });
 });
 
-test("sheet names come from read-excel-file: quoted, prefixed and numeric references", async () => {
+test("sheet names: quoted, prefixed and numeric references", async () => {
   const parts = unzipSync(fixture("budget.xlsx"));
   const workbook = new TextDecoder().decode(parts["xl/workbook.xml"]);
   parts["xl/workbook.xml"] = strToU8(
@@ -128,6 +128,101 @@ test("a workbook with no sheets is convert_failed, not an empty document", async
   await assert.rejects(xlsxConverter.convert(input(zipSync(parts), XLSX)), {
     code: "convert_failed",
   });
+});
+
+/** budget.xlsx with parts replaced, or left out when undefined. */
+function budgetWith(changes: Record<string, string | undefined>): Uint8Array {
+  const parts = unzipSync(fixture("budget.xlsx"));
+  for (const [name, xml] of Object.entries(changes)) {
+    if (xml === undefined) delete parts[name];
+    else parts[name] = strToU8(xml);
+  }
+  return zipSync(parts);
+}
+
+const damaged = "<worksheet><sheetData><row";
+
+test("estimate and both readers agree on the sheets and their order", async () => {
+  // Listed out of file order, with a prefix, a hidden sheet, both quotes and both kinds of reference.
+  const workbook =
+    '<x:workbook xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><x:sheets>' +
+    '<x:sheet name=\'Q&#38;A "&#x41;"\' sheetId="2" state="hidden" r:id="rId2"/>' +
+    '<x:sheet name="Bob\'s &lt;plan&gt;" sheetId="1" r:id="rId1"/>' +
+    "</x:sheets></x:workbook>";
+  const names = ['Q&A "A"', "Bob's <plan>"];
+  const cases: [Record<string, string | undefined>, string[]][] = [
+    [{}, []],
+    [{ "xl/worksheets/sheet1.xml": damaged }, ["cell_formats_ignored", "sheet_failed"]],
+    [{ "xl/worksheets/sheet1.xml": undefined }, ["cell_formats_ignored", "sheet_failed"]],
+  ];
+  for (const [changes, warnings] of cases) {
+    const bytes = budgetWith({ "xl/workbook.xml": workbook, ...changes });
+    const result = await xlsxConverter.convert(input(bytes, XLSX));
+    const doc = toCanonical(result, XLSX, producer);
+    assert.deepEqual(
+      doc.warnings.map((w) => w.code),
+      warnings,
+    );
+    assert.deepEqual(doc.metadata.properties?.sheets, names);
+    assert.equal(doc.anchors[0]?.sheet, names[0]);
+    assert.equal((await xlsxConverter.estimate(input(bytes, XLSX))).pages, names.length);
+  }
+});
+
+test("a workbook whose sheets all fail still lists them", async () => {
+  const bytes = budgetWith({
+    "xl/worksheets/sheet1.xml": damaged,
+    "xl/worksheets/sheet2.xml": damaged,
+  });
+  const doc = toCanonical(await xlsxConverter.convert(input(bytes, XLSX)), XLSX, producer);
+  assert.deepEqual(
+    doc.warnings.map((w) => w.code),
+    ["cell_formats_ignored", "sheet_failed", "sheet_failed"],
+  );
+  assert.deepEqual(doc.metadata.properties?.sheets, ["Budget", "Notes"]);
+  assert.equal((await xlsxConverter.estimate(input(bytes, XLSX))).pages, 2);
+});
+
+test("a workbook with only a chart sheet has one sheet", async () => {
+  const rels = new TextDecoder().decode(
+    unzipSync(fixture("budget.xlsx"))["xl/_rels/workbook.xml.rels"],
+  );
+  const bytes = budgetWith({
+    "xl/_rels/workbook.xml.rels": rels.replaceAll('/worksheet"', '/chartsheet"'),
+    "xl/worksheets/sheet1.xml": "<chartsheet/>",
+    "xl/workbook.xml":
+      '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><!-- <sheet name="Old"/> --><sheets><sheet name="A > B_x0021_" sheetId="1" r:id="rId1"/></sheets></workbook>',
+  });
+  assert.equal((await xlsxConverter.estimate(input(bytes, XLSX))).pages, 1);
+});
+
+test("the fallback reader finds a sheet whose name is escaped", async () => {
+  const workbook = new TextDecoder().decode(unzipSync(fixture("budget.xlsx"))["xl/workbook.xml"]);
+  const bytes = budgetWith({
+    "xl/workbook.xml": workbook.replace('name="Budget"', 'name="A > B_x0021_"'),
+    "xl/worksheets/sheet2.xml": damaged,
+  });
+  const doc = toCanonical(await xlsxConverter.convert(input(bytes, XLSX)), XLSX, producer);
+  assert.deepEqual(doc.metadata.properties?.sheets, ["A > B!", "Notes"]);
+  assert.equal(doc.anchors[0]?.sheet, "A > B!");
+});
+
+test("estimate fails on an empty or unreadable workbook", async () => {
+  const empty =
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets/></workbook>';
+  for (const [changes, message] of [
+    [{ "xl/workbook.xml": empty }, "the workbook lists no sheets"],
+    [{ "xl/workbook.xml": undefined }, "the workbook could not be read"],
+    [{ "xl/workbook.xml": "<workbook><sheets" }, "the workbook could not be read"],
+    [{ "xl/_rels/workbook.xml.rels": undefined }, "the workbook could not be read"],
+    [{ "xl/sharedStrings.xml": "<sst><si" }, "the workbook could not be read"],
+    [{ "xl/styles.xml": "<styleSheet><cellXfs" }, "the workbook could not be read"],
+  ] as [Record<string, string | undefined>, string][]) {
+    await assert.rejects(xlsxConverter.estimate(input(budgetWith(changes), XLSX)), {
+      code: "convert_failed",
+      message,
+    });
+  }
 });
 
 /** budget.xlsx with its first sheet and styles replaced; the sheet is hidden, and so are row 3 and column B. */

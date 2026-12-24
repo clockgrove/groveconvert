@@ -112,6 +112,21 @@ test("text inside a tag that never closes is not found, as no reader sees it", (
   assert.deepEqual([text.got, order.got], [13, 2], "one word is found elsewhere");
 });
 
+test("an exponent is not the digits it is made of", () => {
+  const flow: Reference = {
+    ...paper,
+    passages: [{ at: { page: 1 }, text: "It carried 10\u2076 tonnes" }],
+    values: [{ at: { page: 1 }, value: "10\u2076", text: "carried {} tonnes" }],
+  };
+  const found = (written: string) =>
+    shares(score(docOf("page", [[1, `It carried ${written} tonnes`]]), flow).scores);
+  const full = { text: "4/4", order: "1/1", values: "1/1", cites: "2/2" };
+  for (const same of ["10<sup>6</sup>", "10\u2076", "$10^{6}$"])
+    assert.deepEqual(found(same), full, same);
+  for (const wrong of ["106", "10<sup>5</sup>"])
+    assert.deepEqual(found(wrong), { ...full, text: "3/4", values: "0/1", cites: "1/1" }, wrong);
+});
+
 test("a value found twice does not count, as one copy could hide an error in the other", () => {
   assert.equal(scored([...pages, [2, table]]).values, "1/3");
 });

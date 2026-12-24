@@ -26,7 +26,7 @@ Search the existing issues first. Each issue has a native type (`Feature`, `Task
 
 ## Benchmark
 
-`corepack pnpm benchmark` measures how well the converters read. `benchmark/files/` holds invoices, a policy, a two-column paper, financial tables, scans, workbooks, slides and an email, written from `benchmark/cases.ts`, so their correct text, tables and positions are known. Each file gets six scores: words kept (`text`), words not invented (`clean`), reading order (`order`), numbers exact to the digit (`numbers`), neighbouring table cells (`tables`) and citations to the right page, sheet, slide or section (`cites`).
+`corepack pnpm benchmark` measures how well the converters read. `benchmark/files/` holds invoices, a policy, a two-column paper, financial tables, scans, workbooks, slides and an email, written from `benchmark/cases.ts`, so their correct text, tables and positions are known. Each file gets six scores: words kept (`text`), words not invented (`clean`), reading order (`order`), numbers exact to the digit, with an exponent kept apart from its base so that 10⁶ is not 106 (`numbers`), neighbouring table cells (`tables`) and citations to the right page, sheet, slide or section (`cites`).
 
 - With no argument it runs the default converter for each type and exits with 1 when a score is more than 0.02 below `benchmark/baseline.json`. `corepack pnpm test` makes the same check. After a change that raises scores, run it with `--update` and commit the baseline.
 - `--converter <id>` (repeatable) runs one converter on the files it accepts, to compare it with others: `liteparse`, `pdf` or a hosted id. `--json` prints the results as JSON.

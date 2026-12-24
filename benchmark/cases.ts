@@ -2,7 +2,8 @@
  * The benchmark's documents and what they say. `generate.ts` writes the files from these, so the
  * correct text, tables and positions are known without asking any converter.
  *
- * Text may hold `<b>`, `<i>` and `<sup>`; the correct text is the text without the tags.
+ * Text may hold `<b>`, `<i>` and `<sup>`; the correct text is the text without the tags, in which
+ * `score.ts` keeps a superscript apart from the word before it.
  */
 export type Block =
   | { h: 1 | 2 | 3; text: string }
@@ -346,7 +347,7 @@ export const cases: Case[] = [
     parts: deck,
     files: [
       { file: "deck.pptx", place: "slide" },
-      { file: "deck.ppt" },
+      { file: "deck.ppt", place: "slide" },
       { file: "deck.odp", place: "slide" },
       { file: "deck.pdf", place: "page" },
     ],

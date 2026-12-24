@@ -87,6 +87,8 @@ export function selectPages(
   result.tree.children = result.tree.children.filter((node) =>
     node.data?.anchors?.some((id) => kept.has(id)),
   );
+  // A block can also name a place with no number, such as its section.
+  for (const node of result.tree.children) for (const id of node.data?.anchors ?? []) kept.add(id);
   result.anchors = result.anchors.filter((a) => kept.has(a.id));
   result.assets = result.assets.filter((a) => a.anchor === undefined || kept.has(a.anchor));
   result.warnings = result.warnings.filter((w) => w.anchor === undefined || kept.has(w.anchor));

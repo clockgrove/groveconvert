@@ -72,16 +72,16 @@
     "tables": 1
   },
   "liteparse/paper.pdf": {
-    "text": 0.994,
-    "clean": 0.989,
-    "order": 0.994,
-    "numbers": 0.5,
+    "text": 1,
+    "clean": 1,
+    "order": 1,
+    "numbers": 1,
     "cites": 1
   },
   "liteparse/paper-scan.jpg": {
     "text": 0.994,
     "clean": 0.994,
-    "order": 0.844,
+    "order": 0.994,
     "numbers": 0.5,
     "cites": 1
   },
@@ -167,8 +167,8 @@
     "clean": 1,
     "order": 1,
     "numbers": 1,
-    "cites": 0,
-    "tables": 0
+    "cites": 1,
+    "tables": 1
   },
   "anydoc/deck.odp": {
     "text": 1,

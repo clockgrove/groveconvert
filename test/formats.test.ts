@@ -156,35 +156,35 @@ const rows: Row[] = [
   {
     file: "office/report.docx",
     type: T.docx,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: docxSlices,
     markdown: docxMarkdown,
   },
   {
     file: "office/report.docm",
     type: T.docm,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: docxSlices,
     markdown: docxMarkdown,
   },
   {
     file: "office/update.pptx",
     type: T.pptx,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/update.pptm",
     type: T.pptm,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/notes.odt",
     type: T.odt,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: [
       [
         { section: "Field notes" },
@@ -196,7 +196,7 @@ const rows: Row[] = [
   {
     file: "office/sales.ods",
     type: T.ods,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: [
       [{ sheet: "Sales" }, "## Sales\n\n| Region | Revenue |\n| - | - |\n| North | 12 |"],
       [{ sheet: "Costs" }, "## Costs\n\n| Item | Cost |\n| - | - |\n| Rent | 5 |"],
@@ -205,14 +205,14 @@ const rows: Row[] = [
   {
     file: "office/update.odp",
     type: T.odp,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: slideSlices,
     markdown: slides,
   },
   {
     file: "office/budget.xlsb",
     type: T.xlsb,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: [
       [
         { sheet: "Budget" },
@@ -224,14 +224,14 @@ const rows: Row[] = [
   {
     file: "office/plain.rtf",
     type: T.rtf,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: [],
     markdown: "First paragraph of plain text.\n\nSecond paragraph.\n",
   },
   {
     file: "office/book.epub",
     type: T.epub,
-    converter: "anydoc@5",
+    converter: "anydoc@6",
     slices: [
       [{ section: "A short book" }, "# A short book"],
       [{ section: "Chapter two" }, "# Chapter two\n\nIt ended loudly."],
