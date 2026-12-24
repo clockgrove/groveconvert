@@ -120,8 +120,9 @@ Lines that repeat across pages, such as running headers and payment terms, stay 
 
 ## Presentations: PPT, PPTX, PPTM, ODP
 
-- **Anchors:** `{ slide }`, 1-based, on every block of that slide. PPT gets `{ section }` instead, named by the slide's title, because its slides are not told apart; its tables come out as one paragraph per cell, and it has no metadata.
-- **Metadata:** as for word processing; `pageCount` is the slide count.
+- **Anchors:** `{ slide }`, 1-based, on every block of that slide. In a PPT, blocks from a slide's title to the slide's end also get `{ section }`, named by the title. A title that the file does not mark as one, as in a PPT that LibreOffice wrote, is a plain paragraph and names no section.
+- **PPT slides and tables** are read from the file's own slide list and table shapes. When the list cannot be read, or the slides one by one do not give the same text as the whole file, there is no `{ slide }`: only `{ section }`, for blocks after a title. When a table's cells do not form a full grid, or do not match the text, they come out as one paragraph per cell.
+- **Metadata:** as for word processing; `pageCount` is the slide count. A PPT has only `pageCount`.
 - **Warnings:** `slide_failed`, anchored to the slide, when one slide cannot be converted; the others still are. If every slide fails, the call fails with `convert_failed`. `needs_ocr`, anchored to the slide, for a slide that holds only images. `hidden_text_kept`, anchored to the slide, for a PPTX slide the presentation skips; its text is kept. Also `macros_ignored` and `external_reference_ignored`.
 
 ## Spreadsheets

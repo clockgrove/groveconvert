@@ -23,6 +23,7 @@ test("pages picks pages, slides or sheets and keeps the file's own numbers", asy
     ["../benchmark/files/deck.pdf", "page"],
     ["../benchmark/files/invoices-scan.tif", "page"],
     ["../benchmark/files/deck.pptx", "slide"],
+    ["../benchmark/files/deck.ppt", "slide"],
     ["../benchmark/files/deck.odp", "slide"],
   ] as const;
   const runs = cases.map(async ([file, key]) => {

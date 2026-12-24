@@ -167,8 +167,8 @@
     "clean": 1,
     "order": 1,
     "numbers": 1,
-    "cites": 0,
-    "tables": 0
+    "cites": 1,
+    "tables": 1
   },
   "anydoc/deck.odp": {
     "text": 1,
