@@ -213,6 +213,17 @@ export function videoConverter(options: VideoConverterOptions): Converter {
   const whole = (input: ConverterInput, durationS: number): boolean =>
     durationS <= partS && input.bytes.byteLength <= MOST && sentAsIs.has(input.mediaType);
 
+  function partOf(url: string, mediaType: string) {
+    if (route === "vercel-ai-gateway") {
+      return { type: "file", file: { data: url, media_type: mediaType, filename: "video" } };
+    }
+    // Cloudflare hands the request to Google as it is, which knows no `video_url` and takes a video here.
+    if (route === "cloudflare-ai-gateway" && model.startsWith("google/")) {
+      return { type: "image_url", image_url: { url } };
+    }
+    return { type: "video_url", video_url: { url } };
+  }
+
   async function ask(bytes: Uint8Array, mediaType: string, lengthS: number, input: ConverterInput) {
     const url = dataUrl(mediaType, bytes);
     const reply = (await service.request(`${gateway.baseUrl}/chat/completions`, {
@@ -224,12 +235,7 @@ export function videoConverter(options: VideoConverterOptions): Converter {
         messages: [
           {
             role: "user",
-            content: [
-              { type: "text", text: prompt },
-              route === "vercel-ai-gateway"
-                ? { type: "file", file: { data: url, media_type: mediaType, filename: "video" } }
-                : { type: "video_url", video_url: { url } },
-            ],
+            content: [{ type: "text", text: prompt }, partOf(url, mediaType)],
           },
         ],
         // Cloudflare's own models reason at length first, which can take them past its time limit.

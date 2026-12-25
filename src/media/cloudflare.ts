@@ -82,6 +82,14 @@ interface Reply {
   segments?: { start: number; end: number; text: string }[];
 }
 
+/** A reply, or the envelope around one; `errors` is Cloudflare's own. */
+interface Envelope {
+  result?: unknown;
+  success?: boolean;
+  state?: string;
+  errors?: { message?: unknown }[];
+}
+
 /** What the service says went wrong, in the words of this package. */
 function explain({ body }: ServiceReply): ServiceFault {
   const { errors } = (body ?? {}) as { errors?: { code?: unknown; message?: unknown }[] };
@@ -174,19 +182,17 @@ export function cloudflareAiGatewayTranscriber(
           ...(signal ? { signal } : {}),
           ...(timeoutMs === undefined ? {} : { timeoutMs }),
         },
-      )) as {
-        result?: unknown;
-        success?: boolean;
-        state?: string;
-        errors?: { message?: unknown }[];
-      } | null;
+      )) as Envelope | null;
       const unavailable = (message: string) =>
         new ConvertError("service_failed", `${id}: ${message}`, {
           service: id,
           reason: "unavailable",
         });
-      if (body?.success === false || (body?.state !== undefined && body.state !== "Completed")) {
-        const said = body.errors?.[0]?.message;
+      // Other makers' models answer in an envelope of their own, inside Cloudflare's.
+      const outer = body?.result as Envelope | null | undefined;
+      const run = typeof outer?.state === "string" ? outer : body;
+      if (body?.success === false || (run?.state !== undefined && run.state !== "Completed")) {
+        const said = body?.errors?.[0]?.message;
         throw unavailable(
           typeof said === "string"
             ? redact(said, process.env[options.keyEnv] ?? "").slice(0, 500)
@@ -194,7 +200,7 @@ export function cloudflareAiGatewayTranscriber(
         );
       }
       const reply = (
-        body?.result && typeof body.result === "object" ? body.result : body
+        run?.result && typeof run.result === "object" ? run.result : run
       ) as Reply | null;
 
       const { nameOf, settle } = speakerNames();

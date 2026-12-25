@@ -248,3 +248,14 @@ test("price row for cloudflare-ai-gateway is unknown per page", () => {
   assert.equal(quote("vision:cloudflare-ai-gateway", "any/model", 3), "unknown");
   assert.equal(priceFor("vision:cloudflare-ai-gateway", "any/model")?.model, "*");
 });
+
+test("a refused request gives the service's own reason", async () => {
+  const body = { success: false, errors: [{ code: 2001, message: "Please configure AI Gateway" }] };
+  const refusing = make({}, async () => Response.json(body, { status: 400 }));
+  await assert.rejects(run(refusing, png), {
+    code: "convert_failed",
+    message: "vision request failed: Please configure AI Gateway",
+  });
+  const silent = make({}, async () => new Response("", { status: 400 }));
+  await assert.rejects(run(silent, png), { message: "vision request failed: HTTP 400" });
+});

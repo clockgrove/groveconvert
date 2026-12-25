@@ -129,6 +129,17 @@ test("each gateway gets the video in its own form, with its own terms", { skip }
       part: { type: "video_url", video_url: { url } },
       terms: { chat_template_kwargs: { enable_thinking: false } },
     },
+    {
+      options: {
+        route: "cloudflare-ai-gateway",
+        accountId: account,
+        model: "google/gemini-3.5-flash",
+        retention: "provider-terms",
+      },
+      to: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1/chat/completions`,
+      part: { type: "image_url", image_url: { url } },
+      terms: {},
+    },
   ] as const;
   for (const { options: chosen, to, part, terms } of cases) {
     const { sent, options } = gateway(chosen);
@@ -143,7 +154,10 @@ test("each gateway gets the video in its own form, with its own terms", { skip }
     assert.deepEqual(rest, { model, temperature: 0, max_tokens: 16384, ...terms });
     const cloudflare = chosen.route === "cloudflare-ai-gateway";
     assert.equal(headers.get("cf-aig-collect-log"), cloudflare ? "false" : null);
-    assert.equal(headers.get("cf-aig-skip-cache"), cloudflare ? "true" : null);
+    assert.equal(
+      headers.get("cf-aig-skip-cache"),
+      cloudflare && !("retention" in chosen) ? "true" : null,
+    );
   }
   const { sent, options } = gateway({ retention: "provider-terms" });
   const doc = await convert(video, options);

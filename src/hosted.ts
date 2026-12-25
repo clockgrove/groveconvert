@@ -45,6 +45,17 @@ export interface HostedReply {
 /** Maps a failed reply to a specific error, or returns undefined to keep the default. */
 export type ReplyClassifier = (reply: HostedReply) => ConvertError | undefined;
 
+/** The message in a reply such as Cloudflare's, `{ "errors": [{ "message": "…" }] }`, which the SDKs do not read. */
+function saidIn(body: string | undefined): string | undefined {
+  try {
+    const said = (JSON.parse(body ?? "") as { errors?: { message?: unknown }[] } | null)
+      ?.errors?.[0]?.message;
+    return typeof said === "string" && said.trim() !== "" ? said : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Turns anything an SDK threw into a `ConvertError` with the key removed and no cause kept.
  * A 401 or 403 says the service refused the key named by `keyEnv`; `classify` maps other
@@ -81,7 +92,9 @@ export function hostedFailure(
   });
   if (specific)
     return new ConvertError(specific.code, redact(specific.message, key), specific.details);
-  const msg = e instanceof Error ? e.message : String(e);
+  const said = saidIn(body) ?? (e instanceof Error ? e.message : String(e));
+  // Over HTTP/2 a reply has no status text, which leaves an SDK's message empty.
+  const msg = said || (status === undefined ? "no reason given" : `HTTP ${status}`);
   return new ConvertError(
     "convert_failed",
     redact(`${converter} request failed: ${msg}`, key),
