@@ -257,7 +257,7 @@ It costs $0.20 for each hour of a recording ([ElevenLabs pricing](https://eleven
 
 A transcriber called with samples, such as the pieces from `audioChunks`, sends them as one WAV. A gap between two pieces is sent, and charged, as silence.
 
-`openRouterTranscriber` and `vercelAiGatewayTranscriber` have been tried against the live service, with short recordings and many models, and so has `cloudflareAiGatewayTranscriber` with its three models. `assemblyAiTranscriber` and `deepgramTranscriber` were built from the documentation and have not. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one instead of `elevenLabsTranscriber`, with its own `keyEnv`, and for the last three a `model`. `estimate` sends nothing.
+`openRouterTranscriber` and `vercelAiGatewayTranscriber` have been tried against the live service, with short recordings and many models, and so have `deepgramTranscriber` with `nova-3` and `cloudflareAiGatewayTranscriber` with its three models. `assemblyAiTranscriber` was built from the documentation and has not. Each takes the same `transcriptionConverter` as above, runs only when it is named, and sends the file out of your machine. Construct one instead of `elevenLabsTranscriber`, with its own `keyEnv`, and for the last three a `model`. `estimate` sends nothing.
 
 **AssemblyAI.** [`assemblyAiTranscriber`](https://www.assemblyai.com/docs/speech-to-text/pre-recorded-audio) uploads the file, asks for the transcript and checks every 3 seconds until it is ready or `timeoutMs` (10 minutes by default) passes, which gives `service_failed` with `timeout`. Use a key in `ASSEMBLYAI_API_KEY`.
 
