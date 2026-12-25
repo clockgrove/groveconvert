@@ -44,7 +44,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `attachment_not_converted`, `attachment_unreadable`, `max_attachment_depth`  | An attachment has no entry in `children`                          |
 | `rtf_body_unreadable`, `csv_parse_error`, `caption_parse_error`              | Part of the text is missing or doubtful                           |
 | `asset_over_limit`, `image_missing`, `page_not_rendered`                     | An asset's bytes, or a page sent to a vision model, are missing   |
-| `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata                 |
+| `frontmatter_invalid`, `frontmatter_value_dropped`                           | Some Markdown frontmatter did not become metadata; an invalid block stays in the text |
 | `no_article`                                                                 | The web page has no clear article, so all of it was converted. Tell the user, or treat the page as a list of links|
 | `no_audio`, `language_unsupported`                                           | A recording has no sound, or the speech model lacks its language  |
 | `times_uncertain` | The times that a model gave for a part of a video look wrong; do not cite them |

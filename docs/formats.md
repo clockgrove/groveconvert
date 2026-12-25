@@ -180,7 +180,7 @@ The input is parsed and written back with the fixed serializer, so its style cha
 - **Anchors:** `{ section }` as for word processing.
 - **Metadata** from YAML frontmatter: `title`; `author` or `authors`; `language` or `lang`; `date` or `created`; `modified`. Every other key with a string, number, boolean or string-list value goes to `properties`.
 - **Assets:** files embedded as `data:` URLs, as for [HTML](#html).
-- **Warnings:** `frontmatter_invalid` when the frontmatter is not a YAML mapping. `frontmatter_value_dropped` for a key whose value cannot be kept, such as a nested object. `script_removed`, `hidden_text_removed` and `unsafe_url_removed` as for HTML.
+- **Warnings:** `frontmatter_invalid` when the frontmatter is not a YAML mapping; the block then stays in the text. `frontmatter_value_dropped` for a key whose value cannot be kept, such as a nested object. `script_removed`, `hidden_text_removed` and `unsafe_url_removed` as for HTML.
 
 ## Email: EML, MSG
 

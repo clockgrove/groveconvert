@@ -88,14 +88,25 @@ test("the markdown fixture converts with metadata and anchors", async () => {
   assert.deepEqual(validate(canonicalDocumentSchema, doc), []);
 });
 
-test("invalid frontmatter is a warning, not an error", async () => {
-  const { doc } = await run("---\ntitle: [unclosed\n---\n\n# Heading\n");
-  assert.deepEqual(
-    doc.warnings.map((w) => w.code),
-    ["frontmatter_invalid"],
-  );
-  assert.equal(doc.metadata.title, "Heading");
-  assert.equal(doc.markdown, "# Heading\n");
+test("a block between two rules that is not frontmatter stays in the text, with a warning", async () => {
+  const cases: [string, string, string | undefined][] = [
+    ["title: [unclosed", "title: \\[unclosed", undefined],
+    ["Night falls on the [harbour].", "Night falls on the harbour.", undefined],
+    ["- a boat\n- a lamp", "- a boat\n- a lamp", undefined],
+    ["# Chapter one", "# Chapter one", "Chapter one"],
+  ];
+  for (const [block, text, title] of cases) {
+    const { doc } = await run(`---\n${block}\n---\n\nAfter.\n\n[harbour]: https://example.com/\n`);
+    assert.deepEqual(
+      doc.warnings.map((w) => w.code),
+      ["frontmatter_invalid"],
+    );
+    assert.equal(doc.metadata.title, title);
+    const plain = doc.markdown.replace(/\[harbour\](\[\]|\(.*?\))?/, "harbour");
+    assert.ok(plain.includes(`---\n\n${text}\n\n---\n\nAfter.\n`), doc.markdown);
+  }
+  const empty = await run("---\n\n---\n\nAfter.\n");
+  assert.deepEqual([empty.doc.markdown, empty.doc.warnings], ["After.\n", []]);
 });
 
 test("estimate reports bytes without converting", async () => {
