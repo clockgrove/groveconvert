@@ -52,7 +52,10 @@ function fencedBlocks(markdown: string): Block[] {
 }
 
 const blocks = fencedBlocks(read("README.md"));
-const hosted = fencedBlocks(read("docs/hosted.md"));
+const servicePages = fs
+  .readdirSync(path.join(repoRoot, "docs/hosted"))
+  .map((f) => `docs/hosted/${f}`);
+const hosted = ["docs/hosted.md", ...servicePages].flatMap((file) => fencedBlocks(read(file)));
 /** The recipes that show what they print: their scripts, and the output. */
 const recipes = fencedBlocks(read("docs/recipes.md")).filter(
   (b) =>
@@ -98,6 +101,28 @@ const claimed = [
   "sh", // npm install context.dev, and its key
   "js", // compare.mjs
 ];
+
+test("links between the README and the docs lead to a file and a heading that exist", () => {
+  const docs = fs.readdirSync(path.join(repoRoot, "docs"), { recursive: true, encoding: "utf8" });
+  for (const file of ["README.md", ...docs.map((f) => path.join("docs", f))]) {
+    if (!file.endsWith(".md")) continue;
+    const text = read(file).replace(/^```[\s\S]*?^```$/gm, "");
+    for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^https?:/.test(link as string)) continue;
+      const [target, hash] = (link as string).split("#");
+      const to = target ? path.join(path.dirname(file), target) : file;
+      assert.ok(fs.existsSync(path.join(repoRoot, to)), `${file}: ${link}`);
+      if (hash === undefined) continue;
+      const slugs = [...read(to).matchAll(/^#+ (.+)$/gm)].map((m) =>
+        (m[1] as string)
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}_\- ]/gu, "")
+          .replaceAll(" ", "-"),
+      );
+      assert.ok(slugs.includes(hash), `${file}: ${link}`);
+    }
+  }
+});
 
 test("every code block in the README is claimed by this test", () => {
   assert.deepEqual(

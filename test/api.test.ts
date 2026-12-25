@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -78,15 +78,16 @@ function declarations(file: Entry) {
   }
 }
 
-/** Checks a page's "Public declarations" against an entry point's, and returns those. */
-function checkPage(file: Entry, doc: string, exported: object) {
+/** Checks the "Public declarations" of an entry point's pages against its own, and returns those. */
+function checkPage(file: Entry, docs: string[], exported: object) {
   const { shapes, credentials } = declarations(file);
-  const page = readFileSync(join(root, doc), "utf8");
-  const section = page.split("## Public declarations\n")[1];
-  assert.ok(section);
-  const entries = [...section.matchAll(/^```ts\n([\s\S]*?)\n```$/gm)].flatMap((match) =>
-    match[1]?.split("\n\n"),
-  );
+  const entries = docs.flatMap((doc) => {
+    const section = readFileSync(join(root, doc), "utf8").split("## Public declarations\n")[1];
+    assert.ok(section, doc);
+    return [...section.matchAll(/^```ts\n([\s\S]*?)\n```$/gm)].flatMap((match) =>
+      match[1]?.split("\n\n"),
+    );
+  });
   const formatted = execFileSync(
     process.execPath,
     [
@@ -113,15 +114,19 @@ function checkPage(file: Entry, doc: string, exported: object) {
 }
 
 test("the media reference matches every export and its declaration", () => {
-  checkPage("media", "docs/media.md", media);
+  checkPage("media", ["docs/media.md"], media);
 });
 
 test("the capture reference matches every export and its declaration", () => {
-  checkPage("capture", "docs/capture.md", capture);
+  checkPage("capture", ["docs/capture.md"], capture);
 });
 
 test("the API reference matches every package export and its declaration", async (t) => {
-  const { shapes, credentials } = checkPage("index", "docs/api.md", groveconvert);
+  // The converters of the root entry point have their declarations on their own page.
+  const services = readdirSync(join(root, "docs/hosted"))
+    .map((name) => `docs/hosted/${name}`)
+    .filter((doc) => readFileSync(join(root, doc), "utf8").includes("## Public declarations\n"));
+  const { shapes, credentials } = checkPage("index", ["docs/api.md", ...services], groveconvert);
 
   await t.test("hosted factories take matching options and name credentials with Env", () => {
     const factories = [...shapes].filter(

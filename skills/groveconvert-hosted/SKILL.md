@@ -113,7 +113,7 @@ try {
 
 `retention: "provider-terms"` states that the user accepts the service's own terms. Most factories refuse to construct without it. Add it only for a service the user chose, and tell them what it means.
 
-Only `visionConverter` and `videoConverter`, by default, `openRouterTranscriber`, `vercelAiGatewayTranscriber`, `cloudflareAiGatewayTranscriber` with `@cf/openai/whisper-large-v3-turbo` only, `deepgramTranscriber` with `retention: "zero"`, and `elevenLabsTranscriber`, for an enterprise account, can ask for zero data retention. `assemblyAiTranscriber` cannot: `retention: "zero"` fails at construction. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. On its `"cloudflare-ai-gateway"` route only models whose id starts with `@cf/` can have zero retention; any other fails at construction with `invalid_input` and `details.option: "retention"`. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
+`visionConverter` and `videoConverter` ask for zero data retention by default. For any other factory, its entry in [references/services.md](references/services.md) says whether `retention: "zero"` works; where it does not, construction or the call fails. If `visionConverter` fails with `unavailable` and `details.reason: "no_zdr_host"`, the model has no such host: choose another model. On its `"cloudflare-ai-gateway"` route only models whose id starts with `@cf/` can have zero retention; any other fails at construction with `invalid_input` and `details.option: "retention"`. Do not switch to `"provider-terms"` to get past the error unless the user agrees.
 
 ## When it fails
 
