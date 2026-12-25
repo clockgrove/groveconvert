@@ -111,7 +111,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 
 ## AssemblyAI
 
-No package to install. For audio and video. Built from the documentation and not tried against the live service.
+No package to install. For audio and video. Tried against the live service.
 
 ```js
 // assemblyai.mjs
@@ -129,7 +129,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 
 ## Deepgram
 
-No package to install. For audio and video. Built from the documentation and not tried against the live service.
+No package to install. For audio and video. Tried against the live service.
 
 ```js
 // deepgram.mjs
