@@ -1,6 +1,6 @@
 # Audio and video
 
-`@clockgrove/groveconvert/media` transcribes speech, decodes audio and picks out video frames on your machine. It opens a connection in two cases only: when you call `installSpeechModel` to download a model, and when you choose a hosted service, to [transcribe](#transcribe-with-a-hosted-service) or to [describe a video](hosted.md#describe-a-video).
+`@clockgrove/groveconvert/media` transcribes speech, decodes audio and picks out video frames on your machine. It opens a connection in two cases only: when you call `installSpeechModel` to download a model, and when you choose a hosted service, to [transcribe](#transcribe-with-a-hosted-service) or to [describe a video](hosted/video.md).
 
 - [What you need](#what-you-need)
 - [Choose a function](#choose-a-function)
@@ -42,19 +42,19 @@ An uncompressed WAV with a sample rate from 40 Hz to 2 MHz is read without FFmpe
 
 ## Choose a function
 
-| You want                                                               | Use                                                                                         |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| A recording as a [document](format.md), to chunk, cite and search      | `transcriptionConverter`, passed to `convert`                                               |
-| Only the words and their times, such as for subtitles                  | `transcribe`                                                                                |
-| To transcribe audio you already hold as samples                        | The transcriber's own `transcribe`                                                          |
-| Captions as plain text                                                 | `parseCaptions`; for a document, pass the caption file to `convert`                         |
-| All the samples at once, for a short file                              | `decodeAudio`, at 4 bytes of memory for each sample                                         |
-| The samples piece by piece, for a long file                            | `audioChunks`                                                                               |
-| Pictures of what a video shows                                         | `videoFrames`; as assets of the document, `transcriptionConverter`'s `frames`               |
-| What a video shows, in words, with its on-screen text                  | [`videoConverter`](hosted.md#describe-a-video), which sends the video to a model you choose |
-| The length, codecs and picture size                                    | `probeMedia`, which decodes nothing                                                         |
-| A file's type, an image's size or a recording's length, without FFmpeg | `readHeader`                                                                                |
-| Only whether a file is audio or video, by name when you have no bytes  | `mediaKind`                                                                                 |
+| You want                                                               | Use                                                                              |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| A recording as a [document](format.md), to chunk, cite and search      | `transcriptionConverter`, passed to `convert`                                    |
+| Only the words and their times, such as for subtitles                  | `transcribe`                                                                     |
+| To transcribe audio you already hold as samples                        | The transcriber's own `transcribe`                                               |
+| Captions as plain text                                                 | `parseCaptions`; for a document, pass the caption file to `convert`              |
+| All the samples at once, for a short file                              | `decodeAudio`, at 4 bytes of memory for each sample                              |
+| The samples piece by piece, for a long file                            | `audioChunks`                                                                    |
+| Pictures of what a video shows                                         | `videoFrames`; as assets of the document, `transcriptionConverter`'s `frames`    |
+| What a video shows, in words, with its on-screen text                  | [`videoConverter`](hosted/video.md), which sends the video to a model you choose |
+| The length, codecs and picture size                                    | `probeMedia`, which decodes nothing                                              |
+| A file's type, an image's size or a recording's length, without FFmpeg | `readHeader`                                                                     |
+| Only whether a file is audio or video, by name when you have no bytes  | `mediaKind`                                                                      |
 
 `convert` takes bytes. The functions here also take `{ path }`, which never reads the whole file into memory.
 

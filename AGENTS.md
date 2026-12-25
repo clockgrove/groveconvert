@@ -1,6 +1,6 @@
 # GroveConvert
 
-Converts files to canonical markdown and metadata for search and agents. Published as `@clockgrove/groveconvert`. Entry points: `convert` (`src/convert.ts`), the converters (`src/converters/`), the command (`src/cli.ts`) and its MCP server (`src/mcp.ts`), the format's types (`src/document.ts`) and JSON Schema (`src/schema.ts`). User docs: `README.md`, `docs/api.md`, `docs/formats.md`, `docs/format.md`, `docs/hosted.md`, `docs/recipes.md`, `docs/cli.md`. Agent skills for users of the package: `skills/`.
+Converts files to canonical markdown and metadata for search and agents. Published as `@clockgrove/groveconvert`. Entry points: `convert` (`src/convert.ts`), the converters (`src/converters/`), the command (`src/cli.ts`) and its MCP server (`src/mcp.ts`), the format's types (`src/document.ts`) and JSON Schema (`src/schema.ts`). User docs: `README.md`, `docs/api.md`, `docs/formats.md`, `docs/format.md`, `docs/hosted.md` with a page for each service in `docs/hosted/`, `docs/recipes.md`, `docs/cli.md`. Agent skills for users of the package: `skills/`.
 
 ## Commands
 
