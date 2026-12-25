@@ -31,19 +31,20 @@ const dateText = (value: unknown): string | undefined =>
       ? toRfc3339(value)
       : undefined;
 
-function readFrontmatter(source: string, warnings: Warning[]): Metadata {
+/** Undefined, with a warning, when the block is not frontmatter but text between two rules. */
+function readFrontmatter(source: string, warnings: Warning[]): Metadata | undefined {
   const metadata: Metadata = {};
   let data: unknown;
   try {
     data = parse(source, { maxAliasCount: 10, customTags: [], schema: "core" });
   } catch {
     warnings.push({ code: "frontmatter_invalid", message: "The frontmatter is not valid YAML." });
-    return metadata;
+    return undefined;
   }
-  if (data === null || data === undefined) return metadata;
-  if (typeof data !== "object" || Array.isArray(data)) {
+  if (source.trim() === "") return metadata;
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
     warnings.push({ code: "frontmatter_invalid", message: "The frontmatter is not a mapping." });
-    return metadata;
+    return undefined;
   }
   const properties: Record<string, string | number | boolean | string[]> = {};
   for (const [key, value] of Object.entries(data)) {
@@ -75,9 +76,20 @@ function readFrontmatter(source: string, warnings: Warning[]): Metadata {
   return metadata;
 }
 
+function parseMarkdown(text: string, withFrontmatter: boolean) {
+  return fromMarkdown(text, {
+    extensions: [gfm(), math(), ...(withFrontmatter ? [frontmatter(["yaml"])] : [])],
+    mdastExtensions: [
+      gfmFromMarkdown(),
+      mathFromMarkdown(),
+      ...(withFrontmatter ? [frontmatterFromMarkdown(["yaml"])] : []),
+    ],
+  });
+}
+
 export const markdownConverter: Converter = {
   id: "markdown",
-  revision: "4",
+  revision: "5",
   accepts: [mediaType],
   leavesMachine: false,
   paid: false,
@@ -92,15 +104,21 @@ export const markdownConverter: Converter = {
   async convert(input: ConverterInput): Promise<ConverterResult> {
     try {
       const text = decodeText(input.bytes, input.hints.encoding);
-      const tree = fromMarkdown(text, {
-        extensions: [gfm(), math(), frontmatter(["yaml"])],
-        mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown(), frontmatterFromMarkdown(["yaml"])],
-      });
+      let tree = parseMarkdown(text, true);
       const warnings: Warning[] = [];
       let metadata: Metadata = {};
       const yamlNode = tree.children.find((c) => c.type === "yaml");
-      if (yamlNode) metadata = readFrontmatter(yamlNode.value, warnings);
-      tree.children = tree.children.filter((c) => c.type !== "yaml");
+      if (yamlNode) {
+        const read = readFrontmatter(yamlNode.value, warnings);
+        if (read) {
+          metadata = read;
+          tree.children = tree.children.filter((c) => c !== yamlNode);
+        } else {
+          // The empty line keeps the closing rule from making the text above it a heading.
+          const close = text.lastIndexOf("---", yamlNode.position?.end.offset);
+          tree = parseMarkdown(`${text.slice(0, close)}\n${text.slice(close)}`, false);
+        }
+      }
       warnings.push(...readRawHtml(tree));
       if (!metadata.title) {
         const h1 = tree.children.find((c) => c.type === "heading" && c.depth === 1);
