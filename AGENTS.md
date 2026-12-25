@@ -19,6 +19,6 @@ Converts files to canonical markdown and metadata for search and agents. Publish
 - A converter that sends content off the machine runs only when the caller names it, with its key from a named environment variable.
 - Input is untrusted: limits on bytes, pages and inflated size; no macros, scripts or external references; conversion runs with a timeout.
 - A feature offered through one AI gateway is offered through all three: Vercel, OpenRouter and Cloudflare.
-- Every issue goes through `pendulum file-issue` with a native type, one priority label and `--labels pendulum:objective,pendulum:draft`; only a very small fix goes without those two. Every pull request closes an issue (`Fixes #N`).
+- Every issue goes through `pendulum file-issue` with a native type, one priority label and `--labels pendulum:objective,pendulum:draft`; only a very small fix goes without those two. Whoever files one starts it with `pendulum start` in the same turn, or says in its first line what it waits for. Objectives run in the local loop, `pendulum serve`. Every pull request closes an issue (`Fixes #N`).
 - Docs state what holds now. A change to the API, a converter's output, the types or the schema updates the matching doc, the skills in `skills/` and their examples in the same pull request.
 - A change adds no entry to a file that unrelated changes also add to when the item can carry it itself. A list that must exist is sorted and checked against what it lists.
