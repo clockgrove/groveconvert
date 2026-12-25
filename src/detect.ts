@@ -2,7 +2,7 @@ import { fileTypeFromBuffer } from "file-type";
 import type { Hints } from "./converter.ts";
 import { readCfb } from "./cfb.ts";
 import { ConvertError } from "./errors.ts";
-import { decodeText } from "./text.ts";
+import { decodeText, isUtf8 } from "./text.ts";
 import { zipEntryNames } from "./zip.ts";
 
 const T = {
@@ -125,6 +125,14 @@ const extensions: Record<string, string> = {
 // biome-ignore lint/suspicious/noControlCharactersInRegex: finding them is the point
 const control = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/g;
 
+/**
+ * Files made of text that are still what their signature says. Each marker is longer than a few letters, and no
+ * ordinary text opens with one: PDF, RTF, PostScript, bzip2, a Unix archive, a PGP message, a registry export
+ * and a text STL model.
+ */
+const textSignature =
+  /^(?:%PDF-|\{\\rtf|%!PS|BZh[1-9]1AY&SY|!<arch>\n|-----BEGIN PGP MESSAGE-----|REGEDIT4\r\n|Windows Registry Editor Version 5\.00\r\n|solid [^\n]*\n\s*facet normal )/;
+
 const binaryExtensions = new Set(
   "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip tar gz tgz mp3 mp4 wav m4a m4b m4v mov aac aif aiff amr flac ogg oga opus ogv caf wma wmv webm mkv mka avi flv mpg mpeg m2ts 3gp".split(
     " ",
@@ -200,6 +208,38 @@ function isText(bytes: Uint8Array, encoding?: string): string | undefined {
   return text.slice(0, 8192).includes("\0") ? undefined : text;
 }
 
+/** About one in nine random bytes is a control character, so one in twenty is too many for a text. A short text may still hold one. */
+function tooManyControls(head: string): boolean {
+  const strays = head.match(control)?.length ?? 0;
+  return strays * (strays === 1 ? 10 : 20) > head.length;
+}
+
+/**
+ * Whether bytes that open with a binary format's signature are a text all the same. Many signatures are a few
+ * letters that a text can hold in the same place, such as `BM` or a `G` at bytes 0 and 188. The binary formats
+ * have a zero byte or a control character near the start, or bytes that no encoding reads as text.
+ */
+function isTextDespiteSignature(bytes: Uint8Array, encoding?: string): boolean {
+  const most = 8192;
+  let end = Math.min(bytes.length, most);
+  // Do not cut a UTF-8 character, which has at most three bytes after its first.
+  for (let i = 0; i < 3 && ((bytes[end] ?? 0) & 0xc0) === 0x80; i++) end--;
+  const utf8 = bytes.subarray(0, end);
+  if (isUtf8(utf8) && !utf8.includes(0)) {
+    const text = decodeText(utf8);
+    if (textSignature.test(text)) return false;
+    return text.slice(0, 32).search(control) < 0 && !tooManyControls(text);
+  }
+  // Any bytes can be read in some other encoding, so such a text may hold nothing that is not a character.
+  return [encoding, undefined].some((label) => {
+    let text = decodeText(bytes.subarray(0, most), label);
+    // The cut may split the last character.
+    if (bytes.length > most) text = text.slice(0, -1);
+    const alien = /[\x80-\x9f\p{Cn}\p{Co}\uFFFD]/u;
+    return !textSignature.test(text) && text.search(control) < 0 && !alien.test(text);
+  });
+}
+
 function sniff(text: string): string | undefined {
   const head = text.replace(/^\uFEFF/, "").trimStart();
   if (head.startsWith("WEBVTT")) return "text/vtt";
@@ -218,14 +258,18 @@ function sniff(text: string): string | undefined {
   return undefined;
 }
 
-/** Media type from the bytes (PDF, RTF, Office, legacy Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, HEIC and HEIF, and audio and video such as WAV, MP3, M4A, MP4, MOV and WebM); the extension and hint only decide among text formats, which include SVG; a text with neither is `text/plain`. Throws `unsupported_media` naming the type. */
+/** Media type from the bytes (PDF, RTF, Office, legacy Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, HEIC and HEIF, and audio and video such as WAV, MP3, M4A, MP4, MOV and WebM); a text that only happens to open with a few letters of a signature stays a text; the extension and hint only decide among text formats, which include SVG; a text with neither is `text/plain`. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
   name?: string,
   hints?: Hints,
 ): Promise<string> {
   const found = await fileTypeFromBuffer(bytes);
-  const mime = found && (sameType[found.mime] ?? found.mime);
+  const signed = found && (sameType[found.mime] ?? found.mime);
+  const mime =
+    signed && !isTextual(signed) && isTextDespiteSignature(bytes, hints?.encoding)
+      ? undefined
+      : signed;
   if (mime === "application/pdf" || startsWith(bytes, "%PDF-")) return "application/pdf";
   if (startsWith(bytes, "{\\rtf") || mime === "application/rtf") return "application/rtf";
   const cfb = startsWith(bytes, "\xD0\xCF\x11\xE0");
@@ -237,7 +281,7 @@ export async function detectMediaType(
   if (mime === "application/x-tar" || mime === "application/gzip") return mime;
 
   const text = isText(bytes, hints?.encoding);
-  const textish = mime === undefined || mime.startsWith("text/") || /xml|json/.test(mime);
+  const textish = mime === undefined || isTextual(mime);
   if (!textish || text === undefined) throw unsupported(mime ?? "application/octet-stream");
 
   const ext = name?.split(".").pop()?.toLowerCase();
@@ -247,13 +291,7 @@ export async function detectMediaType(
   if (hinted && textTypes.has(hinted)) return hinted;
   const sniffed = sniff(text);
   if (sniffed) return sniffed;
-  // About one in nine random bytes is a control character, so one in twenty is too many for a text. A short
-  // text may still hold one.
-  const head = text.slice(0, 8192);
-  const strays = head.match(control)?.length ?? 0;
-  if (strays * (strays === 1 ? 10 : 20) > head.length) {
-    throw unsupported("application/octet-stream");
-  }
+  if (tooManyControls(text.slice(0, 8192))) throw unsupported("application/octet-stream");
   // A known binary extension on something else means a damaged file, not a text.
   if (ext && binaryExtensions.has(ext)) throw unsupported("application/octet-stream");
   if (/^<\?xml\s/.test(text.trimStart())) return "application/xml";
@@ -263,6 +301,11 @@ export async function detectMediaType(
 function startsWith(bytes: Uint8Array, s: string): boolean {
   for (let i = 0; i < s.length; i++) if (bytes[i] !== s.charCodeAt(i)) return false;
   return true;
+}
+
+/** `openxmlformats` types hold "xml" too, but `isZipMime` takes those first. */
+function isTextual(mime: string): boolean {
+  return mime.startsWith("text/") || /xml|json/.test(mime);
 }
 
 function isZipMime(mime: string): boolean {

@@ -64,6 +64,10 @@ function strictUtf8(bytes: Uint8Array): string | undefined {
   }
 }
 
+export function isUtf8(bytes: Uint8Array): boolean {
+  return strictUtf8(bytes) !== undefined;
+}
+
 /**
  * Decodes text bytes: a BOM wins, then the `encoding` hint, then UTF-16 without a BOM, then strict
  * UTF-8, then the detected legacy encoding.
