@@ -82,6 +82,9 @@ export interface WavFormat {
   dataBytes: number;
 }
 
+/** Below the first, a rate holds no sound that can be heard; no recorder comes near the second. */
+const RATES = [40, 2_000_000] as const;
+
 /** A WAV's layout; undefined when it holds a compressed or unusual sample format, which FFmpeg may read. */
 export async function readWavFormat(file: Reader): Promise<WavFormat | undefined> {
   let format: Omit<WavFormat, "dataStart" | "dataBytes"> | undefined;
@@ -108,6 +111,9 @@ export async function readWavFormat(file: Reader): Promise<WavFormat | undefined
       if (channels < 1 || sampleRate < 1) {
         throw decodeFailed("The WAV file has no channels or no sample rate");
       }
+      if (sampleRate < RATES[0] || sampleRate > RATES[1]) {
+        throw decodeFailed(`The WAV file gives ${sampleRate} Hz as its sample rate`);
+      }
       const codec = `pcm_${float ? "f" : bits === 8 ? "u" : "s"}${bits}${bits === 8 ? "" : "le"}`;
       format = { codec, sampleRate, channels, bits, float };
     } else if (tag(head, 0) === "data") {
@@ -123,17 +129,17 @@ export async function readWavFormat(file: Reader): Promise<WavFormat | undefined
 }
 
 const READ_FRAMES = 1 << 16;
+/** The most bytes read at once, unless one frame is larger. */
+const READ_BYTES = 1 << 22;
 
 /** The samples of a WAV, mixed to mono, in pieces. */
 export async function* readWav(file: Reader, f: WavFormat): AsyncGenerator<Float32Array> {
   const width = f.bits / 8;
   const frame = width * f.channels;
   const total = Math.floor(f.dataBytes / frame);
+  const most = Math.max(1, Math.min(READ_FRAMES, Math.floor(READ_BYTES / frame)));
   for (let done = 0; done < total; ) {
-    const b = await file.read(
-      f.dataStart + done * frame,
-      Math.min(READ_FRAMES, total - done) * frame,
-    );
+    const b = await file.read(f.dataStart + done * frame, Math.min(most, total - done) * frame);
     const frames = Math.floor(b.length / frame);
     if (frames === 0) return;
     const view = new DataView(b.buffer, b.byteOffset, b.length);

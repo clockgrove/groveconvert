@@ -109,6 +109,30 @@ test("a damaged WAV fails to decode, and a compressed one asks for FFmpeg", asyn
   );
 });
 
+test("a WAV header is checked before decoding", async () => {
+  for (const rate of [1, 39, 2_000_001, 0xffffffff]) {
+    const bytes = wav({ rate, bits: 16, data: new Uint8Array(200) });
+    const refused = { code: "convert_failed", message: new RegExp(`${rate} Hz`) };
+    await assert.rejects(decodeAudio({ bytes }, { sampleRate: 16000 }), refused);
+    await assert.rejects(probeMedia({ bytes }), refused);
+  }
+});
+
+test("a WAV is resampled in steps, and a signal is heard between them", async () => {
+  const samples = new Float32Array(60_000).fill(0.5);
+  const bytes = encodeWav({ samples, sampleRate: 40 });
+  const part = await decodeAudio({ bytes }, { sampleRate: 48000, maxS: 10 });
+  assert.equal(part.samples.length, 480_000);
+  near(part.samples.subarray(400_000, 400_002), [0.5, 0.5]);
+  const all = { sampleRate: 48000, chunkS: 1, maxBytes: 2 ** 40, signal: AbortSignal.timeout(20) };
+  await assert.rejects(
+    async () => {
+      for await (const c of audioChunks({ bytes }, all)) assert.equal(c.samples.length, 48000);
+    },
+    { name: "TimeoutError" },
+  );
+});
+
 test("encodeWav writes what decodeAudio reads, and clips", async () => {
   const bytes = encodeWav({ samples: Float32Array.of(-2, -0.5, 0, 0.5, 2), sampleRate: 8000 });
   const { samples } = await decodeAudio({ bytes }, { sampleRate: 8000 });
