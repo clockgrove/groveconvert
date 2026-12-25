@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, resolve, isAbsolute } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ConvertError, convert, defaultLimits } from "../src/index.ts";
 import {
@@ -83,22 +84,38 @@ async function readCached(path: string, entry: ManifestEntry): Promise<Uint8Arra
   return undefined;
 }
 
+/** Downloads a file; a server that is busy or a connection that fails gets four more tries. */
+async function download(url: string, waitMs: number): Promise<Uint8Array> {
+  for (let tries = 1; ; tries++) {
+    let again = true;
+    try {
+      const response = await fetch(url, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(downloadTimeoutMs),
+      });
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
+      await response.body?.cancel();
+      again = response.status === 429 || response.status >= 500;
+      throw new Error(`HTTP ${response.status}`);
+    } catch (e) {
+      if (!again || tries === 5) {
+        throw new Error(`download failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    await sleep(waitMs * 2 ** tries);
+  }
+}
+
 /** The verified bytes of an entry, from the cache or downloaded into it; throws with the reason. */
-export async function fetchEntry(entry: ManifestEntry, cache: string): Promise<Uint8Array> {
+export async function fetchEntry(
+  entry: ManifestEntry,
+  cache: string,
+  waitMs = 1000,
+): Promise<Uint8Array> {
   const path = join(cache, entry.sha256);
   const cached = await readCached(path, entry);
   if (cached) return cached;
-  let bytes: Uint8Array;
-  try {
-    const response = await fetch(entry.url, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(downloadTimeoutMs),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    bytes = new Uint8Array(await response.arrayBuffer());
-  } catch (e) {
-    throw new Error(`download failed: ${e instanceof Error ? e.message : String(e)}`);
-  }
+  const bytes = await download(entry.url, waitMs);
   const problem = verifyBytes(entry, bytes);
   if (problem) throw new Error(problem);
   const temp = `${path}.${process.pid}.tmp`;

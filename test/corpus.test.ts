@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
   acceptedMediaTypes,
@@ -11,7 +13,7 @@ import {
   type Outcome,
   validateManifest,
 } from "../corpus/check.ts";
-import { cacheDir, insideRepository, verifyBytes } from "../corpus/run.ts";
+import { cacheDir, fetchEntry, insideRepository, verifyBytes } from "../corpus/run.ts";
 import { ConvertError } from "../src/errors.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
@@ -257,4 +259,24 @@ test("the corpus cache lies outside the repository and files are verified by sha
     verifyBytes(file, new TextEncoder().encode("abd")) ?? "",
     /^sha256 mismatch: got [0-9a-f]{64}$/,
   );
+});
+
+test("a download is tried again when the server is busy, and not when the file is gone", async (t) => {
+  const cache = mkdtempSync(join(tmpdir(), "corpus-"));
+  t.after(() => rmSync(cache, { recursive: true, force: true }));
+  const body = Buffer.from("hello");
+  const sha256 = createHash("sha256").update(body).digest("hex");
+  const file = entry({ sha256, size: body.length }) as unknown as ManifestEntry;
+  let answers: number[] = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    const status = answers.shift() ?? 200;
+    return new Response(status === 200 ? body : "", { status });
+  });
+  answers = [404];
+  await assert.rejects(fetchEntry(file, cache, 0), /download failed: HTTP 404/);
+  answers = [503, 503, 503, 503, 503, 200];
+  await assert.rejects(fetchEntry(file, cache, 0), /download failed: HTTP 503/);
+  assert.deepEqual(answers, [200]);
+  answers = [503, 429];
+  assert.deepEqual(Buffer.from(await fetchEntry(file, cache, 0)), body);
 });
