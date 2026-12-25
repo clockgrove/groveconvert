@@ -169,8 +169,6 @@ test("no text is taken for a binary format by a few signature letters in it", as
 test("signature letters in UTF-16 text, in text of other encodings and in short or cut text stay text", async () => {
   const utf16 = (s: string) => Buffer.from(s, "utf16le");
   const at = (i: number, s = prose) => `${s.slice(0, i)}G${s.slice(i + 1)}`;
-  const progress =
-    "GIF conversion 10%\b\b\b20%, then on to the next of the files that are left to read\n";
   // `G` at bytes 0 and 188, and after a byte order mark at bytes 4 and 196.
   const cases: [string, Uint8Array][] = [
     ["UTF-16LE", utf16(at(94, at(0)))],
@@ -185,8 +183,6 @@ test("signature letters in UTF-16 text, in text of other encodings and in short 
     ["the same, one byte on", Buffer.from(`BMW${"東京".repeat(4000)}`)],
     ["short Latin-1, a guess for any detector", Buffer.from("GIF résumé", "latin1")],
     ["short Cyrillic in code page 866", Buffer.from([0x42, 0x4d, 0x20, 0x90, 0x80, 0x87])],
-    ["a progress log", Buffer.from(progress)],
-    ["a progress log in Latin-1", Buffer.from(`${progress}déjà lu\n`, "latin1")],
     ["a stray control character", Buffer.from(`${issueText}\x07${issueText}`)],
   ];
   for (const [label, bytes] of cases) {
@@ -217,10 +213,25 @@ test("a format that is itself written as text keeps its type", async () => {
     await assert.rejects(detectMediaType(Buffer.from(text)), { details: { mediaType: type } });
   }
   assert.equal(await detectMediaType(Buffer.from("%PDF-1.7\n%%EOF\n"), "a.txt"), "application/pdf");
+});
+
+test("an AMR stream of no-data frames is audio/amr", async () => {
   // Only no-data frames, each the character `|`.
   for (const header of ["#!AMR\n", "#!AMR-WB\n"]) {
     const stream = Buffer.from(header + "|".repeat(100));
     assert.equal(await detectMediaType(stream), "audio/amr");
     assert.equal(await detectMediaType(stream, "a.amr"), "audio/amr");
+  }
+});
+
+test("a progress log that opens with signature letters stays text", async () => {
+  const progress =
+    "GIF conversion 10%\b\b\b20%, then on to the next of the files that are left to read\n";
+  for (const bytes of [Buffer.from(progress), Buffer.from(`${progress}déjà lu\n`, "latin1")]) {
+    assert.equal(await detectMediaType(bytes), "text/plain");
+    assert.equal(
+      await detectMediaType(bytes, undefined, { mediaType: "text/plain" }),
+      "text/plain",
+    );
   }
 });
