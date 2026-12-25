@@ -73,7 +73,7 @@ const rows: Row[] = [
   {
     file: "markdown/report.mdown",
     type: T.md,
-    converter: "markdown@4",
+    converter: "markdown@5",
     slices: [
       [{ section: "Quarterly report" }, "# Quarterly report"],
       [
