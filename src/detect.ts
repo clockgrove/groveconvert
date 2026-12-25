@@ -2,7 +2,7 @@ import { fileTypeFromBuffer } from "file-type";
 import type { Hints } from "./converter.ts";
 import { readCfb } from "./cfb.ts";
 import { ConvertError } from "./errors.ts";
-import { decodeText, isUtf8 } from "./text.ts";
+import { decodeText } from "./text.ts";
 import { zipEntryNames } from "./zip.ts";
 
 const T = {
@@ -126,12 +126,24 @@ const extensions: Record<string, string> = {
 const control = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f]/g;
 
 /**
- * Files made of text that are still what their signature says. Each marker is longer than a few letters, and no
- * ordinary text opens with one: PDF, RTF, PostScript, bzip2, a Unix archive, a PGP message, a registry export
- * and a text STL model.
+ * How a file that is made of text, but is still what its signature says, goes on after the few letters that
+ * `file-type` looks at. No ordinary text opens like this.
  */
-const textSignature =
-  /^(?:%PDF-|\{\\rtf|%!PS|BZh[1-9]1AY&SY|!<arch>\n|-----BEGIN PGP MESSAGE-----|REGEDIT4\r\n|Windows Registry Editor Version 5\.00\r\n|solid [^\n]*\n\s*facet normal )/;
+const writtenAsText = [
+  /^!<arch>\n/,
+  // An AMR stream may hold only no-data frames, each the character `|`.
+  /^#!AMR(?:-WB)?\n/,
+  // PostScript has `%!` alone on its line, or a known word after it, or drawing operators further on.
+  /^%!(?: ?PS-|PS|Adobe|FontType|[ \t]*[\r\n])/,
+  /^%![\s\S]*\b(?:findfont|gsave|lineto|moveto|setfont|showpage)\b/,
+  /^%PDF-/,
+  /^-----BEGIN PGP MESSAGE-----/,
+  /^BZh[1-9]1AY&SY/,
+  /^REGEDIT4\r\n/,
+  /^Windows Registry Editor Version 5\.00\r\n/,
+  /^solid [^\r\n]*[\r\n]\s*(?:facet\s+normal|endsolid)\s/i,
+  /^\{\\rtf/,
+];
 
 const binaryExtensions = new Set(
   "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip tar gz tgz mp3 mp4 wav m4a m4b m4v mov aac aif aiff amr flac ogg oga opus ogv caf wma wmv webm mkv mka avi flv mpg mpeg m2ts 3gp".split(
@@ -217,26 +229,23 @@ function tooManyControls(head: string): boolean {
 /**
  * Whether bytes that open with a binary format's signature are a text all the same. Many signatures are a few
  * letters that a text can hold in the same place, such as `BM` or a `G` at bytes 0 and 188. The binary formats
- * have a zero byte or a control character near the start, or bytes that no encoding reads as text.
+ * have a zero byte or many control characters near the start.
  */
 function isTextDespiteSignature(bytes: Uint8Array, encoding?: string): boolean {
-  const most = 8192;
-  let end = Math.min(bytes.length, most);
-  // Do not cut a UTF-8 character, which has at most three bytes after its first.
-  for (let i = 0; i < 3 && ((bytes[end] ?? 0) & 0xc0) === 0x80; i++) end--;
-  const utf8 = bytes.subarray(0, end);
-  if (isUtf8(utf8) && !utf8.includes(0)) {
-    const text = decodeText(utf8);
-    if (textSignature.test(text)) return false;
-    return text.slice(0, 32).search(control) < 0 && !tooManyControls(text);
-  }
-  // Any bytes can be read in some other encoding, so such a text may hold nothing that is not a character.
+  const head = bytes.subarray(0, 8192);
+  const isFormat = (text: string) => writtenAsText.some((format) => format.test(text));
+  // Every encoding but UTF-16 keeps control characters as they are, so there is no need to know which one it
+  // is: for a short text that is only a guess.
+  const latin = new TextDecoder("latin1").decode(head);
+  if (isFormat(latin.replace(/^\xEF\xBB\xBF/, ""))) return false;
+  if (!head.includes(0) && !tooManyControls(latin)) return true;
+  // UTF-16. Any bytes can be read as that, so it may hold nothing that is not a character.
   return [encoding, undefined].some((label) => {
-    let text = decodeText(bytes.subarray(0, most), label);
+    let text = decodeText(head, label);
     // The cut may split the last character.
-    if (bytes.length > most) text = text.slice(0, -1);
-    const alien = /[\x80-\x9f\p{Cn}\p{Co}\uFFFD]/u;
-    return !textSignature.test(text) && text.search(control) < 0 && !alien.test(text);
+    if (bytes.length > head.length) text = text.slice(0, -1);
+    const alien = /[\0\x80-\x9f\p{Cn}\p{Co}\uFFFD]/u;
+    return !isFormat(text) && !alien.test(text) && !tooManyControls(text);
   });
 }
 

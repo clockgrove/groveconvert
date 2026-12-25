@@ -54,6 +54,7 @@ test("a real MPEG transport stream is video/mp2t with and without a name", { ski
 const signatures: [type: string, ...parts: [at: number, letters: string][]][] = [
   ["application/dicom", [128, "DICM"]],
   ["application/lzip", [0, "LZIP"]],
+  ["application/ogg", [0, "OggS"]],
   ["application/pdf", [0, "%PDF"]],
   ["application/postscript", [0, "%!"]],
   ["application/vnd.apache.parquet", [0, "PAR1"]],
@@ -92,57 +93,58 @@ const signatures: [type: string, ...parts: [at: number, letters: string][]][] = 
   ["audio/ape", [0, "MAC "]],
   ["audio/flac", [0, "fLaC"]],
   ["audio/midi", [0, "MThd"]],
+  ["audio/mp4", [4, "ftypM4B "]],
   ["audio/mpeg", [0, "ID3"]],
+  ["audio/ogg", [0, "OggS"], [28, "Speex  "]],
+  ["audio/ogg; codecs=opus", [0, "OggS"], [28, "OpusHead"]],
   ["audio/qcelp", [0, "RIFF"], [8, "QLCM"]],
   ["audio/wav", [0, "RIFF"], [8, "WAVE"]],
   ["audio/wavpack", [0, "wvpk"]],
   ["audio/x-dff", [0, "FRM8"], [12, "DSD "]],
   ["audio/x-dsf", [0, "DSD "]],
   ["audio/x-it", [0, "IMPM"]],
+  ["audio/x-m4a", [4, "ftypM4A "]],
   ["audio/x-musepack", [0, "MP+"]],
   ["audio/x-musepack", [0, "MPCK"]],
   ["audio/x-s3m", [44, "SCRM"]],
   ["audio/x-voc", [0, "Creative Voice File"]],
   ["audio/x-xm", [0, "Extended Module:"]],
-  ["application/ogg", [0, "OggS"]],
-  ["audio/ogg", [0, "OggS"], [28, "Speex  "]],
-  ["audio/ogg; codecs=opus", [0, "OggS"], [28, "OpusHead"]],
   ["font/collection", [0, "ttcf"]],
+  ["font/woff", [0, "wOFFOTTO"]],
+  ["font/woff2", [0, "wOF2OTTO"]],
+  ["image/avif", [4, "ftypavif"]],
   ["image/bmp", [0, "BM"]],
   ["image/flif", [0, "FLIF"]],
   ["image/gif", [0, "GIF"]],
+  ["image/heic", [4, "ftypheic"]],
+  ["image/heic-sequence", [4, "ftyphevc"]],
+  ["image/heif", [4, "ftypmif1"]],
+  ["image/heif-sequence", [4, "ftypmsf1"]],
   ["image/icns", [0, "icns"]],
   ["image/vnd.adobe.photoshop", [0, "8BPS"]],
   ["image/vnd.dwg", [0, "AC1015"]],
   ["image/webp", [0, "RIFF"], [8, "WEBP"]],
+  ["image/x-canon-cr3", [4, "ftypcrx "]],
   ["image/x-fujifilm-raf", [0, "FUJIFILMCCD-RAW"]],
   ["image/x-xcf", [0, "gimp xcf "]],
   ["model/stl", [0, "solid "]],
+  ["video/3gpp", [4, "ftyp3gp4"]],
+  ["video/3gpp2", [4, "ftyp3g2a"]],
   ["video/mp2t", [0, "G"], [188, "G"]],
   ["video/mp2t", [4, "G"], [196, "G"]],
-  ...[
-    ["avif", "image/avif"],
-    ["mif1", "image/heif"],
-    ["msf1", "image/heif-sequence"],
-    ["heic", "image/heic"],
-    ["hevc", "image/heic-sequence"],
-    ["qt  ", "video/quicktime"],
-    ["M4V ", "video/x-m4v"],
-    ["M4A ", "audio/x-m4a"],
-    ["M4B ", "audio/mp4"],
-    ["crx ", "image/x-canon-cr3"],
-    ["3gp4", "video/3gpp"],
-    ["3g2a", "video/3gpp2"],
-    ["isom", "video/mp4"],
-  ].map(([brand, type]): [string, [number, string]] => [type as string, [4, `ftyp${brand}`]]),
-  ...["free", "mdat", "moov", "wide"].map((name): [string, [number, string]] => [
-    "video/quicktime",
-    [4, name],
-  ]),
+  ["video/mp4", [4, "ftypisom"]],
+  ["video/quicktime", [4, "ftypqt  "]],
+  ["video/quicktime", [4, "free"]],
+  ["video/quicktime", [4, "mdat"]],
+  ["video/quicktime", [4, "moov"]],
+  ["video/quicktime", [4, "wide"]],
   ["video/vnd.avi", [0, "RIFF"], [8, "AVI"]],
+  ["video/x-m4v", [4, "ftypM4V "]],
 ];
 
 test("no text is taken for a binary format by a few signature letters in it", async () => {
+  const types = signatures.map(([type]) => type);
+  assert.deepEqual(types, [...types].sort(), "the list is sorted by type");
   for (const [type, ...parts] of signatures) {
     let text = textWith(...parts);
     const last = parts.at(-1)?.[0] ?? 0;
@@ -167,6 +169,8 @@ test("no text is taken for a binary format by a few signature letters in it", as
 test("signature letters in UTF-16 text, in text of other encodings and in short or cut text stay text", async () => {
   const utf16 = (s: string) => Buffer.from(s, "utf16le");
   const at = (i: number, s = prose) => `${s.slice(0, i)}G${s.slice(i + 1)}`;
+  const progress =
+    "GIF conversion 10%\b\b\b20%, then on to the next of the files that are left to read\n";
   // `G` at bytes 0 and 188, and after a byte order mark at bytes 4 and 196.
   const cases: [string, Uint8Array][] = [
     ["UTF-16LE", utf16(at(94, at(0)))],
@@ -179,11 +183,16 @@ test("signature letters in UTF-16 text, in text of other encodings and in short 
     ["short", Buffer.from("BMW")],
     ["a character over the 8 KB that are read", Buffer.from(`BM${"é".repeat(8000)}`)],
     ["the same, one byte on", Buffer.from(`BMW${"東京".repeat(4000)}`)],
+    ["short Latin-1, a guess for any detector", Buffer.from("GIF résumé", "latin1")],
+    ["short Cyrillic in code page 866", Buffer.from([0x42, 0x4d, 0x20, 0x90, 0x80, 0x87])],
+    ["a progress log", Buffer.from(progress)],
+    ["a progress log in Latin-1", Buffer.from(`${progress}déjà lu\n`, "latin1")],
     ["a stray control character", Buffer.from(`${issueText}\x07${issueText}`)],
   ];
   for (const [label, bytes] of cases) {
     assert.ok(await fileTypeFromBuffer(bytes), label);
     assert.equal(await detectMediaType(bytes), "text/plain", label);
+    assert.equal(await detectMediaType(bytes, "a.txt"), "text/plain", label);
   }
   assert.equal(await detectMediaType(Buffer.from("GIF,name\n1,a\n"), "a.csv"), "text/csv");
   assert.equal(await detectMediaType(Buffer.from("%!TEX root = a.tex\n")), "text/plain");
@@ -192,9 +201,14 @@ test("signature letters in UTF-16 text, in text of other encodings and in short 
 test("a format that is itself written as text keeps its type", async () => {
   for (const [text, type] of [
     ["%!PS-Adobe-3.0\n%%Pages: 1\n", "application/postscript"],
+    ["%!\n72 72 moveto 144 144 lineto stroke\nshowpage\n", "application/postscript"],
+    ["%! A line\n72 72 moveto 144 144 lineto stroke\nshowpage\n", "application/postscript"],
+    ["%!FontType1-1.0: Name 001.000\n", "application/postscript"],
     ["-----BEGIN PGP MESSAGE-----\n\nhQEMA\n", "application/pgp-encrypted"],
     ["REGEDIT4\r\n\r\n[HKEY_CURRENT_USER]\r\n", "application/x-ms-regedit"],
     ["solid cube\n  facet normal 0 0 1\n    outer loop\n", "model/stl"],
+    ["solid cube\r\n\tfacet  normal 0 0 1\r\n", "model/stl"],
+    ["solid empty\nendsolid empty\n", "model/stl"],
     [
       "!<arch>\na.txt/          0           0     0     644     2         `\nhi",
       "application/x-unix-archive",
@@ -203,4 +217,10 @@ test("a format that is itself written as text keeps its type", async () => {
     await assert.rejects(detectMediaType(Buffer.from(text)), { details: { mediaType: type } });
   }
   assert.equal(await detectMediaType(Buffer.from("%PDF-1.7\n%%EOF\n"), "a.txt"), "application/pdf");
+  // Only no-data frames, each the character `|`.
+  for (const header of ["#!AMR\n", "#!AMR-WB\n"]) {
+    const stream = Buffer.from(header + "|".repeat(100));
+    assert.equal(await detectMediaType(stream), "audio/amr");
+    assert.equal(await detectMediaType(stream, "a.amr"), "audio/amr");
+  }
 });
