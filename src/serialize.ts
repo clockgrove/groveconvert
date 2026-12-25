@@ -77,14 +77,16 @@ export function serialize(tree: Root): { markdown: string; segments: Segment[] }
     const [start, end] = spans[i] as [number, number];
     if (anchors.length === 0 || start === end) return;
     const last = segments.at(-1);
+    const source = child.data?.generated ? "generated" : undefined;
     if (
       last &&
+      last.source === source &&
       last.anchors.length === anchors.length &&
       last.anchors.every((a, k) => a === anchors[k])
     ) {
       last.end = end;
     } else {
-      segments.push({ start, end, anchors });
+      segments.push({ start, end, anchors, ...(source ? { source } : {}) });
     }
   });
   return { markdown, segments };

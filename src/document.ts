@@ -79,6 +79,8 @@ export interface Segment {
   end: number;
   /** Ids of the anchors this range maps to. */
   anchors: string[];
+  /** `generated` when a model wrote this text about the source, as a summary or a description; absent otherwise. */
+  source?: "generated";
 }
 
 /** Binary resource extracted from the source. */

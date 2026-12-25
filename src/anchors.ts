@@ -5,6 +5,8 @@ declare module "mdast" {
   interface Data {
     /** Ids of the anchors this block maps to. */
     anchors?: string[];
+    /** A model wrote this block about the source, as a summary or a description: it is not in the source. */
+    generated?: boolean;
   }
 }
 
@@ -40,6 +42,12 @@ export class AnchorBook {
   list(): Anchor[] {
     return [...this.#anchors];
   }
+}
+
+/** Marks a block that a model wrote about the source, and returns it. */
+export function generatedBlock<T extends Node>(node: T): T {
+  (node.data ??= {}).generated = true;
+  return node;
 }
 
 /** Appends anchor ids to the block's `data.anchors` (no duplicates) and returns the block. */

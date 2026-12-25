@@ -231,7 +231,7 @@ When `ConverterInput.keepAssets` is true, return the bytes of each listed asset 
 
 `ConverterInput.signal` aborts when the caller cancels or the time limit passes; hand it to any request or child process.
 
-A converter returns a tree, not a string. Each top-level block carries its anchor ids in `data.anchors`. The package writes the Markdown with one serializer and fixed options (`-` bullets, `*` emphasis, fenced code, ATX headings) and computes the segments, so every converter's output has the same style and exact offsets. Adjacent blocks with the same anchors share one segment.
+A converter returns a tree, not a string. Each top-level block carries its anchor ids in `data.anchors`. The package writes the Markdown with one serializer and fixed options (`-` bullets, `*` emphasis, fenced code, ATX headings) and computes the segments, so every converter's output has the same style and exact offsets. Adjacent blocks with the same anchors share one segment. Set `data.generated` on a block that a model wrote about the source, such as a summary: its segment then has `source: "generated"`.
 
 Selection, for the detected type:
 
@@ -631,6 +631,7 @@ export declare function azureDocumentIntelligenceConverter(
 
 export interface AzureContentUnderstandingOptions extends AzureOptions {
   analyzerId?: string;
+  keyFrames?: "scenes" | "all";
 }
 
 export declare function azureContentUnderstandingConverter(
@@ -803,6 +804,7 @@ export interface Segment {
   start: number;
   end: number;
   anchors: string[];
+  source?: "generated";
 }
 
 export type SheetAnchor = Exclusive<{
@@ -1206,6 +1208,9 @@ export declare const canonicalDocumentSchema: {
             readonly type: "string";
             readonly minLength: 1;
           };
+        };
+        readonly source: {
+          readonly enum: readonly ["generated"];
         };
       };
     };

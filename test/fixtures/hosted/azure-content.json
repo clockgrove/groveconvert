@@ -1,5 +1,7 @@
 {
-  "running": { "status": "Running" },
+  "running": {
+    "status": "Running"
+  },
   "document": {
     "status": "Succeeded",
     "result": {
@@ -19,13 +21,23 @@
               "pageNumber": 1,
               "width": 8.5,
               "height": 11,
-              "spans": [{ "offset": 0, "length": 9 }]
+              "spans": [
+                {
+                  "offset": 0,
+                  "length": 9
+                }
+              ]
             },
             {
               "pageNumber": 2,
               "width": 8.5,
               "height": 11,
-              "spans": [{ "offset": 11, "length": 7 }]
+              "spans": [
+                {
+                  "offset": 11,
+                  "length": 7
+                }
+              ]
             }
           ]
         }
@@ -42,8 +54,18 @@
           "startTimeMs": 0,
           "endTimeMs": 3100,
           "transcriptPhrases": [
-            { "startTimeMs": 250, "endTimeMs": 1070, "text": "Hello", "words": [] },
-            { "startTimeMs": 1900, "endTimeMs": 2980, "text": "World", "words": [] }
+            {
+              "startTimeMs": 250,
+              "endTimeMs": 1070,
+              "text": "Hello",
+              "words": []
+            },
+            {
+              "startTimeMs": 1900,
+              "endTimeMs": 2980,
+              "text": "World",
+              "words": []
+            }
           ]
         }
       ]
@@ -66,7 +88,10 @@
               "category": "Intro",
               "startTimeMs": 0,
               "endTimeMs": 8000,
-              "span": { "offset": 0, "length": 17 }
+              "span": {
+                "offset": 0,
+                "length": 17
+              }
             }
           ],
           "transcriptPhrases": [
@@ -74,7 +99,10 @@
               "startTimeMs": 3500,
               "endTimeMs": 7000,
               "text": "Welcome",
-              "span": { "offset": 10, "length": 7 },
+              "span": {
+                "offset": 10,
+                "length": 7
+              },
               "words": []
             }
           ]
@@ -85,20 +113,141 @@
   "webvtt": {
     "status": "Succeeded",
     "result": {
-      "analyzerId": "prebuilt-videoSearch",
       "apiVersion": "2025-11-01",
       "stringEncoding": "utf16",
       "contents": [
         {
+          "markdown": "# Video: 00:00.800 => 00:05.600\nWidth: 1280\nHeight: 720\n\n\n\nKey Frames\n- 00:00.800 ![](keyFrame.800.jpg)\n- 00:01.600 ![](keyFrame.1600.jpg)\n- 00:02.400 ![](keyFrame.2400.jpg)\n- 00:03.200 ![](keyFrame.3200.jpg)\n- 00:04.000 ![](keyFrame.4000.jpg)\n- 00:04.800 ![](keyFrame.4800.jpg)\n- 00:05.600 ![](keyFrame.5600.jpg)",
+          "fields": {
+            "Summary": {
+              "type": "string",
+              "valueString": "The video begins with a quarterly review presentation showing key metrics: revenue of $4.2 million and 318 customers. This segment includes multiple frames displaying the same slide with these figures."
+            }
+          },
           "kind": "audioVisual",
-          "mimeType": "video/mp4",
-          "startTimeMs": 0,
-          "endTimeMs": 42520,
-          "markdown": "# Video: 00:00.000 => 00:42.520\nWidth: 640\nHeight: 360\n\nTranscript\n```\nWEBVTT\n\n00:02.480 --> 00:04.720\n<Speaker 1>Video\n\n00:05.440 --> 00:06.840\n<Speaker 1>Second\n```\n\nKey Frames\n- 00:00.400 ![](keyFrame.400.jpg)",
+          "startTimeMs": 800,
+          "endTimeMs": 5600,
+          "width": 1280,
+          "height": 720,
+          "KeyFrameTimesMs": [800, 1600, 2400, 3200, 4000, 4800, 5600],
+          "transcriptPhrases": [],
+          "cameraShotTimesMs": [7000, 15000],
+          "mimeType": "video/mp4"
+        },
+        {
+          "markdown": "# Video: 00:07.900 => 00:14.200\nWidth: 1280\nHeight: 720\n\nTranscript\n```\nWEBVTT\n\n00:08.780 --> 00:12.540\n<Speaker 1>I don't wish to see it anymore, observed Phoebe, turning away her eyes.\n\n00:13.100 --> 00:15.180\n<Speaker 1>It is certainly very like the old portrait.\n```\n\nKey Frames\n- 00:07.900 ![](keyFrame.7900.jpg)\n- 00:08.800 ![](keyFrame.8800.jpg)\n- 00:09.700 ![](keyFrame.9700.jpg)\n- 00:10.600 ![](keyFrame.10600.jpg)\n- 00:11.500 ![](keyFrame.11500.jpg)\n- 00:12.400 ![](keyFrame.12400.jpg)\n- 00:13.300 ![](keyFrame.13300.jpg)\n- 00:14.200 ![](keyFrame.14200.jpg)",
+          "fields": {
+            "Summary": {
+              "type": "string",
+              "valueString": "The video transitions to a new slide titled 'Sales by region' showing a bar chart with three colored bars representing sales in North (blue), South (red), and East (green) regions. The bars vary in height, indicating different sales volumes across these regions."
+            }
+          },
+          "kind": "audioVisual",
+          "startTimeMs": 7900,
+          "endTimeMs": 14200,
+          "width": 1280,
+          "height": 720,
+          "KeyFrameTimesMs": [7900, 8800, 9700, 10600, 11500, 12400, 13300, 14200],
           "transcriptPhrases": [
-            { "startTimeMs": 2480, "endTimeMs": 4720, "text": "Video" },
-            { "startTimeMs": 5440, "endTimeMs": 6840, "text": "Second" }
-          ]
+            {
+              "speaker": "Speaker 1",
+              "startTimeMs": 8780,
+              "endTimeMs": 12540,
+              "text": "I don't wish to see it anymore, observed Phoebe, turning away her eyes.",
+              "locale": "en-US"
+            },
+            {
+              "speaker": "Speaker 1",
+              "startTimeMs": 13100,
+              "endTimeMs": 15180,
+              "text": "It is certainly very like the old portrait.",
+              "locale": "en-US"
+            }
+          ],
+          "cameraShotTimesMs": [7000, 15000]
+        },
+        {
+          "markdown": "# Video: 00:15.800 => 00:20.600\nWidth: 1280\nHeight: 720\n\n\n\nKey Frames\n- 00:15.800 ![](keyFrame.15800.jpg)\n- 00:16.600 ![](keyFrame.16600.jpg)\n- 00:17.400 ![](keyFrame.17400.jpg)\n- 00:18.200 ![](keyFrame.18200.jpg)\n- 00:19.000 ![](keyFrame.19000.jpg)\n- 00:19.800 ![](keyFrame.19800.jpg)\n- 00:20.600 ![](keyFrame.20600.jpg)",
+          "fields": {
+            "Summary": {
+              "type": "string",
+              "valueString": "The video shifts to a slide titled 'Next steps' with a dark blue background and white text listing two action items: hiring two engineers and opening a Lisbon office. This segment focuses on future plans or strategic initiatives following the review and sales data presentation."
+            }
+          },
+          "kind": "audioVisual",
+          "startTimeMs": 15800,
+          "endTimeMs": 20600,
+          "width": 1280,
+          "height": 720,
+          "KeyFrameTimesMs": [15800, 16600, 17400, 18200, 19000, 19800, 20600],
+          "transcriptPhrases": [],
+          "cameraShotTimesMs": [7000, 15000]
+        }
+      ]
+    }
+  },
+  "recording": {
+    "status": "Succeeded",
+    "result": {
+      "apiVersion": "2025-11-01",
+      "stringEncoding": "utf16",
+      "contents": [
+        {
+          "markdown": "# Audio: 00:00.000 => 00:19.840\n\nTranscript\n```\nWEBVTT\n\n00:00.510 --> 00:04.510\n<v Speaker 1>Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.\n\n00:05.070 --> 00:07.230\n<v Speaker 1>It is certainly very like the old portrait.\n\n00:07.630 --> 00:08.510\n<v Speaker 2>Good morning.\n\n00:08.510 --> 00:11.870\n<v Speaker 2>The meeting starts at nine and the report is on the table.\n\n00:12.910 --> 00:16.910\n<v Speaker 1>Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.\n\n00:17.470 --> 00:19.630\n<v Speaker 1>It is certainly very like the old portrait.\n```",
+          "fields": {
+            "Summary": {
+              "type": "string",
+              "valueString": "The conversation involves a brief exchange where Phoebe expresses a desire not to see something any longer, noting its resemblance to an old portrait. Another speaker greets and informs that a meeting starts at nine and that a report is available on the table. The dialogue is short and somewhat fragmented, focusing on these observations and meeting details."
+            }
+          },
+          "kind": "audioVisual",
+          "startTimeMs": 0,
+          "endTimeMs": 19840,
+          "transcriptPhrases": [
+            {
+              "speaker": "Speaker 1",
+              "startTimeMs": 510,
+              "endTimeMs": 4510,
+              "text": "Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.",
+              "locale": "en-US"
+            },
+            {
+              "speaker": "Speaker 1",
+              "startTimeMs": 5070,
+              "endTimeMs": 7230,
+              "text": "It is certainly very like the old portrait.",
+              "locale": "en-US"
+            },
+            {
+              "speaker": "Speaker 2",
+              "startTimeMs": 7630,
+              "endTimeMs": 8510,
+              "text": "Good morning.",
+              "locale": "en-US"
+            },
+            {
+              "speaker": "Speaker 2",
+              "startTimeMs": 8510,
+              "endTimeMs": 11870,
+              "text": "The meeting starts at nine and the report is on the table.",
+              "locale": "en-US"
+            },
+            {
+              "speaker": "Speaker 1",
+              "startTimeMs": 12910,
+              "endTimeMs": 16910,
+              "text": "Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.",
+              "locale": "en-US"
+            },
+            {
+              "speaker": "Speaker 1",
+              "startTimeMs": 17470,
+              "endTimeMs": 19630,
+              "text": "It is certainly very like the old portrait.",
+              "locale": "en-US"
+            }
+          ],
+          "mimeType": "audio/mpeg"
         }
       ]
     }

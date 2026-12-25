@@ -9,8 +9,7 @@ import {
 import { canonicalDocumentSchema } from "../../src/schema.ts";
 import { validate } from "../support/json-schema.ts";
 
-// Reduced Microsoft Get Result example (2025-11-01). The WebVTT case shortens the speech from
-// https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/video/elements.
+// Reduced Microsoft Get Result example (2025-11-01). `webvtt` and `recording` are live replies without word times.
 const replies = JSON.parse(
   readFileSync(new URL("../fixtures/hosted/azure-content.json", import.meta.url), "utf8"),
 );
@@ -158,22 +157,181 @@ test("Content Understanding stops on a failed operation", async () => {
   assert.equal(requests.length, 3);
 });
 
-test("Azure WebVTT anchors each cue separately from the Video heading", async () => {
-  const doc = await convert(mp4, replay(replies.webvtt).options);
+test("a failed or refused analysis gives Azure's own reason", async () => {
+  const error = {
+    code: "InvalidRequest",
+    message: "Invalid request.",
+    innererror: { code: "ResourceError", message: "This analyzer needs a model deployment." },
+  };
+  await assert.rejects(convert(png, replay({ status: "Failed", error }).options), {
+    code: "convert_failed",
+    message: "azure-content-understanding analysis failed: This analyzer needs a model deployment.",
+  });
+  const long = { message: "x".repeat(495) + "test-key-of-this-test" };
+  process.env[config.keyEnv] = "test-key-of-this-test";
+  await assert.rejects(
+    convert(png, replay({ status: "Failed", error: long }).options),
+    (e: Error) => {
+      assert.doesNotMatch(e.message, /test/);
+      return true;
+    },
+  );
+  process.env[config.keyEnv] = "test";
+  const refusing = azureContentUnderstandingConverter({
+    ...config,
+    fetch: async () => Response.json({ error }, { status: 404 }),
+  });
+  const options = { converters: [refusing], converter: refusing.id, force: true };
+  await assert.rejects(convert(png, options), {
+    message: "azure-content-understanding request failed: This analyzer needs a model deployment.",
+    details: { converter: "azure-content-understanding", status: 404 },
+  });
+});
+
+test("silence gives an empty document", async () => {
+  const markdown = "# Audio: 00:00.000 => 00:03.000\n\nTranscript\n```\nWEBVTT\n\n\n```\n";
+  const contents = [{ kind: "audioVisual", startTimeMs: 0, endTimeMs: 3000, markdown }];
+  const doc = await convert(wav, replay({ status: "Succeeded", result: { contents } }).options);
+  assert.equal(doc.markdown, "");
+});
+
+test("a video gives its summaries, marked as generated, its cues and a frame for each scene", async () => {
+  const { requests, options } = replay(replies.webvtt);
+  const doc = await convert(mp4, options);
+  assert.equal(requests.length, 3);
+  assert.deepEqual(doc.assets, []);
+  const at = new Map(doc.anchors.map((a) => [a.id, [a.startS, a.endS]]));
   assert.deepEqual(
-    doc.segments.map(({ start, end, anchors }) => [doc.markdown.slice(start, end), anchors]),
+    doc.segments.map(({ start, end, anchors, source }) => [
+      doc.markdown.slice(start, end).slice(0, 24),
+      anchors.map((id) => at.get(id)),
+      source,
+    ]),
     [
-      ["# Video: 00:00.000 => 00:42.520\n\nWidth: 640\nHeight: 360\n\nTranscript", ["a3"]],
-      ["Speaker 1: Video", ["a1"]],
-      ["Speaker 1: Second", ["a2"]],
-      ["Key Frames\n\n- 00:00.400 ![](keyFrame.400.jpg)", ["a3"]],
+      ["*The video begins with a", [[0.8, 5.6]], "generated"],
+      ["*The video transitions t", [[7.9, 14.2]], "generated"],
+      ["Speaker 1: I don't wish ", [[8.78, 12.54]], undefined],
+      ["Speaker 1: It is certain", [[13.1, 15.18]], undefined],
+      ["*The video shifts to a s", [[15.8, 20.6]], "generated"],
     ],
   );
-  assert.deepEqual(doc.anchors, [
-    { id: "a1", startS: 2.48, endS: 4.72 },
-    { id: "a2", startS: 5.44, endS: 6.84 },
-    { id: "a3", startS: 0, endS: 42.52 },
-  ]);
+  assert.equal(doc.metadata.language, "en-US");
+  assert.deepEqual(doc.metadata.properties, { width: 1280, height: 720 });
+  assert.equal(validate(canonicalDocumentSchema, doc).length, 0);
+
+  const frames = async (keyFrames?: "all") => {
+    const { options } = replay(undefined);
+    const converter = azureContentUnderstandingConverter({
+      ...config,
+      keyFrames,
+      operationId: "job-1",
+      fetch: async (url) => {
+        const at = /files\/keyFrames\/(\d+)\?/.exec(String(url))?.[1];
+        if (at === undefined) return Response.json(replies.webvtt);
+        return at === "15800" ? new Response(null, { status: 404 }) : new Response(`jpeg ${at}`);
+      },
+    });
+    return convert(mp4, { ...options, converters: [converter], assets: true });
+  };
+  const { document: kept } = await frames();
+  assert.deepEqual(
+    kept.assets.map((a) => [a.name, kept.anchors.find((x) => x.id === a.anchor)?.startS]),
+    [
+      ["keyFrame.800.jpg", 0.8],
+      ["keyFrame.7900.jpg", 7.9],
+    ],
+  );
+  assert.deepEqual(
+    kept.warnings.map((w) => w.code),
+    ["image_missing"],
+  );
+  assert.equal((await frames("all")).document.assets.length, 21);
+});
+
+test("parts of a video share a frame, and frames keep to the byte limits", async () => {
+  const part = (startTimeMs: number, endTimeMs: number, name: string) => ({
+    kind: "audioVisual",
+    startTimeMs,
+    endTimeMs,
+    keyFrameTimesMs: [startTimeMs, endTimeMs],
+    fields: { Name: { type: "string", valueString: name } },
+  });
+  const contents = [part(0, 9000, "whole"), part(0, 5000, "one"), part(5000, 9000, "two")];
+  const run = async (bytes: (at: string) => string, limits = {}) => {
+    const asked: string[] = [];
+    const converter = azureContentUnderstandingConverter({
+      ...config,
+      keyFrames: "all",
+      operationId: "job-1",
+      fetch: async (url) => {
+        const at = /keyFrames\/(\d+)\?/.exec(String(url))?.[1];
+        if (at === undefined) return Response.json({ status: "Succeeded", result: { contents } });
+        asked.push(at);
+        return new Response(bytes(at));
+      },
+    });
+    const { document } = await convert(mp4, {
+      converters: [converter],
+      converter: converter.id,
+      force: true,
+      assets: true,
+      limits,
+    });
+    return { asked, document };
+  };
+  const { asked, document } = await run((at) => at);
+  assert.deepEqual(asked, ["0", "5000", "9000"]);
+  assert.equal(document.assets.length, 3);
+  assert.deepEqual(document.metadata.properties, { Name: "whole" });
+
+  const same = await run(() => "x".repeat(60), { maxInflatedBytes: 100 });
+  assert.deepEqual(same.document.warnings, []);
+  const large = await run((at) => (at === "5000" ? "x".repeat(101) : at), { maxBytes: 100 });
+  assert.deepEqual(
+    large.document.warnings.map((w) => [w.code, w.asset]),
+    [["asset_over_limit", "keyFrame.5000"]],
+  );
+  assert.equal(large.document.assets.length, 3);
+});
+
+test("the fields of an analyzer become text to search and properties to filter", async () => {
+  const fields = {
+    Topics: {
+      type: "array",
+      valueArray: [
+        { type: "string", valueString: "Sales" },
+        { type: "string", valueString: "Hiring" },
+      ],
+    },
+    Score: { type: "number", valueNumber: 0.5 },
+    Held: { type: "date", valueDate: "2026-12-24" },
+    People: {
+      type: "array",
+      valueArray: [
+        {
+          type: "object",
+          valueObject: {
+            Name: { type: "string", valueString: "Ada" },
+            Role: { type: "string", valueString: "Chair" },
+          },
+        },
+      ],
+    },
+    Raw: { type: "json", valueJson: { a: 1 } },
+    Empty: { type: "string" },
+  };
+  const contents = [{ ...replies.document.result.contents[0], fields }];
+  const doc = await convert(png, replay({ status: "Succeeded", result: { contents } }).options);
+  assert.equal(
+    doc.markdown,
+    'Topics: Sales, Hiring\n\nScore: 0.5\n\nHeld: 2026-12-24\n\nPeople: Name: Ada, Role: Chair\n\nRaw: {"a":1}\n\n# CONTOSO\n\nBalance\n',
+  );
+  assert.equal(doc.segments[0]?.source, "generated");
+  assert.deepEqual(doc.metadata.properties, {
+    Topics: ["Sales", "Hiring"],
+    Score: 0.5,
+    Held: "2026-12-24",
+  });
 });
 
 test("Azure inserts missing phrases in transcript order", async () => {

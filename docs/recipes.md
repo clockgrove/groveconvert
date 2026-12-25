@@ -103,11 +103,27 @@ for (const c of chunk(doc, { maxChars: 800 })) {
 }
 ```
 
-This output is not from a live recording. It is the script run offline on the canned reply that the tests use, the `audio` entry of [azure-content.json](../test/fixtures/hosted/azure-content.json). Its two phrases fit in one chunk:
+For a recording of 20 seconds with two voices, all of it fits in one chunk. The summary in italics is the service's:
 
 ```console
 $ node transcript.mjs call.wav
-{ cite: '00:00:00–00:00:02', startS: 0.25, text: 'Hello\n\nWorld\n' }
+{
+  cite: '00:00:00–00:00:19',
+  startS: 0,
+  text: '*The conversation involves a brief exchange where Phoebe expresses a desire not to see something any longer, noting its resemblance to an old portrait. Another speaker greets and informs that a meeting starts at nine and that a report is available on the table. The dialogue is short and somewhat fragmented, focusing on these observations and meeting details.*\n' +
+    '\n' +
+    "Speaker 1: Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.\n" +
+    '\n' +
+    'Speaker 1: It is certainly very like the old portrait.\n' +
+    '\n' +
+    'Speaker 2: Good morning.\n' +
+    '\n' +
+    'Speaker 2: The meeting starts at nine and the report is on the table.\n' +
+    '\n' +
+    "Speaker 1: Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.\n" +
+    '\n' +
+    'Speaker 1: It is certainly very like the old portrait.\n'
+}
 ```
 
 Each phrase keeps its own anchor in `c.anchors`, so a hit inside a chunk can still be placed to the phrase with the lookup in [Cite the source of a search hit](#cite-the-source-of-a-search-hit). When you already have captions, convert the WebVTT or SRT file instead: that runs locally and gives the same time anchors.

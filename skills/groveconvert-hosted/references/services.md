@@ -233,7 +233,7 @@ export const hosted = videoConverter({
 - `route` is `"openrouter"`, `"vercel-ai-gateway"` or `"cloudflare-ai-gateway"` with `accountId`. The model must take video; ask the user which one. `google/gemini-3.5-flash` hears speech too and cost about $1.65 for an hour of video.
 - Through Cloudflare, `google/gemini-3.5-flash` needs prepaid credit and `retention: "provider-terms"`. Cloudflare's own models see and do not hear: use `@cf/qwen/qwen3.8-27b` and pass a `transcriber`, such as `cloudflareAiGatewayTranscriber`. `@cf/google/gemma-4-26b-a4b-it` often gives wrong times.
 - FFmpeg is needed for a video longer than `partS` (300 seconds; 60 through Cloudflare), over 15 MB, or not MP4.
-- What is seen is in italics, on-screen text is a quote, speech is a plain paragraph. Anchors: `{ startS, endS }`; the times are the model's, so near and not exact. `times_uncertain` marks a part whose times look wrong.
+- What is seen is in italics, with `source: "generated"` on its segment; on-screen text is a quote, speech is a plain paragraph. Anchors: `{ startS, endS }`; the times are the model's, so near and not exact. `times_uncertain` marks a part whose times look wrong.
 - Zero data retention is asked for by default, with the rules of the vision models.
 
 ## Azure Content Understanding
@@ -254,7 +254,9 @@ export const hosted = azureContentUnderstandingConverter({
 
 - Takes WAV, MP3 and MP4, and no other audio or video. Also reads PDF, PNG, JPEG, TIFF. Transcribe M4A, MOV and other recordings with ElevenLabs or another transcriber, above, or the local converter in the `groveconvert` skill, or convert them to MP3 or MP4 first.
 - Anchors: `{ startS, endS }` in seconds for audio and video, `{ page }` for documents.
-- Audio comes back as one paragraph per transcript phrase. Video comes back as the service's Markdown, with each transcript cue as a paragraph that starts with the speaker; key frames are named there, and their images are not downloaded.
+- Gives a paragraph for each cue of speech, starting with the speaker, and a summary in italics: one for an audio file or a document, one for each part of a video that says what its pictures show. Fields of the user's own analyzer become `Name: value` paragraphs, and `metadata.properties` when they are about the whole file. The segments of summaries and fields have `source: "generated"`: do not quote them as something said.
+- With `assets: true`, a video's key frames are JPEG assets with a time anchor, one after each cut and one every 10 seconds between; `keyFrames: "all"` gives every one.
+- The resource needs a completion model, and an embedding model for documents, named in its Content Understanding defaults. Without them the error says so: ask the user to deploy them, or use `analyzerId` `prebuilt-audio`, `prebuilt-video` or `prebuilt-layout`, which need none and write no summary.
 - The call works only from code. The `groveconvert` command and MCP server do not take audio or video.
 - Picks a prebuilt analyzer by type. Set `analyzerId` for the user's own.
 - Transcription is slow: raise `timeoutMs` and keep the operation id, as above.

@@ -148,13 +148,16 @@ Google Document AI and Amazon Textract anchor text blocks and tables to the 1-ba
 
 A segment ties a range of `markdown` to the anchors it came from.
 
-| Field     | Required | Type            | Rule                                                    |
-| --------- | -------- | --------------- | ------------------------------------------------------- |
-| `start`   | yes      | integer         | At least 0. Offset of the first character, inclusive.   |
-| `end`     | yes      | integer         | At least 0. Offset after the last character, exclusive. |
-| `anchors` | yes      | array of string | Ids of anchors in `anchors`. Each id is non-empty.      |
+| Field     | Required | Type            | Rule                                                                         |
+| --------- | -------- | --------------- | ---------------------------------------------------------------------------- |
+| `start`   | yes      | integer         | At least 0. Offset of the first character, inclusive.                        |
+| `end`     | yes      | integer         | At least 0. Offset after the last character, exclusive.                      |
+| `anchors` | yes      | array of string | Ids of anchors in `anchors`. Each id is non-empty.                           |
+| `source`  | no       | string          | `generated` when a model wrote this text about the source. Absent otherwise. |
 
 Offsets count UTF-16 code units, the unit of JavaScript's `String.length` and `String.slice`. So `markdown.slice(start, end)` returns the segment's text. In other languages, convert offsets before slicing: a character outside the Basic Multilingual Plane, such as most emoji, counts as two units.
+
+`source: "generated"` marks the scene descriptions of the video converter, and the summaries and fields of Azure Content Understanding. The range it names is what the text is about, not where it was said or printed. The lines a vision model writes about the figures on a page are not marked: they are in italics.
 
 A segment may name several anchors, as the headings in the example do. Text that no anchor covers, such as text before the first heading, is in no segment.
 

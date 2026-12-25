@@ -114,6 +114,7 @@ export const canonicalDocumentSchema = {
         start: { type: "integer", minimum: 0 },
         end: { type: "integer", minimum: 0 },
         anchors: { type: "array", items: id },
+        source: { enum: ["generated"] },
       },
     },
     asset: {

@@ -232,7 +232,8 @@ export function azureDocumentIntelligenceConverter(
                 output: ["figures"],
               },
             });
-            if (reply.status !== "202") throw { status: Number(reply.status) };
+            if (sdk.isUnexpected(reply))
+              throw { status: Number(reply.status), error: reply.body?.error };
             return {
               location: reply.headers["operation-location"],
               retryAfter: reply.headers["retry-after"]?.toString(),
@@ -242,10 +243,12 @@ export function azureDocumentIntelligenceConverter(
             const reply = await client
               .path("/documentModels/{modelId}/analyzeResults/{resultId}", model, operationId)
               .get();
-            if (sdk.isUnexpected(reply)) throw { status: Number(reply.status) };
+            if (sdk.isUnexpected(reply))
+              throw { status: Number(reply.status), error: reply.body?.error };
             return {
               status: reply.body.status,
               result: reply.body.analyzeResult,
+              error: reply.body.error,
               retryAfter: reply.headers["retry-after"]?.toString(),
             };
           },
