@@ -219,7 +219,6 @@ test("reading the input and converting it share one time limit", async () => {
   );
   assert.equal(err.details.limit, "timeoutMs");
   const ms = performance.now() - from;
-  // A limit for each would end after 2500 ms.
   assert.ok(ms < 2400, `${ms} ms`);
 });
 
