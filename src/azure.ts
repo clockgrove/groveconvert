@@ -81,10 +81,26 @@ function resourceOrigin(converter: string, endpointEnv: string): string {
   return url.origin;
 }
 
+/** Azure's error: a general message, with the exact one in the innermost `innererror`. */
+export interface AzureError {
+  message?: unknown;
+  innererror?: AzureError;
+}
+
+function reasonIn(error: AzureError | undefined): string | undefined {
+  let said: string | undefined;
+  for (let e = error; e && typeof e === "object"; e = e.innererror) {
+    if (typeof e.message === "string" && e.message.trim() !== "") said = e.message.trim();
+  }
+  return said?.slice(0, 500);
+}
+
 type Header = string | null | undefined;
 interface Operation<T> {
   submit(): Promise<{ location: Header; retryAfter?: Header }>;
-  poll(id: string): Promise<{ status: string; result?: T; retryAfter?: Header }>;
+  poll(
+    id: string,
+  ): Promise<{ status: string; result?: T; error?: AzureError; retryAfter?: Header }>;
   finish(result: T, id: string): ConverterResult | Promise<ConverterResult>;
 }
 
@@ -115,8 +131,14 @@ export async function runAzure<T>(
   const { timeoutMs } = input.limits;
   const signal = deadlineOf(input);
   const send = hostedFetch(input, settings.fetch, signal);
-  const failed = () =>
-    new ConvertError("convert_failed", `${converter} analysis failed`, { converter });
+  const failed = (error?: AzureError) => {
+    const reason = reasonIn(error);
+    return new ConvertError(
+      "convert_failed",
+      `${converter} analysis failed${reason ? `: ${reason}` : ""}`,
+      { converter },
+    );
+  };
   try {
     const operation = create({
       endpoint,
@@ -140,18 +162,22 @@ export async function runAzure<T>(
       const reply = await operation.poll(id);
       if (reply.status === "succeeded" && reply.result != null)
         return await operation.finish(reply.result, id);
-      if (reply.status !== "running" && reply.status !== "notStarted") throw failed();
+      if (reply.status !== "running" && reply.status !== "notStarted") throw failed(reply.error);
       wait = retryMs(reply.retryAfter);
     }
   } catch (error) {
     if (signal.aborted) throw refuse("timeoutMs", `Conversion took longer than ${timeoutMs} ms`);
     if (error instanceof ConvertError) throw hostedFailure(converter, key, keyEnv, error);
-    const { status, statusCode } = (error ?? {}) as { status?: number; statusCode?: number };
+    const {
+      status,
+      statusCode,
+      error: said,
+    } = (error ?? {}) as { status?: number; statusCode?: number; error?: AzureError };
     throw hostedFailure(
       converter,
       key,
       keyEnv,
-      Object.assign(new Error("Azure request failed"), { status, statusCode }),
+      Object.assign(new Error(reasonIn(said) ?? "Azure request failed"), { status, statusCode }),
     );
   }
 }

@@ -242,16 +242,16 @@ When the route reports what each reply cost (`usage.cost`, in US dollars; the Ve
 
 Seven services transcribe: ElevenLabs, AssemblyAI, Deepgram, OpenRouter, the Vercel AI Gateway, the Cloudflare AI Gateway and Azure Content Understanding. To do it on your own machine, see [media.md](media.md).
 
-|           | `elevenLabsTranscriber`                                                        | `azureContentUnderstandingConverter`                  |
-| --------- | ------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| Import it | From `@clockgrove/groveconvert/media`, and pass it to `transcriptionConverter` | From `@clockgrove/groveconvert`                       |
-| Needs     | A key                                                                          | An Azure resource with an analyzer configured         |
-| Takes     | Every audio and video type that GroveConvert detects                           | WAV, MP3, MP4                                         |
-| Gives     | A paragraph for each sentence, with its speaker when there are several         | The service's own Markdown, with key frames for video |
-| Price     | $0.20 for each hour                                                            | `"unknown"`                                           |
-| Retention | Defaults to `"provider-terms"`; `"zero"` works for an enterprise account       | Pass `retention: "provider-terms"`                    |
+|           | `elevenLabsTranscriber`                                                        | `azureContentUnderstandingConverter`               |
+| --------- | ------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Import it | From `@clockgrove/groveconvert/media`, and pass it to `transcriptionConverter` | From `@clockgrove/groveconvert`                    |
+| Needs     | A key                                                                          | A Microsoft Foundry resource                       |
+| Takes     | Every audio and video type that GroveConvert detects                           | WAV, MP3, MP4                                      |
+| Gives     | A paragraph for each sentence, with its speaker when there are several         | The same, with summaries, and key frames for video |
+| Price     | $0.20 for each hour                                                            | `"unknown"`                                        |
+| Retention | Defaults to `"provider-terms"`; `"zero"` works for an enterprise account       | Pass `retention: "provider-terms"`                 |
 
-ElevenLabs sends the file as it is and needs only a key. AssemblyAI uploads the file as it is and needs only a key. Deepgram sends the file as it is in one `POST https://api.deepgram.com/v1/listen` and needs only a key. OpenRouter sends the file as a multipart form and needs a key and a model you choose. The Vercel AI Gateway sends the file as base64 in a JSON body to `POST https://ai-gateway.vercel.sh/v4/ai/transcription-model` and needs a key and a model you choose. The Cloudflare AI Gateway sends it to `POST https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/run`, as base64 in JSON, and needs a token, an `accountId` and one of three models. ElevenLabs takes every audio and video type that GroveConvert detects; for the others, the types are the service's or the model's to say. All have been tried against the live service but Azure Content Understanding, which was built from the documentation.
+ElevenLabs sends the file as it is and needs only a key. AssemblyAI uploads the file as it is and needs only a key. Deepgram sends the file as it is in one `POST https://api.deepgram.com/v1/listen` and needs only a key. OpenRouter sends the file as a multipart form and needs a key and a model you choose. The Vercel AI Gateway sends the file as base64 in a JSON body to `POST https://ai-gateway.vercel.sh/v4/ai/transcription-model` and needs a key and a model you choose. The Cloudflare AI Gateway sends it to `POST https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/run`, as base64 in JSON, and needs a token, an `accountId` and one of three models. ElevenLabs takes every audio and video type that GroveConvert detects; for the others, the types are the service's or the model's to say. All have been tried against the live service.
 
 | Service               | Key variable           | Model                                                                         | Size limit                                                    | Price                                         | Zero retention                                                |
 | --------------------- | ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------- |
@@ -264,7 +264,11 @@ ElevenLabs sends the file as it is and needs only a key. AssemblyAI uploads the 
 
 [media.md](media.md#transcribe-with-a-hosted-service) has the script and the options for each. For another speech service, [wrap it](media.md#use-your-own-transcriber): that takes about 40 lines.
 
-`azureContentUnderstandingConverter` needs an Azure resource with Content Understanding, with the analyzer for the type you send configured on it, and no extra package. It picks the analyzer by type: `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video; set `analyzerId` to use your own.
+`azureContentUnderstandingConverter` needs no extra package. It needs a Microsoft Foundry resource in a [region that has Content Understanding](https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/language-region-support), with a small completion model such as `gpt-4.1-mini` deployed on it, and an embedding model for documents. Name them once in the resource's [defaults](https://learn.microsoft.com/en-us/azure/ai-services/content-understanding/concepts/models-deployments), as `prebuilt-analyzer-completion-mini` and `prebuilt-analyzer-embedding`; the error says so when one is missing. A new subscription may have no quota for a model in one region and some in another.
+
+It picks the analyzer by type: `prebuilt-audioSearch` for audio, `prebuilt-videoSearch` for video and `prebuilt-documentSearch` for PDFs and images. Set `analyzerId` to use another, such as your own. `prebuilt-audio`, `prebuilt-video` and `prebuilt-layout` need no model and write no summary.
+
+An analysis can take longer than the recording, so raise `limits.timeoutMs`.
 
 Set `AZURE_CU_ENDPOINT` to the resource's HTTPS origin and `AZURE_CU_KEY` to its key. Save this as `video.mjs`:
 
@@ -283,38 +287,37 @@ console.log(doc.markdown);
 console.log(doc.anchors);
 ```
 
-This output is not from a live video. It is the script run offline on the canned reply that the tests use, the `webvtt` entry of [azure-content.json](../test/fixtures/hosted/azure-content.json):
+This is what it gives for a video of 22 seconds with three slides and one voice:
 
 ```console
 $ node video.mjs clip.mp4
-# Video: 00:00.000 => 00:42.520
+*The video begins with a quarterly review presentation showing key metrics: revenue of \$4.2 million and 318 customers. This segment includes multiple frames displaying the same slide with these figures.*
 
-Width: 640
-Height: 360
+*The video transitions to a new slide titled 'Sales by region' showing a bar chart with three colored bars representing sales in North (blue), South (red), and East (green) regions. The bars vary in height, indicating different sales volumes across these regions.*
 
-Transcript
+Speaker 1: I don't wish to see it anymore, observed Phoebe, turning away her eyes.
 
-Speaker 1: Video
+Speaker 1: It is certainly very like the old portrait.
 
-Speaker 1: Second
-
-Key Frames
-
-- 00:00.400 ![](keyFrame.400.jpg)
+*The video shifts to a slide titled 'Next steps' with a dark blue background and white text listing two action items: hiring two engineers and opening a Lisbon office. This segment focuses on future plans or strategic initiatives following the review and sales data presentation.*
 
 [
-  { id: 'a1', startS: 2.48, endS: 4.72 },
-  { id: 'a2', startS: 5.44, endS: 6.84 },
-  { id: 'a3', startS: 0, endS: 42.52 }
+  { id: 'a1', startS: 0.8, endS: 5.6 },
+  { id: 'a2', startS: 7.9, endS: 14.2 },
+  { id: 'a3', startS: 8.78, endS: 12.54 },
+  { id: 'a4', startS: 13.1, endS: 15.18 },
+  { id: 'a5', startS: 15.8, endS: 20.6 }
 ]
 ```
 
 What it returns:
 
-- **Audio:** one paragraph per transcript phrase, each with its own `{ startS, endS }` anchor, in seconds. The [transcript recipe](recipes.md#transcribe-a-recording-with-timestamps) shows one.
-- **Video:** the Markdown the service writes for the video. Each cue of its transcript becomes a paragraph, with the speaker in front and the cue's time range as its anchor. A block outside the transcript gets the time range of the service's segment it belongs to, or of the whole video.
-- **Key frames:** the service names them in its Markdown, as above. Their images are not downloaded and are not assets.
-- **Metadata and warnings:** `mediaType` only, and no warnings. `estimate()` reports `pages: 1` with `pagesExact: false` and an unknown price.
+- **Speech:** one paragraph for each cue of the transcript, with the speaker in front and its own `{ startS, endS }` anchor, in seconds. The [transcript recipe](recipes.md#transcribe-a-recording-with-timestamps) shows one.
+- **Summary:** a paragraph in italics at the start of what it is about: a whole audio file or document, or one part of a video. A video's summaries say what its pictures and slides show. The anchor covers the whole range.
+- **Fields of your own analyzer:** a `Name: value` paragraph for each. When they are about the whole file they are also in `metadata.properties` with their types, to filter on: a list as an array of strings, an object only as text.
+- **What a model wrote:** the segment of a summary or a field has `source: "generated"`, so you can tell it from what was said or printed.
+- **Key frames:** with `assets: true`, JPEG assets named by their time in milliseconds, such as `keyFrame.7900.jpg`, each with a time anchor. You get one after each cut and one every 10 seconds between cuts; `keyFrames: "all"` gives every one, about one a second. Without `assets: true` none is listed. `image_missing` says when one could not be fetched.
+- **Metadata:** `language` when the whole transcript is in one, and `width` and `height` of a video in `properties`. `estimate()` reports `pages: 1` with `pagesExact: false` and an unknown price.
 
 A recording takes longer than a page, so raise `limits: { timeoutMs }` above the default 60 seconds, and save the operation id so a timeout does not cost a second upload: see [Azure](#azure) and the [transcript recipe](recipes.md#transcribe-a-recording-with-timestamps). To search a transcript, pass the document to `chunk` like any other; `cite` writes a chunk's place as `00:01:05–00:02:10`. Other types, such as M4A and MOV, need the [local converter](media.md#transcribe).
 
@@ -350,13 +353,13 @@ For a video of 22 seconds that shows three slides:
 $ node watch.mjs review.mp4
 00:00:00–00:00:07
 *A slide with a white background shows the title "Quarterly review" and two bullet points: "Revenue: \$4.2M" and "Customers: 318".*
-
+00:00:00–00:00:07
 > Quarterly review\
 > Revenue: \$4.2M\
 > Customers: 318
 00:00:07–00:00:15
 *A slide with a white background shows a bar chart titled "Sales by region". The chart has three bars: a blue bar for "North", a red bar for "South", and a green bar for "East".*
-
+00:00:07–00:00:15
 > Sales by region\
 > North\
 > South\
@@ -365,13 +368,13 @@ $ node watch.mjs review.mp4
 Well, I don't wish to see it anymore, observed Phoebe, turning away her eyes. It is certainly very like the old portrait.
 00:00:15–00:00:22
 *A slide with a dark blue background shows the title "Next steps" and a numbered list: "1. Hire two engineers" and "2. Open the Lisbon office".*
-
+00:00:15–00:00:22
 > Next steps\
 > 1\. Hire two engineers\
 > 2\. Open the Lisbon office
 ```
 
-What is seen is in italics, text on screen is a quote, and speech is a plain paragraph, with the speaker in front when the video names one. Each has a `{ startS, endS }` anchor.
+What is seen is in italics, with `source: "generated"` on its segment, text on screen is a quote, and speech is a plain paragraph, with the speaker in front when the video names one. Each has a `{ startS, endS }` anchor.
 
 | Option                                     | Meaning                                                                                                                                                       |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -442,7 +445,7 @@ If conversion times out after submission, pass the saved id as `operationId` in 
 Both Azure converters take `AzureOptions`, which extends `HostedOptions`. Set `retention: "provider-terms"` explicitly. Each request uses the key in `keyEnv` and the HTTPS resource origin in `endpointEnv`. Supply variable names only. The origin can end in a slash and must have no credentials, resource path, query or fragment.
 
 - `azureDocumentIntelligenceConverter(options: AzureDocumentIntelligenceOptions)` has id `azure-document-intelligence`. Install `npm install @azure-rest/ai-document-intelligence@1.1.0`. The SDK sends the file to `prebuilt-layout` for Markdown and figures. Pass `assets: true` to `convert` to download figure bytes.
-- `azureContentUnderstandingConverter(options: AzureContentUnderstandingOptions)` has id `azure-content-understanding` and uses REST with no optional peer. It selects `prebuilt-documentSearch` for PDFs and images, `prebuilt-audioSearch` for audio and `prebuilt-videoSearch` for video. Set `analyzerId` to use a different analyzer on the resource. Use 1–64 ASCII letters, digits, periods, underscores or hyphens. Audio and video transcripts have time anchors for individual WebVTT cues. Missing phrases appear in chronological order.
+- `azureContentUnderstandingConverter(options: AzureContentUnderstandingOptions)` has id `azure-content-understanding` and uses REST with no optional peer. [Audio and video](#audio-and-video) says which analyzers it picks, the models they need and what it returns. `analyzerId` names another analyzer and `keyFrames` is `"scenes"` or `"all"`. For `analyzerId`, use 1–64 ASCII letters, digits, periods, underscores or hyphens. Audio and video transcripts have time anchors for individual WebVTT cues. Missing phrases appear in chronological order.
 
 Use the optional `onOperationId(id)` callback to save the id after submission. To resume, construct the same converter with `operationId` and pass the original input. This polls the existing operation without uploading or invoking the callback again. Polling honors `Retry-After`, defaults to two seconds and stops at `limits.timeoutMs`. A cache hit skips submission, polling and the callback. Use `force: true` to bypass it. Cache keys include the environment variable names, analyzer or model and any operation id. Use a separate cache or force conversion if you change resources under the same variable names.
 

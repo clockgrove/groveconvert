@@ -1,5 +1,5 @@
 import type { Blockquote, Paragraph, PhrasingContent, Root, RootContent } from "mdast";
-import { AnchorBook, anchorBlock } from "../anchors.ts";
+import { AnchorBook, anchorBlock, generatedBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult } from "../converter.ts";
 import { spoken } from "../converters/captions.ts";
 import type { Retention, Warning } from "../document.ts";
@@ -35,7 +35,7 @@ export interface VideoConverterOptions {
 }
 
 /** Changing a prompt or the reading of a reply changes the output: raise it. */
-const REVISION = "1";
+const REVISION = "2";
 /** The largest file sent as it is, or cut to; in base64 it stays under the 20 MB that some hosts take. */
 const MOST = 15_000_000;
 /** Requests under way at the same time. */
@@ -410,10 +410,13 @@ export function videoConverter(options: VideoConverterOptions): Converter {
 }
 
 /** What is seen, in italics, as page reading writes the description of a figure. */
-const described = (text: string): Paragraph => ({
-  type: "paragraph",
-  children: [{ type: "emphasis", children: [{ type: "text", value: text.replace(/\s+/g, " ") }] }],
-});
+const described = (text: string): Paragraph =>
+  generatedBlock({
+    type: "paragraph",
+    children: [
+      { type: "emphasis", children: [{ type: "text", value: text.replace(/\s+/g, " ") }] },
+    ],
+  });
 
 /** Text on screen, quoted line by line. */
 function onScreen(lines: readonly string[]): Blockquote {
