@@ -16,7 +16,8 @@ import type { Converter, ConverterInput, ConverterResult } from "../converter.ts
 import type { Asset, BoundingBox, Warning } from "../document.ts";
 import { ConvertError, refuse } from "../errors.ts";
 import { countPages } from "../hosted.ts";
-import { azureDocumentPeer, loadPeer, peerProblem } from "../peers.ts";
+import { loadPeer, peerProblem } from "../peers.ts";
+import { azureDocumentPeer } from "../services/azure-document-intelligence.ts";
 
 export type AzureDocumentIntelligenceOptions = AzureOptions;
 type Sdk = typeof import("@azure-rest/ai-document-intelligence");

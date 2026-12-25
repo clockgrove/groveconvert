@@ -17,6 +17,8 @@ export interface Peer {
   version: string;
   converter: string;
   install: string;
+  /** Where its manifest is, from its entry point, when it does not export it. */
+  manifest?: string;
 }
 
 const VERSION = "2.26.0";
@@ -30,57 +32,6 @@ const peer = (name: string, converter: string): Peer => ({
 
 export const native: Peer = peer("@llamaindex/liteparse", "liteparse");
 export const peers: readonly Peer[] = [native];
-
-const aiInstall = "npm install ai@7.1.15 @ai-sdk/openai-compatible@3.0.109";
-/** Hosted SDK peers; kept out of `peers`, which lists the ones default converters use. */
-export const azureDocumentPeer: Peer = {
-  name: "@azure-rest/ai-document-intelligence",
-  version: "^1.1.0",
-  converter: "azure-document-intelligence",
-  install: "npm install @azure-rest/ai-document-intelligence@1.1.0",
-};
-export const textractPeer: Peer = {
-  name: "@aws-sdk/client-textract",
-  version: "^3.1194.0",
-  converter: "textract",
-  install: "npm install @aws-sdk/client-textract@3.1194.0",
-};
-export const googlePeer: Peer = {
-  name: "@google-cloud/documentai",
-  version: "^10.4.1",
-  converter: "google-document-ai",
-  install: "npm install @google-cloud/documentai@10.4.1",
-};
-export const contextPeer: Peer = {
-  name: "context.dev",
-  version: "^3.44.1",
-  converter: "context-dev",
-  install: "npm install context.dev@3.44.1",
-};
-export const mistralPeer: Peer = {
-  name: "@mistralai/mistralai",
-  version: "^4.2.0",
-  converter: "mistral-ocr",
-  install: "npm install @mistralai/mistralai@4.2.0",
-};
-export const reductoPeer: Peer = {
-  name: "reductoai",
-  version: "^0.22.0",
-  converter: "reducto",
-  install: "npm install reductoai@0.22.0",
-};
-export const aiPeer: Peer = {
-  name: "ai",
-  version: "^7.1.15",
-  converter: "vision",
-  install: aiInstall,
-};
-export const openaiCompatiblePeer: Peer = {
-  name: "@ai-sdk/openai-compatible",
-  version: "^3.0.109",
-  converter: "vision",
-  install: aiInstall,
-};
 
 /** Decodes HEIC and HEIF for LiteParse; LGPL, so it is an optional peer, not a dependency. */
 export const heifPeer: Peer = {
@@ -96,6 +47,7 @@ export const transformersPeer: Peer = {
   version: "^4.3.2",
   converter: "transcription",
   install: "npm install @huggingface/transformers@4.3.2",
+  manifest: "../package.json",
 };
 export const sherpaPeer: Peer = {
   name: "sherpa-onnx-node",
@@ -118,13 +70,9 @@ export function peerState(
   resolve: (specifier: string) => string = require.resolve,
 ): PeerState {
   try {
-    // These do not export their manifest, which sits beside their entry point or one folder up.
-    const path =
-      peer.name === contextPeer.name
-        ? join(dirname(resolve(peer.name)), "package.json")
-        : peer.name === transformersPeer.name
-          ? join(dirname(resolve(peer.name)), "..", "package.json")
-          : resolve(`${peer.name}/package.json`);
+    const path = peer.manifest
+      ? join(dirname(resolve(peer.name)), peer.manifest)
+      : resolve(`${peer.name}/package.json`);
     const manifest = JSON.parse(readFileSync(path, "utf8"));
     const found = typeof manifest.version === "string" ? manifest.version : undefined;
     return found === undefined
