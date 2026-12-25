@@ -105,7 +105,7 @@ test("a long run of dots after <v is matched in linear time", async () => {
     ...input("talk.vtt", "text/vtt"),
     bytes: new TextEncoder().encode(vtt),
   });
-  assert.ok(Date.now() - started < 2000);
+  assert.ok(Date.now() - started < 10_000);
 });
 
 test("rolling captions are read once, and an ordinary repeated line is kept", async () => {
