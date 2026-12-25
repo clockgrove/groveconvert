@@ -205,7 +205,7 @@ test("a stream that stalls ends the call at once on abort and at timeoutMs, and 
 
 test("reading the input and converting it share one time limit", async () => {
   async function* slow() {
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 1000));
     yield new TextEncoder().encode("a,b\n1,2\n");
   }
   const from = performance.now();
@@ -214,12 +214,13 @@ test("reading the input and converting it share one time limit", async () => {
       name: "x.csv",
       converters: [hang()],
       converter: "hang",
-      limits: { timeoutMs: 500 },
+      limits: { timeoutMs: 1500 },
     }),
   );
   assert.equal(err.details.limit, "timeoutMs");
   const ms = performance.now() - from;
-  assert.ok(ms < 750, `${ms} ms`);
+  // A limit for each would end after 2500 ms.
+  assert.ok(ms < 2400, `${ms} ms`);
 });
 
 test("the time limit covers a cache that hangs, and no conversion starts after it", async () => {

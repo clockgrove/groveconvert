@@ -8,6 +8,7 @@ import { canonicalDocumentSchema, convert, markdownToText } from "../../src/inde
 import { defaultLimits } from "../../src/limits.ts";
 import { parseCaptions } from "../../src/media.ts";
 import { toCanonical } from "../../src/serialize.ts";
+import { threadTime } from "../support/cpu.ts";
 import { validate } from "../support/json-schema.ts";
 
 const expectedMarkdown =
@@ -100,12 +101,12 @@ test("cue tags are stripped until none is left, and a voice class list is read",
 
 test("a long run of dots after <v is matched in linear time", async () => {
   const vtt = `WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v${".".repeat(50_000)}!\n`;
-  const started = Date.now();
+  const took = threadTime();
   await captionsConverter.convert({
     ...input("talk.vtt", "text/vtt"),
     bytes: new TextEncoder().encode(vtt),
   });
-  assert.ok(Date.now() - started < 2000);
+  assert.ok(took() < 2000, `${took()} ms`);
 });
 
 test("rolling captions are read once, and an ordinary repeated line is kept", async () => {

@@ -6,6 +6,7 @@ import { detectMediaType } from "../src/detect.ts";
 import { ConvertError } from "../src/errors.ts";
 import { decodeHtml, decodeText } from "../src/text.ts";
 import { buildCfb } from "./support/cfb.ts";
+import { threadTime } from "./support/cpu.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const x = enc("x");
@@ -281,9 +282,9 @@ test("SVG is detected from content, XML prolog and extension", async () => {
 
 test("an unterminated doctype with many spaces is read in linear time", async () => {
   const head = `<!doctype${" ".repeat(60000)}`;
-  const started = performance.now();
+  const took = threadTime();
   const type = await detectMediaType(enc(head), "x.md");
-  assert.ok(performance.now() - started < 1000, `took ${performance.now() - started} ms`);
+  assert.ok(took() < 1000, `${took()} ms`);
   assert.equal(type, "text/markdown");
 });
 

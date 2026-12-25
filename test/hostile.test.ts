@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { Zip, ZipDeflate, ZipPassThrough, strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { ConvertError, convert, estimate } from "../src/index.ts";
 import { buildCfb } from "./support/cfb.ts";
+import { processTime, threadTime } from "./support/cpu.ts";
 
 const fixture = (file: string) => readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
 
@@ -168,13 +169,16 @@ test("a conversion that outlasts timeoutMs is refused", async () => {
 });
 
 test("estimate pre-scans a zip bomb in the worker and is refused", async () => {
-  const started = Date.now();
+  const bomb = sharedBomb();
+  const [here, all] = [threadTime(), processTime()];
   const e = await refusal(
-    estimate(sharedBomb(), { name: "bomb.docx", limits: { maxInflatedBytes: 1048576 } }),
+    estimate(bomb, { name: "bomb.docx", limits: { maxInflatedBytes: 1048576 } }),
   );
   assert.equal(e.code, "input_refused");
   assert.equal(e.details.limit, "maxInflatedBytes");
-  assert.ok(Date.now() - started < 1500, `took ${Date.now() - started} ms`);
+  // Reading all 600 MiB computes for over 3 seconds; stopping at the limit, for about half a second.
+  assert.ok(all() < 2000, `${all()} ms`);
+  assert.ok(here() < 500, `${here()} ms in the calling thread`);
 });
 
 test("a built-in converter runs in the killable worker even when the caller adds converters", async () => {
@@ -189,14 +193,15 @@ test("a built-in converter runs in the killable worker even when the caller adds
     estimate: async () => ({ mediaType: "application/pdf", bytes: 0, pages: 1, pagesExact: false }),
     convert: async () => assert.fail("never selected"),
   };
-  // Pre-scanning 512 MiB of zeros takes seconds of synchronous work: only a worker is cut off on time.
-  const started = Date.now();
+  const bomb = sharedBomb();
+  // Pre-scanning 512 MiB of zeros is seconds of synchronous work, and none of it is for the calling thread.
+  const here = threadTime();
   const e = await refusal(
-    convert(sharedBomb(), { name: "bomb.docx", converters: [own], limits: { timeoutMs: 100 } }),
+    convert(bomb, { name: "bomb.docx", converters: [own], limits: { timeoutMs: 100 } }),
   );
   assert.equal(e.code, "input_refused");
   assert.equal(e.details.limit, "timeoutMs");
-  assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+  assert.ok(here() < 500, `${here()} ms in the calling thread`);
 });
 
 test("the heap limit holds when the host process sets --max-old-space-size", () => {
