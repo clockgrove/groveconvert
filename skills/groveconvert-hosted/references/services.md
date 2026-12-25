@@ -26,7 +26,7 @@ export const hosted = visionConverter({
 });
 ```
 
-- Route `"cloudflare-ai-gateway"` also needs `accountId` (the 32-character hex Cloudflare account id), a Cloudflare API token in `keyEnv`, and the model's exact Cloudflare catalog id. By default it takes only models that Cloudflare hosts, whose id starts with `@cf/`, such as `@cf/google/gemma-4-26b-a4b-it`: Cloudflare cannot promise zero retention for another maker's model, which fails with `invalid_input` unless `retention: "provider-terms"` is passed, and needs prepaid credit on the account. Request logging is turned off, so the gateway log keeps no request or response body; Cloudflare still keeps a metadata and billing entry for each request.
+- Route `"cloudflare-ai-gateway"` also needs `accountId` (the 32-character hex Cloudflare account id), a Cloudflare API token with the permission Workers AI: Read in `keyEnv`, and the model's exact Cloudflare catalog id. By default it takes only models that Cloudflare hosts, whose id starts with `@cf/`, such as `@cf/google/gemma-4-26b-a4b-it`: Cloudflare cannot promise zero retention for another maker's model, which fails with `invalid_input` unless `retention: "provider-terms"` is passed, and needs prepaid credit on the account. Request logging is turned off, so the gateway log keeps no request or response body; Cloudflare still keeps a metadata and billing entry for each request.
 - Reads PDF, PNG, JPEG, WebP, GIF. Anchors: `{ page }`.
 - Returns the text of each page plus one short italic line for each chart, diagram, photo or drawing on it. It is the only converter that describes a picture.
 - One request per PDF page, so a long file is slow: raise `timeoutMs`.
@@ -188,7 +188,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 
 ## Cloudflare AI Gateway transcription
 
-No package to install. For audio and video. Tried against the live service with Cloudflare's own Whisper; the two other models were built from the documentation only.
+No package to install. For audio and video. Tried against the live service with its three models.
 
 ```js
 // cloudflare-media.mjs
@@ -206,7 +206,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 ```
 
 - Its id is `transcription`: pass `converter: "transcription"` with it.
-- `accountId` is required, letters and digits only. `gateway` defaults to `"default"` (`cf-aig-gateway-id`). The token is in `CLOUDFLARE_API_TOKEN`.
+- `accountId` is required, letters and digits only. `gateway` defaults to `"default"` (`cf-aig-gateway-id`). The token is in `CLOUDFLARE_API_TOKEN`, with the permission Workers AI: Read.
 - Every request sends `cf-aig-collect-log: false`, so AI Gateway logs neither audio nor transcript; with Unified Billing, billing metadata is still logged.
 - `model` is one of `elevenlabs/scribe-v3`, `xai/grok-stt` or `@cf/openai/whisper-large-v3-turbo`. Others, such as `openai/gpt-4o-transcribe`, whose reply has no times, fail at construction with `invalid_input` naming the model.
 - Scribe and grok take a file of up to 18,749,925 bytes (a 25 MB data URI); whisper up to 400,000,000 bytes. Scribe and grok need prepaid Unified Billing credit on the account. Whisper sometimes gives one lower-case segment with no punctuation.
@@ -231,7 +231,7 @@ export const hosted = videoConverter({
 
 - Its id is `video`: pass `converter: "video"` with it, and `limits: { timeoutMs: 600_000 }`.
 - `route` is `"openrouter"`, `"vercel-ai-gateway"` or `"cloudflare-ai-gateway"` with `accountId`. The model must take video; ask the user which one. `google/gemini-3.5-flash` hears speech too and cost about $1.65 for an hour of video.
-- Cloudflare's own models see and do not hear: use `@cf/qwen/qwen3.8-27b` and pass a `transcriber`, such as `cloudflareAiGatewayTranscriber`. `@cf/google/gemma-4-26b-a4b-it` often gives wrong times.
+- Through Cloudflare, `google/gemini-3.5-flash` needs prepaid credit and `retention: "provider-terms"`. Cloudflare's own models see and do not hear: use `@cf/qwen/qwen3.8-27b` and pass a `transcriber`, such as `cloudflareAiGatewayTranscriber`. `@cf/google/gemma-4-26b-a4b-it` often gives wrong times.
 - FFmpeg is needed for a video longer than `partS` (300 seconds; 60 through Cloudflare), over 15 MB, or not MP4.
 - What is seen is in italics, on-screen text is a quote, speech is a plain paragraph. Anchors: `{ startS, endS }`; the times are the model's, so near and not exact. `times_uncertain` marks a part whose times look wrong.
 - Zero data retention is asked for by default, with the rules of the vision models.

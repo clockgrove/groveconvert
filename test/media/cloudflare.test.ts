@@ -8,7 +8,7 @@ import {
   cloudflareAiGatewayTranscriber,
 } from "../../src/media/cloudflare.ts";
 
-/** Replies copied from the service's documentation and schemas. */
+/** Replies copied from the service's documentation and schemas; the `Live` ones from the service itself, shortened. */
 const replies = JSON.parse(
   readFileSync(new URL("../fixtures/hosted/cloudflare-ai-gateway.json", import.meta.url), "utf8"),
 );
@@ -104,6 +104,27 @@ test("Grok takes no language, and its words become segments with a speaker as fi
   assert.deepEqual(await request.json(), {
     model: grok,
     input: { file: dataUri, diarize: true },
+  });
+});
+
+test("a live reply, whose result has an envelope of its own, is read", async () => {
+  for (const [model, reply] of [
+    [scribe, replies.scribeLive],
+    [grok, replies.grokLive],
+  ]) {
+    const { transcriber } = gateway(reply, {}, { model, speakers: true });
+    const { segments, language, warnings } = await transcribe({ bytes: wav }, { transcriber });
+    assert.equal(
+      segments.map((s) => s.text.replaceAll('"', "")).join(" "),
+      "Well, I don't wish to see",
+    );
+    // One voice alone gets no name.
+    assert.deepEqual([segments[0]?.speaker, language, warnings], [undefined, "en", []]);
+  }
+  const failed = { success: true, result: { state: "Failed", result: null } };
+  const { transcriber } = gateway(failed);
+  await assert.rejects(transcribe({ bytes: wav }, { transcriber }), {
+    message: "cloudflare-ai-gateway: the service did not complete the request",
   });
 });
 
