@@ -74,7 +74,9 @@ interface MediaContent extends Content, TimeRange {
   markdown?: string;
   width?: number;
   height?: number;
+  /** The service writes the first; its reference names the second. */
   KeyFrameTimesMs?: number[];
+  keyFrameTimesMs?: number[];
   cameraShotTimesMs?: number[];
   segments?: (TimeRange & { span: Span })[];
   transcriptPhrases?: (TimeRange & { text: string; span?: Span; locale?: string })[];
@@ -120,7 +122,11 @@ function fieldText(field: Field): string {
       ", ",
     );
   }
-  return String(scalarOf(field) ?? "");
+  const value = scalarOf(field);
+  if (value !== undefined) return String(value);
+  return field.valueJson == null || typeof field.valueJson === "string"
+    ? ""
+    : JSON.stringify(field.valueJson);
 }
 
 /** What the analyzer's model wrote: the summary in italics, then each other field as `Name: value`. */
@@ -179,14 +185,19 @@ function withoutFrame(blocks: RootContent[]) {
   });
 }
 
-/** The times of the key frames to keep. */
-function frameTimes(content: MediaContent, all: boolean): number[] {
-  const named = (content.markdown ?? "").matchAll(/\(keyFrame\.(\d+)\.jpg\)/g);
-  const times = [
-    ...new Set([...(content.KeyFrameTimesMs ?? []), ...[...named].map((m) => Number(m[1]))]),
-  ].sort((a, b) => a - b);
+/** The times of the key frames to keep; parts of a video can share one. */
+function frameTimes(contents: MediaContent[], all: boolean): number[] {
+  const found = new Set<number>();
+  const cuts: number[] = [];
+  for (const content of contents) {
+    for (const at of content.KeyFrameTimesMs ?? content.keyFrameTimesMs ?? []) found.add(at);
+    for (const [, at] of (content.markdown ?? "").matchAll(/\(keyFrame\.(\d+)\.jpg\)/g)) {
+      found.add(Number(at));
+    }
+    cuts.push(content.startTimeMs, ...(content.cameraShotTimesMs ?? []));
+  }
+  const times = [...found].sort((a, b) => a - b);
   if (all) return times;
-  const cuts = content.cameraShotTimesMs ?? [];
   let last: number | undefined;
   return times.filter((at) => {
     const from = last;
@@ -195,6 +206,28 @@ function frameTimes(content: MediaContent, all: boolean): number[] {
     if (keep) last = at;
     return keep;
   });
+}
+
+/** The part that covers all the others, whose fields are about the whole file. */
+function wholeOf(contents: Analysis["contents"]) {
+  const ranges = contents.map((c) =>
+    c.kind === "document" ? [c.startPageNumber, c.endPageNumber] : [c.startTimeMs, c.endTimeMs],
+  ) as [number, number][];
+  const first = Math.min(...ranges.map(([start]) => start));
+  const last = Math.max(...ranges.map(([, end]) => end));
+  return contents.find((_, i) => ranges[i]![0] === first && ranges[i]![1] === last);
+}
+
+/** The bytes of a reply, or undefined once they pass `limit`. */
+async function readUpTo(response: Response, limit: number): Promise<Uint8Array | undefined> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > limit) return;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 interface MediaBlock {
@@ -298,17 +331,21 @@ async function mapMedia(
   return output;
 }
 
+/** A key frame's image, or why there is none. */
+type Frame = Uint8Array | "missing" | "over_limit";
+const FRAMES_AT_ONCE = 8;
+
 async function mapAnalysis(
   result: Analysis,
   input: ConverterInput,
   allFrames: boolean,
-  loadFrame: (atMs: number) => Promise<Uint8Array | undefined>,
+  loadFrame: (atMs: number, limit: number) => Promise<Frame>,
 ): Promise<ConverterResult> {
   const { maxPages } = input.limits;
   const tree: Root = { type: "root", children: [] };
   const book = new AnchorBook();
-  const frames: number[] = [];
-  const languages = new Set<string>();
+  const whole = wholeOf(result.contents);
+  const languages = new Set<string | undefined>();
   let properties: DocumentMetadata["properties"] = {};
   let pageCount = 0;
   const page = (n: number) => {
@@ -331,7 +368,7 @@ async function mapAnalysis(
     const ranges: { span: Span; anchor: string }[] = [];
     const markdown = content.markdown ?? "";
     const fields = content.fields ?? {};
-    if (result.contents.length === 1) properties = { ...properties, ...filters(fields) };
+    if (content === whole) properties = { ...properties, ...filters(fields) };
     const written = fieldBlocks(fields);
     const blocks = fromMarkdown(markdown, {
       extensions: [gfm()],
@@ -356,8 +393,7 @@ async function mapAnalysis(
       for (const block of media) tree.children.push(block);
       const { width, height } = content;
       if (width && height) properties = { width, height, ...properties };
-      for (const { locale } of content.transcriptPhrases ?? []) if (locale) languages.add(locale);
-      if (input.keepAssets) frames.push(...frameTimes(content, allFrames));
+      for (const { locale } of content.transcriptPhrases ?? []) languages.add(locale);
       continue;
     }
     for (const block of blocks) {
@@ -369,29 +405,44 @@ async function mapAnalysis(
   const warnings: Warning[] = [];
   const assetBytes = new Map<string, Uint8Array>();
   let left = input.limits.maxInflatedBytes;
-  for (let at = 0; at < frames.length; at += 8) {
-    const some = frames.slice(at, at + 8);
-    if (left <= 0) {
-      warnings.push({
-        code: "asset_over_limit",
-        message: `${frames.length - at} key frames were left out: they would pass the maxInflatedBytes limit.`,
-      });
-      break;
-    }
-    const loaded = await Promise.all(some.map(loadFrame));
+  const frames = input.keepAssets
+    ? frameTimes(
+        result.contents.filter((c) => c.kind !== "document"),
+        allFrames,
+      )
+    : [];
+  for (let at = 0; at < frames.length; at += FRAMES_AT_ONCE) {
+    const some = frames.slice(at, at + FRAMES_AT_ONCE);
+    const limit = Math.min(input.limits.maxBytes, Math.max(0, left));
+    const loaded = await Promise.all(
+      some.map((atMs) => (limit > 0 ? loadFrame(atMs, limit) : "over_limit")),
+    );
     for (const [i, atMs] of some.entries()) {
-      const bytes = loaded[i];
+      const frame = loaded[i] as Frame;
       const anchor = book.add({ startS: atMs / 1000, endS: atMs / 1000 });
       const id = `keyFrame.${atMs}`;
-      if (!bytes) {
+      const asset: Asset = { id, name: `${id}.jpg`, mediaType: "image/jpeg", anchor };
+      if (frame === "missing") {
         warnings.push({ code: "image_missing", message: `No image available for ${id}`, anchor });
         continue;
       }
-      const sha256 = createHash("sha256").update(bytes).digest("hex");
-      const byteLength = bytes.byteLength;
-      assets.push({ id, name: `${id}.jpg`, mediaType: "image/jpeg", byteLength, sha256, anchor });
-      assetBytes.set(sha256, bytes);
-      left -= byteLength;
+      assets.push(asset);
+      const sha256 = frame === "over_limit" ? "" : createHash("sha256").update(frame).digest("hex");
+      const known = assetBytes.has(sha256);
+      if (frame === "over_limit" || (!known && frame.byteLength > left)) {
+        warnings.push({
+          code: "asset_over_limit",
+          message: `Key frame ${asset.name} exceeded the asset byte limit`,
+          anchor,
+          asset: id,
+        });
+        continue;
+      }
+      asset.byteLength = frame.byteLength;
+      asset.sha256 = sha256;
+      if (known) continue;
+      assetBytes.set(sha256, frame);
+      left -= frame.byteLength;
     }
   }
   const [language] = languages;
@@ -497,14 +548,15 @@ export function azureContentUnderstandingConverter(
             };
           },
           finish: (result, operationId) =>
-            mapAnalysis(result, input, keyFrames === "all", async (atMs) => {
+            mapAnalysis(result, input, keyFrames === "all", async (atMs, limit) => {
               const url = `${base}/analyzerResults/${operationId}/files/keyFrames/${atMs}?${version}`;
               try {
                 const response = await fetch(url, { headers });
-                if (response.ok) return new Uint8Array(await response.arrayBuffer());
+                if (response.ok) return (await readUpTo(response, limit)) ?? "over_limit";
               } catch {
                 signal.throwIfAborted();
               }
+              return "missing";
             }),
         };
       });

@@ -7,6 +7,7 @@ import {
   type HostedOptions,
   hostedFailure,
   readKey,
+  redact,
   deadlineOf,
   hostedFetch,
 } from "./hosted.ts";
@@ -87,12 +88,12 @@ export interface AzureError {
   innererror?: AzureError;
 }
 
-function reasonIn(error: AzureError | undefined): string | undefined {
+function reasonIn(error: AzureError | undefined, key: string): string | undefined {
   let said: string | undefined;
   for (let e = error; e && typeof e === "object"; e = e.innererror) {
     if (typeof e.message === "string" && e.message.trim() !== "") said = e.message.trim();
   }
-  return said?.slice(0, 500);
+  return said && redact(said, key).slice(0, 500);
 }
 
 type Header = string | null | undefined;
@@ -132,7 +133,7 @@ export async function runAzure<T>(
   const signal = deadlineOf(input);
   const send = hostedFetch(input, settings.fetch, signal);
   const failed = (error?: AzureError) => {
-    const reason = reasonIn(error);
+    const reason = reasonIn(error, key);
     return new ConvertError(
       "convert_failed",
       `${converter} analysis failed${reason ? `: ${reason}` : ""}`,
@@ -177,7 +178,10 @@ export async function runAzure<T>(
       converter,
       key,
       keyEnv,
-      Object.assign(new Error(reasonIn(said) ?? "Azure request failed"), { status, statusCode }),
+      Object.assign(new Error(reasonIn(said, key) ?? "Azure request failed"), {
+        status,
+        statusCode,
+      }),
     );
   }
 }

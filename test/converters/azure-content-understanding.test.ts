@@ -167,6 +167,16 @@ test("a failed or refused analysis gives Azure's own reason", async () => {
     code: "convert_failed",
     message: "azure-content-understanding analysis failed: This analyzer needs a model deployment.",
   });
+  const long = { message: "x".repeat(495) + "test-key-of-this-test" };
+  process.env[config.keyEnv] = "test-key-of-this-test";
+  await assert.rejects(
+    convert(png, replay({ status: "Failed", error: long }).options),
+    (e: Error) => {
+      assert.doesNotMatch(e.message, /test/);
+      return true;
+    },
+  );
+  process.env[config.keyEnv] = "test";
   const refusing = azureContentUnderstandingConverter({
     ...config,
     fetch: async () => Response.json({ error }, { status: 404 }),
@@ -238,6 +248,52 @@ test("a video gives its summaries, marked as generated, its cues and a frame for
   assert.equal((await frames("all")).document.assets.length, 21);
 });
 
+test("parts of a video share a frame, and frames keep to the byte limits", async () => {
+  const part = (startTimeMs: number, endTimeMs: number, name: string) => ({
+    kind: "audioVisual",
+    startTimeMs,
+    endTimeMs,
+    keyFrameTimesMs: [startTimeMs, endTimeMs],
+    fields: { Name: { type: "string", valueString: name } },
+  });
+  const contents = [part(0, 9000, "whole"), part(0, 5000, "one"), part(5000, 9000, "two")];
+  const run = async (bytes: (at: string) => string, limits = {}) => {
+    const asked: string[] = [];
+    const converter = azureContentUnderstandingConverter({
+      ...config,
+      keyFrames: "all",
+      operationId: "job-1",
+      fetch: async (url) => {
+        const at = /keyFrames\/(\d+)\?/.exec(String(url))?.[1];
+        if (at === undefined) return Response.json({ status: "Succeeded", result: { contents } });
+        asked.push(at);
+        return new Response(bytes(at));
+      },
+    });
+    const { document } = await convert(mp4, {
+      converters: [converter],
+      converter: converter.id,
+      force: true,
+      assets: true,
+      limits,
+    });
+    return { asked, document };
+  };
+  const { asked, document } = await run((at) => at);
+  assert.deepEqual(asked, ["0", "5000", "9000"]);
+  assert.equal(document.assets.length, 3);
+  assert.deepEqual(document.metadata.properties, { Name: "whole" });
+
+  const same = await run(() => "x".repeat(60), { maxInflatedBytes: 100 });
+  assert.deepEqual(same.document.warnings, []);
+  const large = await run((at) => (at === "5000" ? "x".repeat(101) : at), { maxBytes: 100 });
+  assert.deepEqual(
+    large.document.warnings.map((w) => [w.code, w.asset]),
+    [["asset_over_limit", "keyFrame.5000"]],
+  );
+  assert.equal(large.document.assets.length, 3);
+});
+
 test("the fields of an analyzer become text to search and properties to filter", async () => {
   const fields = {
     Topics: {
@@ -261,13 +317,14 @@ test("the fields of an analyzer become text to search and properties to filter",
         },
       ],
     },
+    Raw: { type: "json", valueJson: { a: 1 } },
     Empty: { type: "string" },
   };
   const contents = [{ ...replies.document.result.contents[0], fields }];
   const doc = await convert(png, replay({ status: "Succeeded", result: { contents } }).options);
   assert.equal(
     doc.markdown,
-    "Topics: Sales, Hiring\n\nScore: 0.5\n\nHeld: 2026-12-24\n\nPeople: Name: Ada, Role: Chair\n\n# CONTOSO\n\nBalance\n",
+    'Topics: Sales, Hiring\n\nScore: 0.5\n\nHeld: 2026-12-24\n\nPeople: Name: Ada, Role: Chair\n\nRaw: {"a":1}\n\n# CONTOSO\n\nBalance\n',
   );
   assert.equal(doc.segments[0]?.source, "generated");
   assert.deepEqual(doc.metadata.properties, {
