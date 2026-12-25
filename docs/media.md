@@ -38,7 +38,7 @@ npm install @huggingface/transformers@4.3.2   # Whisper
 export FFMPEG=$(command -v ffmpeg)
 ```
 
-An uncompressed WAV is read without FFmpeg.
+An uncompressed WAV with a sample rate from 40 Hz to 2 MHz is read without FFmpeg; one outside that range fails with `decode_failed`.
 
 ## Choose a function
 

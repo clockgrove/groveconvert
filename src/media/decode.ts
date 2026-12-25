@@ -1,5 +1,6 @@
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { setImmediate as breathe } from "node:timers/promises";
 import { ConvertError, refuse } from "../errors.ts";
 import {
   checkSource,
@@ -297,6 +298,9 @@ async function writeEven(
   return path;
 }
 
+/** About the most samples resampled at once. */
+const MADE_AT_ONCE = 1 << 16;
+
 /** The decoded audio in pieces of any size, from the start of the stretch. `even`: made by `writeEven`. */
 async function* decoded(
   source: MediaSource,
@@ -327,14 +331,19 @@ async function* decoded(
       if (left === 0) return;
       let skip = start;
       const resampler = new Resampler(from, sampleRate);
+      const step = Math.max(1, Math.floor((MADE_AT_ONCE * from) / sampleRate));
       for await (const piece of readWav(wav.file, wav.format)) {
-        signal?.throwIfAborted();
-        const made = resampler.push(piece);
-        const out = made.subarray(skip).subarray(0, left);
-        skip -= Math.min(skip, made.length);
-        left -= out.length;
-        if (out.length > 0) yield out;
-        if (left === 0) return;
+        for (let at = 0; at < piece.length; at += step) {
+          // Bytes in memory are read without a pause, and a signal or a timer needs one to be heard.
+          await breathe();
+          signal?.throwIfAborted();
+          const made = resampler.push(piece.subarray(at, at + step));
+          const out = made.subarray(skip).subarray(0, left);
+          skip -= Math.min(skip, made.length);
+          left -= out.length;
+          if (out.length > 0) yield out;
+          if (left === 0) return;
+        }
       }
       yield resampler.flush().subarray(skip).subarray(0, left);
     } finally {
