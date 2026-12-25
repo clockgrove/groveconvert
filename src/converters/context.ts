@@ -13,7 +13,8 @@ import {
   uploadExtensions,
   hostedFetch,
 } from "../hosted.ts";
-import { contextPeer, loadPeer, peerProblem } from "../peers.ts";
+import { loadPeer, peerProblem } from "../peers.ts";
+import { contextPeer } from "../services/context-dev.ts";
 
 export interface ContextDevOptions extends HostedOptions {
   id?: string;

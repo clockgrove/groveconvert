@@ -22,7 +22,8 @@ import {
   readKey,
   hostedFetch,
 } from "../hosted.ts";
-import { loadPeer, mistralPeer, peerProblem } from "../peers.ts";
+import { loadPeer, peerProblem } from "../peers.ts";
+import { mistralPeer } from "../services/mistral-ocr.ts";
 
 export interface MistralOcrOptions extends HostedOptions {
   /** OCR model; default "mistral-ocr-latest". */

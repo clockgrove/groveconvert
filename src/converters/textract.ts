@@ -14,7 +14,8 @@ import {
   deadlineOf,
   hostedFetch,
 } from "../hosted.ts";
-import { loadPeer, peerProblem, textractPeer } from "../peers.ts";
+import { loadPeer, peerProblem } from "../peers.ts";
+import { textractPeer } from "../services/textract.ts";
 import { gfmTable } from "./csv.ts";
 
 export interface TextractOptions extends Omit<HostedOptions, "keyEnv"> {

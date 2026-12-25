@@ -13,7 +13,8 @@ import {
   readKey,
 } from "../hosted.ts";
 import { defaultLimits } from "../limits.ts";
-import { loadPeer, peerProblem, reductoPeer } from "../peers.ts";
+import { loadPeer, peerProblem } from "../peers.ts";
+import { reductoPeer } from "../services/reducto.ts";
 import { mapReducto } from "./reducto-map.ts";
 
 export type ReductoOptions = HostedOptions;

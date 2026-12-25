@@ -21,14 +21,8 @@ import {
   readKey,
 } from "../hosted.ts";
 import type { LiteParseModule } from "../liteparse-types.ts";
-import {
-  aiPeer,
-  loadNativePeer,
-  loadPeer,
-  native,
-  openaiCompatiblePeer,
-  peerProblem,
-} from "../peers.ts";
+import { loadNativePeer, loadPeer, native, peerProblem } from "../peers.ts";
+import { aiPeer, openaiCompatiblePeer } from "../services/vision.ts";
 
 export type { VisionRoute } from "../gateway.ts";
 

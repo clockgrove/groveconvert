@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,16 +11,8 @@ import { Registry } from "../src/registry.ts";
 import {
   loadError,
   loadNativePeer,
-  aiPeer,
-  azureDocumentPeer,
-  contextPeer,
   loadPeer,
-  googlePeer,
   heifPeer,
-  textractPeer,
-  mistralPeer,
-  reductoPeer,
-  openaiCompatiblePeer,
   native,
   peerProblem,
   type Peer,
@@ -29,9 +21,24 @@ import {
   sherpaPeer,
   transformersPeer,
 } from "../src/peers.ts";
+import { priceTable } from "../src/prices.ts";
+import { aiPeer } from "../src/services/vision.ts";
+import { reductoPeer } from "../src/services/reducto.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const report = readFileSync(new URL("./fixtures/pdf/report.pdf", import.meta.url));
+
+/** What each hosted service's file exports: its prices, and the SDKs it needs. */
+const services = await Promise.all(
+  readdirSync(new URL("../src/services/", import.meta.url)).map(async (file) => {
+    const all = Object.values(await import(`../src/services/${file}`)) as (Peer | object[])[];
+    return {
+      file,
+      prices: all.filter((x) => Array.isArray(x)).flat(),
+      peers: all.filter((x): x is Peer => !Array.isArray(x)),
+    };
+  }),
+);
 
 const fakeResolve = (version: string | undefined) => (specifier: string) => {
   if (version === undefined) throw new Error(`cannot find ${specifier}`);
@@ -122,14 +129,7 @@ test("hosted peers accept compatible updates within the caret range", () => {
 
 test("peer ranges equal package.json peerDependencies, all optional", () => {
   const optional = [
-    azureDocumentPeer,
-    googlePeer,
-    textractPeer,
-    contextPeer,
-    mistralPeer,
-    reductoPeer,
-    aiPeer,
-    openaiCompatiblePeer,
+    ...services.flatMap((service) => service.peers),
     transformersPeer,
     sherpaPeer,
     heifPeer,
@@ -142,6 +142,14 @@ test("peer ranges equal package.json peerDependencies, all optional", () => {
   assert.equal(Object.keys(pkg.peerDependencies).length, optional.length);
 });
 
+test("the price table holds the rows of every service", () => {
+  for (const { file, prices } of services) {
+    assert.ok(prices.length > 0, file);
+    for (const row of prices) assert.ok((priceTable as readonly object[]).includes(row), file);
+  }
+  assert.equal(priceTable.length, services.flatMap((service) => service.prices).length);
+});
+
 test("the native peer is an exact dependency, not a peer", () => {
   assert.equal(pkg.dependencies[native.name], native.version);
   assert.equal(pkg.peerDependencies[native.name], undefined);
@@ -152,13 +160,7 @@ test("missing peers recommend the exact install command for the tested versions"
   const resolve = fakeResolve(undefined);
   for (const group of [
     ...peers.map((peer) => [peer]),
-    [azureDocumentPeer],
-    [googlePeer],
-    [textractPeer],
-    [contextPeer],
-    [mistralPeer],
-    [reductoPeer],
-    [aiPeer, openaiCompatiblePeer],
+    ...services.map((service) => service.peers),
   ]) {
     const packages = group.map(
       ({ name }) => `${name}@${pkg.devDependencies[name] ?? pkg.dependencies[name]}`,

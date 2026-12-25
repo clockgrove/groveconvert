@@ -14,7 +14,8 @@ import {
   readKey,
   hostedFetch,
 } from "../hosted.ts";
-import { googlePeer, loadPeer, peerProblem } from "../peers.ts";
+import { loadPeer, peerProblem } from "../peers.ts";
+import { googlePeer } from "../services/google-document-ai.ts";
 
 export interface GoogleDocumentAiOptions extends HostedOptions {
   /** Layout Parser resource, projects/.../locations/.../processors/... */
