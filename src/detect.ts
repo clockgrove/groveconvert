@@ -266,6 +266,7 @@ function isTextDespiteSignature(
   bytes: Uint8Array,
   encoding: string | undefined,
   declaration: "none" | "hint" | "explicit",
+  strict = false,
 ): boolean {
   const head = bytes.subarray(0, 8192);
   const declared = declaration !== "none";
@@ -280,14 +281,24 @@ function isTextDespiteSignature(
     return false;
   // The ZIP marker itself contains two controls, even in a short note.
   const body = declared && latin.startsWith("PK\x03\x04") ? latin.slice(4) : latin;
-  if (!head.includes(0) && !tooManyControls(body)) return true;
+  if (!head.includes(0) && !tooManyControls(body)) {
+    if (!strict) return true;
+    // A compressed stream can be short or start beyond the sample. Scan in bounded chunks.
+    if (body.search(control) !== -1) return false;
+    const decoder = new TextDecoder("latin1");
+    for (let i = head.length; i < bytes.length; i += 8192) {
+      if (decoder.decode(bytes.subarray(i, i + 8192)).search(control) !== -1) return false;
+    }
+    return true;
+  }
   // UTF-16. Any bytes can be read as that, so it may hold nothing that is not a character.
   return [encoding, undefined].some((label) => {
     let text = decodeText(head, label);
     // The cut may split the last character.
     if (bytes.length > head.length) text = text.slice(0, -1);
     const alien = /[\0\x80-\x9f\p{Cn}\p{Co}\uFFFD]/u;
-    return !isFormat(text) && !alien.test(text) && !tooManyControls(text);
+    if (isFormat(text) || alien.test(text) || tooManyControls(text)) return false;
+    return !strict || decodeText(bytes, label).search(control) === -1;
   });
 }
 
@@ -313,30 +324,21 @@ function hintedType(hints?: Hints): string | undefined {
   return hints?.mediaType?.split(";", 1)[0]?.trim().toLowerCase();
 }
 
-/** Only a caller naming a converter can settle an ambiguity between two textual interpretations. */
-export function detectForConverter(
-  bytes: Uint8Array,
-  name: string | undefined,
-  hints: Hints | undefined,
-  accepts: readonly string[] | undefined,
-): Promise<string> {
-  const type = hintedType(hints);
-  if (
-    type &&
-    accepts?.includes(type) &&
-    textTypes.has(type) &&
-    isTextDespiteSignature(bytes, hints?.encoding, "explicit")
-  ) {
-    return Promise.resolve(type);
-  }
-  return detectMediaType(bytes, name, hints);
-}
-
 /** Media type from the bytes (PDF, RTF, Office, legacy Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, HEIC and HEIF, and audio and video such as WAV, MP3, M4A, MP4, MOV and WebM); a text that only happens to open with a few letters of a signature stays a text; the extension and hint only decide among text formats, which include SVG; a text with neither is `text/plain`. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
   name?: string,
   hints?: Hints,
+): Promise<string> {
+  return detectForConverter(bytes, name, hints, undefined);
+}
+
+/** Only a caller naming a converter can settle an ambiguity between two textual interpretations. */
+export async function detectForConverter(
+  bytes: Uint8Array,
+  name: string | undefined,
+  hints: Hints | undefined,
+  accepts: readonly string[] | undefined,
 ): Promise<string> {
   const found = await fileTypeFromBuffer(bytes);
   const signed = found && (sameType[found.mime] ?? found.mime);
@@ -348,14 +350,19 @@ export async function detectMediaType(
 
   // These signatures also cover short or damaged files that file-type may miss.
   const prefix = prefixType(bytes, signed);
+  const candidate = prefix ?? signed;
+  const binary = candidate && !isTextual(candidate);
+  const explicit = byHint && accepts?.includes(byHint);
+  if (explicit && isTextDespiteSignature(bytes, hints?.encoding, "explicit", Boolean(binary))) {
+    return byHint;
+  }
   if (prefix === "application/pdf" && (hinted === prefix || name?.toLowerCase().endsWith(".pdf"))) {
     return prefix;
   }
-  const candidate = prefix ?? signed;
   const prose =
+    !explicit &&
     (declared || !prefix) &&
-    candidate &&
-    !isTextual(candidate) &&
+    binary &&
     isTextDespiteSignature(bytes, hints?.encoding, declared ? "hint" : "none");
   const mime = prose ? undefined : candidate;
   if (mime === "application/pdf" || mime === "application/rtf") return mime;

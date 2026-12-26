@@ -46,9 +46,14 @@ test("binary inputs keep their type in errors from both operations", async () =>
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",
   );
+  const lines = Array.from({ length: 10 }, (_, i) => `Line ${i}`);
+  const pdf = textPdf([lines], { compress: true });
+  assert.equal(pdf.includes(0), false);
   for (const [bytes, mediaType] of [
     [buildDocx(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
     [png, "image/png"],
+    [pdf, "application/pdf"],
+    [textPdf([lines], { compress: true, padding: 8192 }), "application/pdf"],
   ] as const) {
     for (const options of declarations) {
       for (const run of [convert, estimate]) {

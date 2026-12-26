@@ -1,16 +1,23 @@
+import { deflateSync } from "node:zlib";
+
 /** A PDF with the given lines of Helvetica text on each page; ASCII only. */
-export function textPdf(pages: readonly (readonly string[])[]): Uint8Array {
+export function textPdf(
+  pages: readonly (readonly string[])[],
+  { compress = false, padding = 0 } = {},
+): Uint8Array {
   const objects = [
-    "<</Type/Catalog/Pages 2 0 R>>",
+    `<</Type/Catalog/Pages 2 0 R>>${" ".repeat(padding)}`,
     `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}]>>`,
     "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
   ];
   pages.forEach((lines, i) => {
     const escaped = lines.map((l) => `(${l.replace(/[\\()]/g, "\\$&")}) Tj 0 -24 Td`);
     const content = `BT /F1 11 Tf 72 720 Td ${escaped.join(" ")} ET`;
+    const stream = compress ? deflateSync(content).toString("latin1") : content;
+    const filter = compress ? "/Filter/FlateDecode" : "";
     objects.push(
       `<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents ${5 + i * 2} 0 R>>`,
-      `<</Length ${content.length}>>stream\n${content}\nendstream`,
+      `<</Length ${stream.length}${filter}>>stream\n${stream}\nendstream`,
     );
   });
   let out = "%PDF-1.4\n";
