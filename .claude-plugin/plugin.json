@@ -1,0 +1,4 @@
+{
+  "name": "groveconvert",
+  "description": "Convert files to Markdown with source citations in Node.js."
+}
