@@ -152,10 +152,10 @@ const declaredTextExceptions = [
   /^%![\s\S]*(?:[\r\n]%%\w+:|\)\s*(?:print|show)\b|\b(?:findfont|gsave|lineto|moveto|setfont|showpage)\b)/,
   // Keep a cut-off version line, or look for an indirect object or end marker.
   /^%PDF-\d\.\d[ \t]*(?:\r\n?|\n)(?:$|[\s\S]*?(?:\b\d+\s+\d+\s+obj\b|%%EOF))/,
-  /^-----BEGIN PGP MESSAGE-----\r?\n[\s\S]*?\r?\n[A-Za-z0-9+/]{4,}={0,2}\r?\n/,
+  /^-----BEGIN PGP MESSAGE-----\r?\n(?:[\w-]+:[^\r\n]*\r?\n)*[ \t]*\r?\n[A-Za-z0-9+/]{4,}={0,2}\r?\n/,
   /^(?:REGEDIT4|Windows Registry Editor Version 5\.00)\r?\n\s*\[.+\]/,
   /^solid ([^\r\n]*)[\r\n]+\s*(?:facet\s+normal\s+[-+.\d]|endsolid(?: \1)?[ \t]*(?:[\r\n]|$))/i,
-  /^\{\\rtf\d+\b[\s\S]*(?:\\[a-z]+|\})/,
+  /^\{\\rtf\d*\b\s*\\[a-z]+/,
 ];
 
 const binaryExtensions = new Set(
@@ -239,6 +239,24 @@ function tooManyControls(head: string): boolean {
   return strays * (strays === 1 ? 10 : 20) > head.length;
 }
 
+// Minimal RTF can contain only plain text. Its outer group may end beyond the sample.
+function hasCompleteRtfGroup(bytes: Uint8Array): boolean {
+  let depth = 1;
+  for (let i = 5; i < bytes.length; i++) {
+    const byte = bytes[i];
+    if (byte === 0x5c)
+      i++; // Skip an escaped brace or backslash.
+    else if (byte === 0x7b) depth++;
+    else if (byte === 0x7d && --depth === 0) {
+      for (const trailing of bytes.subarray(i + 1)) {
+        if (trailing !== 32 && trailing !== 9 && trailing !== 10 && trailing !== 13) return false;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Whether bytes that open with a binary format's signature are a text all the same. Many signatures are a few
  * letters that a text can hold in the same place, such as `BM` or a `G` at bytes 0 and 188. The binary formats
@@ -256,6 +274,7 @@ function isTextDespiteSignature(
   // is: for a short text that is only a guess.
   const latin = new TextDecoder("latin1").decode(head);
   if (isFormat(latin.replace(/^\xEF\xBB\xBF/, ""))) return false;
+  if (declared && /^\{\\rtf\d+\b/.test(latin) && hasCompleteRtfGroup(bytes)) return false;
   // The ZIP marker itself contains two controls, even in a short note.
   const body = declared && latin.startsWith("PK\x03\x04") ? latin.slice(4) : latin;
   if (!head.includes(0) && !tooManyControls(body)) return true;
@@ -303,6 +322,9 @@ export async function detectMediaType(
 
   // These signatures also cover short or damaged files that file-type may miss.
   const prefix = prefixType(bytes, signed);
+  if (prefix === "application/pdf" && (hinted === prefix || name?.toLowerCase().endsWith(".pdf"))) {
+    return prefix;
+  }
   const candidate = prefix ?? signed;
   const prose =
     (declared || !prefix) &&
