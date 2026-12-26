@@ -95,12 +95,12 @@ interface Estimate {
 
 `Hints`:
 
-| Hint        | Effect                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------ |
-| `mediaType` | Picks among text formats when the name has no known extension. A [named converter](#detection) can make this choice final for text. |
-| `encoding`  | Text encoding of a text file, such as `windows-1252`. A byte order mark still wins.        |
-| `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.                   |
-| `url`       | Address a web page came from. Its relative links and images are then written in full.      |
+| Hint        | Effect                                                                                |
+| ----------- | ------------------------------------------------------------------------------------- |
+| `mediaType` | Suggests a text format. A [named converter](#detection) can make it final.            |
+| `encoding`  | Text encoding of a text file, such as `windows-1252`. A byte order mark still wins.   |
+| `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.              |
+| `url`       | Address a web page came from. Its relative links and images are then written in full. |
 
 Without an `encoding` hint, text is read as UTF-16 when its zero bytes show it to be, as UTF-8 if it decodes cleanly, and otherwise in the legacy encoding that `chardet` (ICU's detector) ranks first, or windows-1252 when it names none the Encoding Standard decodes. HTML first follows a `<meta>` charset in its first 1024 bytes, unless it declares UTF-8 and the bytes are not UTF-8.
 

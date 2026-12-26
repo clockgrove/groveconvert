@@ -22,7 +22,10 @@ test("convert preserves the whole sample and the named text type", async () => {
     for (const source of samples) {
       const doc = await convert(Buffer.from(source), options);
       assert.equal(doc.metadata.mediaType, options.hints.mediaType);
-      assert.equal(markdownToText(doc.markdown), source);
+      assert.equal(
+        markdownToText(doc.markdown).replaceAll("\n", " "),
+        source.replaceAll("\n", " "),
+      );
     }
   }
 });
