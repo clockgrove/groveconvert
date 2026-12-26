@@ -360,7 +360,6 @@ export async function detectForConverter(
     return prefix;
   }
   const prose =
-    !explicit &&
     (declared || !prefix) &&
     binary &&
     isTextDespiteSignature(bytes, hints?.encoding, declared ? "hint" : "none");
