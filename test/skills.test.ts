@@ -80,12 +80,23 @@ test("each skill has valid frontmatter and a body short enough to load whole", (
   }
 });
 
+const slug = (heading: string) =>
+  heading
+    .toLowerCase()
+    .replace(/[^\w\- ]/g, "")
+    .replaceAll(" ", "-");
+
+test("hosted service contents link every section in page order", () => {
+  const page = read(path.join(skillsDir, "groveconvert-hosted", "references", "services.md"));
+  const contents = page.split(/^## /m, 1)[0] as string;
+  const links = contents.match(/^- \[.+\]\(#.+\)$/gm) ?? [];
+  const expected = [...page.matchAll(/^## (.+)$/gm)].map(
+    ([, heading]) => `- [${heading}](#${slug(heading as string)})`,
+  );
+  assert.deepEqual(links, expected);
+});
+
 test("links between skill files resolve, and stay inside the skill", () => {
-  const slug = (heading: string) =>
-    heading
-      .toLowerCase()
-      .replace(/[^\w\- ]/g, "")
-      .replaceAll(" ", "-");
   for (const file of files) {
     const skill = path.join(skillsDir, path.relative(skillsDir, file).split(path.sep)[0] as string);
     for (const [, link] of read(file).matchAll(/\]\(([^)]+)\)/g)) {

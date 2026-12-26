@@ -19,7 +19,7 @@ A hosted converter uploads the user's file to a third party and usually costs mo
 
 | Need                                           | Factory                              | Default id                    |
 | ---------------------------------------------- | ------------------------------------ | ----------------------------- |
-| Cloud transcripts of audio and video           | `elevenLabsTranscriber`, `assemblyAiTranscriber`, `deepgramTranscriber`, `openRouterTranscriber`, `vercelAiGatewayTranscriber` or `cloudflareAiGatewayTranscriber`, inside `transcriptionConverter` | `transcription` |
+| Cloud transcripts of audio and video           | `elevenLabsTranscriber`, `assemblyAiTranscriber`, `deepgramTranscriber`, `openRouterTranscriber`, `vercelAiGatewayTranscriber` or `cloudflareAiGatewayTranscriber`, inside `transcriptionConverter`, all from `@clockgrove/groveconvert/media` | `transcription` |
 | The same on Azure: WAV, MP3, MP4               | `azureContentUnderstandingConverter` | `azure-content-understanding` |
 | What a video shows: scenes, on-screen text, speech | `videoConverter`, from `@clockgrove/groveconvert/media` | `video` |
 | Describe pictures, charts and figures          | `visionConverter`                    | `vision`                      |
