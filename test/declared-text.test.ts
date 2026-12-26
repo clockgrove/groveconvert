@@ -93,3 +93,49 @@ test("Damaged PDFs still reach the PDF converter", async () => {
     }
   }
 });
+
+test("Versionless RTF controls identify a document", async () => {
+  const bytes = Buffer.from("{\\rtf\\ansi\\deff0 {\\fonttbl{\\f0 Times;}}\\f0 Hello world\\par}");
+  for (const { name, hints } of declarations) {
+    assert.equal(await detectMediaType(bytes, name, hints), "application/rtf");
+    assert.equal((await convert(bytes, { name, hints })).markdown.trim(), "Hello world");
+  }
+});
+
+test("Prose with isolated words or nested braces stays text", async () => {
+  for (const { name, hints, type } of declarations) {
+    for (const source of [
+      "-----BEGIN PGP MESSAGE-----\nis the first line of an encrypted mail.\n\nExample\n\nMore ordinary text follows here.\n",
+      "{\\rtf1 is on the hinges, and {name} is ordinary text.",
+      "{\\rtf1 is on the hinges, signed {name}",
+    ]) {
+      assert.equal(await detectMediaType(Buffer.from(source), name, hints), type);
+    }
+    const armored = "-----BEGIN PGP MESSAGE-----\r\nVersion: Example\r\n\r\nhQEMA\r\n";
+    await assert.rejects(detectMediaType(Buffer.from(armored), name, hints), {
+      code: "unsupported_media",
+      details: { mediaType: "application/pgp-encrypted" },
+    });
+  }
+});
+
+test("Conflicting text declarations preserve damaged PDF failures", async () => {
+  const bytes = Buffer.from("%PDF-1.7\n%âãÏÓ\n1 0 o");
+  for (const options of [
+    { name: "a.pdf", hints: { mediaType: "text/plain" } },
+    { name: "a.txt", hints: { mediaType: "application/pdf" } },
+  ]) {
+    assert.equal(await detectMediaType(bytes, options.name, options.hints), "application/pdf");
+    await assert.rejects(convert(bytes, options), { code: "convert_failed" });
+  }
+});
+
+test("Long RTF groups close beyond the detection sample", async () => {
+  const body = "a".repeat(9000);
+  const bytes = Buffer.from(`{\\rtf1 ${body}}`);
+  for (const { name, hints, type } of declarations) {
+    assert.equal(await detectMediaType(bytes, name, hints), "application/rtf");
+    assert.equal((await convert(bytes, { name, hints })).markdown.trim(), body);
+    assert.equal(await detectMediaType(bytes.subarray(0, -1), name, hints), type);
+  }
+});
