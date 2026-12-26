@@ -102,3 +102,16 @@ test("only an explicitly named converter accepting the hint overrides the extens
     "application/json",
   );
 });
+
+test("a stray control character does not turn a named text into the format it opens like", async () => {
+  for (const options of declarations) {
+    for (const opening of ["BM", "ID3", "%PDF-1.7"]) {
+      const bytes = Buffer.from(
+        `${opening} sales rose, a bell \u0007 rang, and more words follow.`,
+      );
+      const doc = await convert(bytes, options);
+      assert.equal(doc.metadata.mediaType, options.hints.mediaType);
+      assert.ok(doc.markdown.startsWith(opening));
+    }
+  }
+});
