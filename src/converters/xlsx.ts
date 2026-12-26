@@ -188,7 +188,7 @@ function text(cell: Cell): string {
 
 export const xlsxConverter: Converter = {
   id: "xlsx",
-  revision: "5",
+  revision: "4",
   accepts: [XLSX, XLSM],
   leavesMachine: false,
   paid: false,
