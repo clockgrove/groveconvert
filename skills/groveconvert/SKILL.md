@@ -46,7 +46,7 @@ To read a file yourself rather than write code, run the command: `npx @clockgrov
 ## What goes wrong most often
 
 - **Pass bytes, not a path.** The input is a `Uint8Array`, `ArrayBuffer`, web stream or async iterable. A path string throws a plain `TypeError`.
-- **Always pass `name`.** Binary formats are detected from their bytes, whatever the name says, and a text that only happens to start like one stays text: `BMW sales rose.` in `note.txt` is `text/plain`, not a BMP. Text formats such as Markdown, CSV, HTML, JSON and source code are told apart by the file extension. CSV also takes its sheet name from it.
+- **Always pass `name`.** A text extension or text hint keeps ordinary prose such as `%PDF-1.7 is on the hinges.` in `note.txt` as text. A real PDF still wins by content, even when every byte is ASCII. Text formats such as Markdown, CSV, HTML, JSON and source code are told apart by the file extension. CSV also takes its sheet name from it.
 - **No error does not mean complete.** A failed page, slide, sheet or attachment becomes an entry in `doc.warnings` and the rest still converts. A scan that OCR cannot read resolves with empty Markdown and a `no_text_found` warning, and so does a photo without words, where nothing is wrong. Report or store warnings; never drop them silently.
 - **Email attachments are in `doc.children`**, each a full document with its own Markdown, anchors and warnings, and `asset`, the id of its file in `doc.assets`. Reading only `doc.markdown` loses them. Recurse.
 - **`assets: true` changes the return value** to `{ document, assets }`. Without it, `convert` returns the document itself.

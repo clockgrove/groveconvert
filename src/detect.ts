@@ -145,6 +145,18 @@ const writtenAsText = [
   /^\{\\rtf/,
 ];
 
+/** With a text declaration, look past the opening letters for evidence of the format. */
+const declaredTextExceptions = [
+  /^!<arch>\n[^\n]{58}`\n/,
+  /^#!AMR(?:-WB)?\n\|+$/,
+  /^%![\s\S]*(?:^%%\w+:|\b(?:findfont|gsave|lineto|moveto|setfont|showpage)\b)/m,
+  /^%PDF-\d\.\d[ \t]*[\r\n]+(?:$|[\s\S]*?(?:\d+\s+\d+\s+obj\b|%%EOF))/,
+  /^-----BEGIN PGP MESSAGE-----\r?\n[\s\S]*?\r?\n[A-Za-z0-9+/]{4,}={0,2}\r?\n/,
+  /^(?:REGEDIT4|Windows Registry Editor Version 5\.00)\r?\n\s*\[.+\]/,
+  /^solid ([^\r\n]*)[\r\n]+\s*(?:facet\s+normal\s+[-+.\d]|endsolid(?: \1)?[ \t]*(?:[\r\n]|$))/i,
+  /^\{\\rtf\d+\b[\s\S]*(?:\\[a-z]+|\})/,
+];
+
 const binaryExtensions = new Set(
   "pdf doc docx docm ppt pptx pptm xls xlsx xlsm xlsb odt ods odp epub msg png jpg jpeg tif tiff webp bmp gif avif heic zip tar gz tgz mp3 mp4 wav m4a m4b m4v mov aac aif aiff amr flac ogg oga opus ogv caf wma wmv webm mkv mka avi flv mpg mpeg m2ts 3gp".split(
     " ",
@@ -231,14 +243,21 @@ function tooManyControls(head: string): boolean {
  * letters that a text can hold in the same place, such as `BM` or a `G` at bytes 0 and 188. The binary formats
  * have a zero byte or many control characters near the start.
  */
-function isTextDespiteSignature(bytes: Uint8Array, encoding?: string): boolean {
+function isTextDespiteSignature(
+  bytes: Uint8Array,
+  encoding: string | undefined,
+  declared: boolean,
+): boolean {
   const head = bytes.subarray(0, 8192);
-  const isFormat = (text: string) => writtenAsText.some((format) => format.test(text));
+  const formats = declared ? declaredTextExceptions : writtenAsText;
+  const isFormat = (text: string) => formats.some((format) => format.test(text));
   // Every encoding but UTF-16 keeps control characters as they are, so there is no need to know which one it
   // is: for a short text that is only a guess.
   const latin = new TextDecoder("latin1").decode(head);
   if (isFormat(latin.replace(/^\xEF\xBB\xBF/, ""))) return false;
-  if (!head.includes(0) && !tooManyControls(latin)) return true;
+  // The ZIP marker itself contains two controls, even in a short note.
+  const body = declared && latin.startsWith("PK\x03\x04") ? latin.slice(4) : latin;
+  if (!head.includes(0) && !tooManyControls(body)) return true;
   // UTF-16. Any bytes can be read as that, so it may hold nothing that is not a character.
   return [encoding, undefined].some((label) => {
     let text = decodeText(head, label);
@@ -275,17 +294,23 @@ export async function detectMediaType(
 ): Promise<string> {
   const found = await fileTypeFromBuffer(bytes);
   const signed = found && (sameType[found.mime] ?? found.mime);
-  const mime =
-    signed && !isTextual(signed) && isTextDespiteSignature(bytes, hints?.encoding)
-      ? undefined
-      : signed;
-  if (mime === "application/pdf" || startsWith(bytes, "%PDF-")) return "application/pdf";
-  if (startsWith(bytes, "{\\rtf") || mime === "application/rtf") return "application/rtf";
-  const cfb = startsWith(bytes, "\xD0\xCF\x11\xE0");
-  if (cfb || mime === "application/x-cfb") return detectCfb(bytes);
-  if ((mime && isZipMime(mime)) || (mime === undefined && startsWith(bytes, "PK\x03\x04"))) {
-    return detectZip(bytes, mime ?? "application/zip");
-  }
+  const ext = name?.split(".").pop()?.toLowerCase();
+  const byExt = name?.includes(".") && ext ? extensions[ext] : undefined;
+  const hinted = hints?.mediaType?.split(";", 1)[0]?.trim().toLowerCase();
+  const byHint = hinted && textTypes.has(hinted) ? hinted : undefined;
+  const declared = Boolean(byExt || byHint || (name?.includes(".") && ext === "txt"));
+
+  // These signatures also cover short or damaged files that file-type may miss.
+  const prefix =
+    prefixType(bytes) ??
+    (startsWith(bytes, "PK\x03\x04") ? (signed ?? "application/zip") : undefined);
+  const candidate = prefix ?? signed;
+  const prose =
+    candidate && !isTextual(candidate) && isTextDespiteSignature(bytes, hints?.encoding, declared);
+  const mime = prose && (declared || !prefix) ? undefined : candidate;
+  if (mime === "application/pdf" || mime === "application/rtf") return mime;
+  if (mime === "application/x-cfb") return detectCfb(bytes);
+  if (mime && isZipMime(mime)) return detectZip(bytes, mime);
   if (mime && rasterImagesAndMedia.has(mime)) return mime;
   if (mime === "application/x-tar" || mime === "application/gzip") return mime;
 
@@ -293,11 +318,9 @@ export async function detectMediaType(
   const textish = mime === undefined || isTextual(mime);
   if (!textish || text === undefined) throw unsupported(mime ?? "application/octet-stream");
 
-  const ext = name?.split(".").pop()?.toLowerCase();
-  const byExt = name?.includes(".") && ext ? extensions[ext] : undefined;
   if (byExt) return byExt;
-  const hinted = hints?.mediaType?.split(";", 1)[0]?.trim().toLowerCase();
-  if (hinted && textTypes.has(hinted)) return hinted;
+  if (byHint) return byHint;
+  if (declared && prose) return "text/plain";
   const sniffed = sniff(text);
   if (sniffed) return sniffed;
   if (tooManyControls(text.slice(0, 8192))) throw unsupported("application/octet-stream");
@@ -305,6 +328,13 @@ export async function detectMediaType(
   if (ext && binaryExtensions.has(ext)) throw unsupported("application/octet-stream");
   if (/^<\?xml\s/.test(text.trimStart())) return "application/xml";
   return "text/plain";
+}
+
+function prefixType(bytes: Uint8Array): string | undefined {
+  if (startsWith(bytes, "%PDF-")) return "application/pdf";
+  if (startsWith(bytes, "{\\rtf")) return "application/rtf";
+  if (startsWith(bytes, "\xD0\xCF\x11\xE0")) return "application/x-cfb";
+  return undefined;
 }
 
 function startsWith(bytes: Uint8Array, s: string): boolean {
