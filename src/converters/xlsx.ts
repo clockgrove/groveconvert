@@ -1,12 +1,13 @@
 import type { Heading, Root, Text } from "mdast";
 import readXlsxFile, { readSheet } from "read-excel-file/universal-single-thread";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { Parser } from "saxen";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { DocumentMetadata, Warning } from "../document.ts";
 import { refuse } from "../errors.ts";
 import { ConvertError } from "../errors.ts";
+import { unescapeXml } from "../xml.ts";
 import { coreMetadata } from "../ooxml-metadata.ts";
 import { a1Column, gfmTable } from "./csv.ts";
 import { type FormattedBook, readFormatted } from "./xlsx-formatted.ts";
@@ -15,20 +16,75 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 const XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
 
 interface Package {
+  paths: Set<string>;
   metadata: Omit<DocumentMetadata, "mediaType">;
   hasMacros: boolean;
 }
 
-/** Checks the container's limits and reads the core properties and the presence of a VBA part; nothing else is inflated. */
+const workbookRels = "xl/_rels/workbook.xml.rels";
+
+function partPath(target: string, paths: Set<string>): string {
+  const path = target.startsWith("/") ? target.slice(1) : `xl/${target}`;
+  if (paths.has(path) || !path.includes("%")) return path;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/** The two readers disagree on percent decoding. Give both the same unambiguous ZIP names. */
+function workbookBytes(bytes: Uint8Array, names: Set<string>): Uint8Array {
+  const rels = unzipSync(bytes, { filter: (f) => f.name === workbookRels })[workbookRels];
+  if (!rels) return bytes;
+  const relationships = strFromU8(rels);
+  if (!relationships.includes("%")) return bytes;
+  const moves = new Map<string, string>();
+  let next = 0;
+  const xml = relationships.replace(/<(?:\w+:)?Relationship\b[^>]*>/g, (tag) => {
+    if (/\sTargetMode\s*=\s*["']External["']/.test(tag)) return tag;
+    if (!/\sType\s*=\s*["'][^"']*\/(?:worksheet|styles|sharedStrings)["']/.test(tag)) return tag;
+    return tag.replace(/\sTarget\s*=\s*(?:"([^"]*)"|'([^']*)')/, (attr, double, single) => {
+      const target = unescapeXml(double ?? single);
+      if (!target.includes("%")) return attr;
+      const path = partPath(target, names);
+      if (!names.has(path)) return attr;
+      let alias = moves.get(path);
+      if (!alias) {
+        do {
+          alias = `part${next++}.xml`;
+        } while (names.has(`xl/${alias}`) || names.has(`xl/_rels/${alias}.rels`));
+        moves.set(path, alias);
+      }
+      return ` Target="${alias}"`;
+    });
+  });
+  if (!moves.size) return bytes;
+  const files = unzipSync(bytes, { filter: (f) => /\.(?:xml|rels)$/i.test(f.name) });
+  files[workbookRels] = strToU8(xml);
+  for (const [path, alias] of moves) {
+    const part = files[path];
+    if (!part) continue;
+    files[`xl/${alias}`] = part;
+    delete files[path];
+    const slash = path.lastIndexOf("/");
+    const links = files[`${path.slice(0, slash)}/_rels${path.slice(slash)}.rels`];
+    if (links) files[`xl/_rels/${alias}.rels`] = links;
+  }
+  return zipSync(files, { level: 0 });
+}
+
 function inspect(input: ConverterInput): Package {
   let hasMacros = false;
   let inflated = 0;
+  const names = new Set<string>();
   let entries = 0;
   let parts: Record<string, Uint8Array>;
   try {
     parts = unzipSync(input.bytes, {
       filter(file) {
         entries++;
+        names.add(file.name);
         inflated += file.originalSize;
         if (file.name === "xl/vbaProject.bin") hasMacros = true;
         return file.name === "docProps/core.xml";
@@ -49,7 +105,11 @@ function inspect(input: ConverterInput): Package {
     throw refuse("maxInflatedBytes", `workbook inflates to ${inflated} bytes`);
   }
   const core = parts["docProps/core.xml"];
-  return { metadata: core ? coreMetadata(strFromU8(core)) : {}, hasMacros };
+  return {
+    paths: names,
+    metadata: core ? coreMetadata(strFromU8(core)) : {},
+    hasMacros,
+  };
 }
 
 const failed = (message: string, cause?: unknown) =>
@@ -84,10 +144,10 @@ const unescapeName = (name: string): string =>
  * No worksheet is read, so a damaged one is still listed. The parts that every sheet needs are
  * checked: without them the workbook cannot be read. A workbook with no sheets is a failure.
  */
-function sheetNames(bytes: Uint8Array): string[] {
+function sheetNames(bytes: Uint8Array, paths: Set<string>): string[] {
   const names: string[] = [];
   const book = "xl/workbook.xml";
-  const rels = "xl/_rels/workbook.xml.rels";
+  const rels = workbookRels;
   try {
     const parts = unzipSync(bytes, { filter: (f) => f.name === book || f.name === rels });
     for (const name of [book, rels]) if (!parts[name]) throw new Error(`${name} is missing`);
@@ -98,7 +158,7 @@ function sheetNames(bytes: Uint8Array): string[] {
     eachTag(strFromU8(parts[rels] as Uint8Array), (tag, { Type = "", Target }) => {
       const type = Type.slice(Type.lastIndexOf("/") + 1);
       if (tag === "Relationship" && Target && (type === "styles" || type === "sharedStrings")) {
-        shared[type] = Target.startsWith("/") ? Target.slice(1) : `xl/${Target}`;
+        shared[type] = partPath(Target, paths);
       }
     });
     const needed = Object.values(shared);
@@ -128,7 +188,7 @@ function text(cell: Cell): string {
 
 export const xlsxConverter: Converter = {
   id: "xlsx",
-  revision: "4",
+  revision: "5",
   accepts: [XLSX, XLSM],
   leavesMachine: false,
   paid: false,
@@ -137,18 +197,19 @@ export const xlsxConverter: Converter = {
     return typeof readSheet === "function";
   },
   async estimate(input): Promise<Estimate> {
-    inspect(input);
+    const pkg = inspect(input);
     return {
       mediaType: input.mediaType,
       bytes: input.bytes.byteLength,
-      pages: sheetNames(input.bytes).length,
+      pages: sheetNames(input.bytes, pkg.paths).length,
       pagesExact: true,
     };
   },
   async convert(input): Promise<ConverterResult> {
     const pkg = inspect(input);
-    const book = await readFormatted(input.bytes);
-    return book ? formatted(book, pkg) : raw(input, pkg);
+    const bytes = workbookBytes(input.bytes, pkg.paths);
+    const book = await readFormatted(bytes);
+    return book ? formatted(book, pkg) : raw(bytes, pkg);
   },
 };
 
@@ -225,12 +286,12 @@ function formatted(workbook: FormattedBook, pkg: Package): ConverterResult {
 }
 
 /** The workbook's stored values without their formats, for one the formatted reader cannot take. */
-async function raw(input: ConverterInput, pkg: Package): Promise<ConverterResult> {
-  const names = sheetNames(input.bytes);
+async function raw(bytes: Uint8Array, pkg: Package): Promise<ConverterResult> {
+  const names = sheetNames(bytes, pkg.paths);
   // Every sheet at once; when one sheet breaks that, each is read alone and a failure is a warning.
   let all: Map<string, Cell[][]> | undefined;
   try {
-    const sheets = await readXlsxFile(input.bytes);
+    const sheets = await readXlsxFile(bytes);
     all = new Map(sheets.map((s) => [s.sheet, s.data as Cell[][]]));
   } catch {
     all = undefined;
@@ -247,7 +308,7 @@ async function raw(input: ConverterInput, pkg: Package): Promise<ConverterResult
   for (const name of names) {
     let data: Cell[][];
     try {
-      data = all?.get(name) ?? ((await readSheet(input.bytes, name)) as Cell[][]);
+      data = all?.get(name) ?? ((await readSheet(bytes, name)) as Cell[][]);
     } catch (cause) {
       warnings.push({
         code: "sheet_failed",

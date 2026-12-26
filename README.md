@@ -250,7 +250,7 @@ npx groveconvert budget.xlsx --json
   "producer": {
     "name": "@clockgrove/groveconvert",
     "version": "1.10.5",
-    "converter": "xlsx@4",
+    "converter": "xlsx@5",
     "leavesMachine": false
   }
 }
