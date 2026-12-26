@@ -10,6 +10,7 @@ Converts files to canonical markdown and metadata for search and agents. Publish
 - `corepack pnpm benchmark`: score the converters against known-correct text; see `CONTRIBUTING.md`.
 - `corepack pnpm fidelity`: score them on independently written documents, which it downloads; see `fidelity/README.md`.
 - `corepack pnpm build`: compile `src/` to `dist/`, the files npm ships.
+- Before a release that changes `skills/`, run the [skill evaluations](evals/README.md) with your signed-in Claude Code.
 
 ## Rules
 

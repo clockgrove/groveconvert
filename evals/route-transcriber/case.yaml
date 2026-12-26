@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: route-transcriber
+tags: [groveconvert-custom-converter]
+execution:
+  max_turns: 8
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: >-
+    Our company has a speech API that GroveConvert doesn't ship. How do I plug it into the transcription pipeline?
+graders:
+  - name: groveconvert
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:groveconvert:)?groveconvert"'
+    min: 0
+    max: 0
+  - name: groveconvert-custom-converter
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:groveconvert:)?groveconvert-custom-converter"'
+    min: 1
+  - name: groveconvert-hosted
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:groveconvert:)?groveconvert-hosted"'
+    min: 0
+    max: 0

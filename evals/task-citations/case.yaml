@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: task-citations
+tags: [groveconvert]
+execution:
+  max_turns: 8
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: >-
+    I am indexing a local VTT transcript with GroveConvert. In order, give the function that splits the document for search, the chunk property with the heading trail, the helper that formats anchor citations, and the two time anchor fields for start and end in seconds. Return only a JSON array of strings in that order, without code fences or parentheses. Consult local references only. Do not run code or contact any service.
+graders:
+  - name: api-answer
+    type: regex
+    target: last_message
+    pattern: '^\s*\[\s*"chunk"\s*,\s*"headings"\s*,\s*"cite"\s*,\s*"startS"\s*,\s*"endS"\s*\]\s*$'
