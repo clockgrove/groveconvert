@@ -19,7 +19,7 @@ import { csvConverter } from "./converters/csv.ts";
 import { htmlConverter } from "./converters/html.ts";
 import { markdownConverter } from "./converters/markdown.ts";
 import { textConverter } from "./converters/text.ts";
-import { detectMediaType } from "./detect.ts";
+import { detectForConverter } from "./detect.ts";
 import { countSelected, formatPages, type PageRanges, parsePages, selectPages } from "./pages.ts";
 import type { Registry } from "./registry.ts";
 import { toCanonical } from "./serialize.ts";
@@ -225,6 +225,15 @@ export interface PipelineOptions {
   assets?: AssetStore;
 }
 
+function inputType(
+  bytes: Uint8Array,
+  options: Pick<PipelineOptions, "converter" | "name" | "hints">,
+  registry: Registry,
+) {
+  const named = options.converter === undefined ? undefined : registry.get(options.converter);
+  return detectForConverter(bytes, options.name, options.hints, named?.accepts);
+}
+
 /** Detects the type, pre-scans a zip container and selects the converter. */
 async function prepare(
   bytes: Uint8Array,
@@ -232,7 +241,7 @@ async function prepare(
 ): Promise<{ converter: Converter; input: ConverterInput }> {
   const { name, limits } = options;
   const hints = options.hints ?? {};
-  const mediaType = await detectMediaType(bytes, name, hints);
+  const mediaType = await inputType(bytes, options, options.registry);
   if (zipTypes.has(mediaType)) scanZip(bytes, limits);
   const converter = await options.registry.select(mediaType, options.converter);
   const input: ConverterInput = { bytes, mediaType, hints, limits, depth: options.depth };
@@ -483,10 +492,10 @@ async function runCall<T>(
   const { defaultRegistry } = await import("./converters/index.ts");
   const registry = defaultRegistry();
   for (const c of own) registry.register(c);
-  const mediaType = await detectMediaType(bytes, options.name, options.hints ?? {});
+  const mediaType = await inputType(bytes, options, registry);
   const chosen = await registry.select(mediaType, options.converter);
   if (!own.includes(chosen)) {
-    return convertInWorker<T>(task, bytes, { ...options, converter: chosen.id }, limits, signal);
+    return convertInWorker<T>(task, bytes, options, limits, signal);
   }
   const pipeline = {
     name: options.name,

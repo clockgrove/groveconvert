@@ -97,7 +97,7 @@ interface Estimate {
 
 | Hint        | Effect                                                                                     |
 | ----------- | ------------------------------------------------------------------------------------------ |
-| `mediaType` | Picks among text formats when the name has no known extension. Ignored for binary formats. |
+| `mediaType` | Picks among text formats when the name has no known extension. A [named converter](#detection) can make this choice final for text. |
 | `encoding`  | Text encoding of a text file, such as `windows-1252`. A byte order mark still wins.        |
 | `language`  | A BCP 47 tag. Fills `metadata.language` when the file names no language.                   |
 | `url`       | Address a web page came from. Its relative links and images are then written in full.      |
@@ -166,7 +166,9 @@ No built-in converter opens a network connection, runs a macro or script, or fet
 
 ## Detection
 
-The media type comes from the bytes. The file name and `hints.mediaType` matter only for text formats.
+If you know the bytes are text, name a converter and set `hints.mediaType` to a supported text type it accepts. For example, `convert(bytes, { converter: "text", hints: { mediaType: "text/plain" } })` keeps a literal RTF example as plain text, even in a file named `example.rtf`. For Markdown use `{ converter: "markdown", hints: { mediaType: "text/markdown" } }`. The declared type takes precedence over the filename and content signatures in both `convert` and `estimate`. Binary files such as DOCX and PNG still retain their detected type and fail with these converters.
+
+Otherwise, detection follows these rules.
 
 1. PDF, RTF, PNG, JPEG, TIFF, WebP, BMP, GIF, HEIC (`image/heic`, brands `heic` and `heix`), HEIF (`image/heif`, brand `mif1`), AVIF (the `avif` and `avis` brands), and [audio and video](formats.md#audio-and-video) by their signatures. Ordinary text starting with `BM` or `ID3` stays text even without a name or hint. Stronger signatures such as `%PDF-` or `{\rtf` identify the format by default. When a text extension (including `.txt`) or a supported text hint declares text, an opening such as `%PDF-1.7`, `PK\x03\x04`, `%!PS` or `{\rtf1` followed by ordinary prose stays text. Further evidence such as PDF objects, RTF controls or PostScript drawing commands can still identify the format, even in an all-ASCII file. A damaged PDF starting with `%PDF-` still goes to the PDF converter if the name ends in `.pdf` or the hint is `application/pdf`, even if the other declares text.
 2. Compound binary files (the legacy Office container): DOC, PPT, XLS and Outlook MSG. Any other, including Excel 95 and older, fails with `unsupported_media`.

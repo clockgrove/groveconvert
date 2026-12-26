@@ -73,7 +73,7 @@ These convert locally:
 | iCalendar                            | `{ section }`, one per event                    |
 | ZIP, TAR, GZIP, mbox                 | None on the text: read `children`, one per file |
 
-Plain text is escaped, so `# note` stays those characters. For a `.txt` that holds Markdown, pass `hints: { mediaType: "text/markdown" }`.
+Plain text is escaped, so `# note` stays those characters. When you know the bytes are text, name the converter and its text type together. Use `convert(bytes, { converter: "text", hints: { mediaType: "text/plain" } })` to keep even a complete RTF example literal. For Markdown pass `{ converter: "markdown", hints: { mediaType: "text/markdown" } }`. Use the same options for `estimate`. A hint alone still lets content decide, and binary files stay binary.
 
 These need a converter that you pass in code. Without one, audio, video and AVIF fail with `converter_missing`, and an image converts to its text alone:
 

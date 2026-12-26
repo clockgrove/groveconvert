@@ -265,16 +265,19 @@ function hasCompleteRtfGroup(bytes: Uint8Array): boolean {
 function isTextDespiteSignature(
   bytes: Uint8Array,
   encoding: string | undefined,
-  declared: boolean,
+  declaration: "none" | "hint" | "explicit",
 ): boolean {
   const head = bytes.subarray(0, 8192);
-  const formats = declared ? declaredTextExceptions : writtenAsText;
+  const declared = declaration !== "none";
+  const formats =
+    declaration === "explicit" ? [] : declared ? declaredTextExceptions : writtenAsText;
   const isFormat = (text: string) => formats.some((format) => format.test(text));
   // Every encoding but UTF-16 keeps control characters as they are, so there is no need to know which one it
   // is: for a short text that is only a guess.
   const latin = new TextDecoder("latin1").decode(head);
   if (isFormat(latin.replace(/^\xEF\xBB\xBF/, ""))) return false;
-  if (declared && /^\{\\rtf\d+\b/.test(latin) && hasCompleteRtfGroup(bytes)) return false;
+  if (declaration === "hint" && /^\{\\rtf\d+\b/.test(latin) && hasCompleteRtfGroup(bytes))
+    return false;
   // The ZIP marker itself contains two controls, even in a short note.
   const body = declared && latin.startsWith("PK\x03\x04") ? latin.slice(4) : latin;
   if (!head.includes(0) && !tooManyControls(body)) return true;
@@ -306,6 +309,29 @@ function sniff(text: string): string | undefined {
   return undefined;
 }
 
+function hintedType(hints?: Hints): string | undefined {
+  return hints?.mediaType?.split(";", 1)[0]?.trim().toLowerCase();
+}
+
+/** Only a caller naming a converter can settle an ambiguity between two textual interpretations. */
+export function detectForConverter(
+  bytes: Uint8Array,
+  name: string | undefined,
+  hints: Hints | undefined,
+  accepts: readonly string[] | undefined,
+): Promise<string> {
+  const type = hintedType(hints);
+  if (
+    type &&
+    accepts?.includes(type) &&
+    textTypes.has(type) &&
+    isTextDespiteSignature(bytes, hints?.encoding, "explicit")
+  ) {
+    return Promise.resolve(type);
+  }
+  return detectMediaType(bytes, name, hints);
+}
+
 /** Media type from the bytes (PDF, RTF, Office, legacy Office, ODF, EPUB, MSG, PNG, JPEG, TIFF, WebP, BMP, GIF, AVIF, HEIC and HEIF, and audio and video such as WAV, MP3, M4A, MP4, MOV and WebM); a text that only happens to open with a few letters of a signature stays a text; the extension and hint only decide among text formats, which include SVG; a text with neither is `text/plain`. Throws `unsupported_media` naming the type. */
 export async function detectMediaType(
   bytes: Uint8Array,
@@ -316,7 +342,7 @@ export async function detectMediaType(
   const signed = found && (sameType[found.mime] ?? found.mime);
   const ext = name?.split(".").pop()?.toLowerCase();
   const byExt = name?.includes(".") && ext ? extensions[ext] : undefined;
-  const hinted = hints?.mediaType?.split(";", 1)[0]?.trim().toLowerCase();
+  const hinted = hintedType(hints);
   const byHint = hinted && textTypes.has(hinted) ? hinted : undefined;
   const declared = Boolean(byExt || byHint || (name?.includes(".") && ext === "txt"));
 
@@ -330,7 +356,7 @@ export async function detectMediaType(
     (declared || !prefix) &&
     candidate &&
     !isTextual(candidate) &&
-    isTextDespiteSignature(bytes, hints?.encoding, declared);
+    isTextDespiteSignature(bytes, hints?.encoding, declared ? "hint" : "none");
   const mime = prose ? undefined : candidate;
   if (mime === "application/pdf" || mime === "application/rtf") return mime;
   if (mime === "application/x-cfb") return detectCfb(bytes);
