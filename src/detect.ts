@@ -149,8 +149,9 @@ const writtenAsText = [
 const declaredTextExceptions = [
   /^!<arch>\n[^\n]{58}`\n/,
   /^#!AMR(?:-WB)?\n\|+$/,
-  /^%![\s\S]*(?:^%%\w+:|\b(?:findfont|gsave|lineto|moveto|setfont|showpage)\b)/m,
-  /^%PDF-\d\.\d[ \t]*[\r\n]+(?:$|[\s\S]*?(?:\d+\s+\d+\s+obj\b|%%EOF))/,
+  /^%![\s\S]*(?:[\r\n]%%\w+:|\)\s*(?:print|show)\b|\b(?:findfont|gsave|lineto|moveto|setfont|showpage)\b)/,
+  // Keep a cut-off version line, or look for an indirect object or end marker.
+  /^%PDF-\d\.\d[ \t]*(?:\r\n?|\n)(?:$|[\s\S]*?(?:\b\d+\s+\d+\s+obj\b|%%EOF))/,
   /^-----BEGIN PGP MESSAGE-----\r?\n[\s\S]*?\r?\n[A-Za-z0-9+/]{4,}={0,2}\r?\n/,
   /^(?:REGEDIT4|Windows Registry Editor Version 5\.00)\r?\n\s*\[.+\]/,
   /^solid ([^\r\n]*)[\r\n]+\s*(?:facet\s+normal\s+[-+.\d]|endsolid(?: \1)?[ \t]*(?:[\r\n]|$))/i,
@@ -301,13 +302,14 @@ export async function detectMediaType(
   const declared = Boolean(byExt || byHint || (name?.includes(".") && ext === "txt"));
 
   // These signatures also cover short or damaged files that file-type may miss.
-  const prefix =
-    prefixType(bytes) ??
-    (startsWith(bytes, "PK\x03\x04") ? (signed ?? "application/zip") : undefined);
+  const prefix = prefixType(bytes, signed);
   const candidate = prefix ?? signed;
   const prose =
-    candidate && !isTextual(candidate) && isTextDespiteSignature(bytes, hints?.encoding, declared);
-  const mime = prose && (declared || !prefix) ? undefined : candidate;
+    (declared || !prefix) &&
+    candidate &&
+    !isTextual(candidate) &&
+    isTextDespiteSignature(bytes, hints?.encoding, declared);
+  const mime = prose ? undefined : candidate;
   if (mime === "application/pdf" || mime === "application/rtf") return mime;
   if (mime === "application/x-cfb") return detectCfb(bytes);
   if (mime && isZipMime(mime)) return detectZip(bytes, mime);
@@ -330,10 +332,11 @@ export async function detectMediaType(
   return "text/plain";
 }
 
-function prefixType(bytes: Uint8Array): string | undefined {
+function prefixType(bytes: Uint8Array, signed?: string): string | undefined {
   if (startsWith(bytes, "%PDF-")) return "application/pdf";
   if (startsWith(bytes, "{\\rtf")) return "application/rtf";
   if (startsWith(bytes, "\xD0\xCF\x11\xE0")) return "application/x-cfb";
+  if (startsWith(bytes, "PK\x03\x04")) return signed ?? "application/zip";
   return undefined;
 }
 

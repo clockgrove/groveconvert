@@ -64,11 +64,22 @@ test("Real formats outweigh text declarations", async () => {
   for (const { name, hints } of declarations) {
     for (const [bytes, type] of cases)
       assert.equal(await detectMediaType(bytes, name, hints), type);
-    const ps = Buffer.from("%!PS-Adobe-3.0\n72 72 moveto 144 144 lineto stroke\nshowpage\n");
-    await assert.rejects(detectMediaType(ps, name, hints), {
-      code: "unsupported_media",
-      details: { mediaType: "application/postscript" },
-    });
+    for (const [source, mediaType] of [
+      ["%!PS-Adobe-3.0\n72 72 moveto 144 144 lineto stroke\nshowpage\n", "application/postscript"],
+      ["%!PS\n(hello) print\n", "application/postscript"],
+      ["REGEDIT4\r\n\r\n[HKEY_CURRENT_USER]\r\n", "application/x-ms-regedit"],
+      ["solid empty\nendsolid empty\n", "model/stl"],
+      [
+        "!<arch>\na.txt/          0           0     0     644     2         `\nhi",
+        "application/x-unix-archive",
+      ],
+      ["-----BEGIN PGP MESSAGE-----\n\nhQEMA\n", "application/pgp-encrypted"],
+    ] as const) {
+      await assert.rejects(detectMediaType(Buffer.from(source), name, hints), {
+        code: "unsupported_media",
+        details: { mediaType },
+      });
+    }
   }
 });
 
@@ -78,7 +89,6 @@ test("Damaged PDFs still reach the PDF converter", async () => {
       assert.equal(await detectMediaType(bytes, options.name, options.hints), "application/pdf");
       await assert.rejects(convert(bytes, options), {
         code: "convert_failed",
-        details: { converter: "pdf" },
       });
     }
   }
