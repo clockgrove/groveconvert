@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isVariableDeclaration } from "typescript/unstable/ast/is";
-import { API, type Symbol as TsSymbol, SymbolFlags } from "typescript/unstable/sync";
+import { isVariableDeclaration } from "typescript/ast/is";
+import { API, type Symbol as TsSymbol, SymbolFlags } from "typescript/sync";
 import * as groveconvert from "../src/index.ts";
 import * as media from "../src/media.ts";
 import * as capture from "../src/capture.ts";
@@ -40,7 +40,7 @@ function declarations(file: Entry) {
       config,
       JSON.stringify({ files: [`${file}.d.ts`], compilerOptions: { module: "nodenext" } }),
     );
-    const project = api.updateSnapshot({ openProjects: [config] }).getProject(config);
+    const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config);
     assert.ok(project);
     const entry = project.program.getSourceFile(join(dir, `${file}.d.ts`));
     assert.ok(entry);

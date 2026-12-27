@@ -95,7 +95,7 @@
     "libheif-js": "1.23.7",
     "reductoai": "0.22.0",
     "sherpa-onnx-node": "2.0.4",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "zod": "4.6.7"
   },
   "dependencies": {
@@ -126,7 +126,7 @@
     "micromark-util-types": "2.0.3",
     "papaparse": "5.7.2",
     "postal-mime": "4.2.1",
-    "read-excel-file": "9.3.29",
+    "read-excel-file": "9.3.30",
     "rtf-stream-parser": "4.0.0",
     "saxen": "12.1.0",
     "semver": "7.8.6",
