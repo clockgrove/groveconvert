@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/clockgrove/groveconvert/main/docs/images/icon-256.png" alt="GroveConvert logo: a butterfly with leaves for wings" width="120">
+
 # GroveConvert
 
 Turn documents, images, audio and video into Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp. Every input becomes one document format, with one way to cite it.
