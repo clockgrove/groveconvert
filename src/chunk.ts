@@ -1,6 +1,7 @@
 import type { Nodes, Root } from "mdast";
 import type { Anchor, CanonicalDocument } from "./document.ts";
 import { ConvertError } from "./errors.ts";
+import { type HeadingName, headingPath } from "./headings.ts";
 import { type PlainText, headingText, parseMarkdown, plainTextOf } from "./plain.ts";
 
 /** What a top-level block of the Markdown is. */
@@ -11,7 +12,7 @@ export interface OutlineEntry {
   /** 1 to 6. */
   level: number;
   title: string;
-  /** Titles of the headings above it, outermost first, then its own. */
+  /** Nonempty titles of the headings above it and its own, outermost first. */
   path: string[];
   /** Offset of the heading in `markdown`. */
   start: number;
@@ -62,7 +63,7 @@ interface Block {
   kind: BlockKind;
   start: number;
   end: number;
-  heading?: { level: number; title: string };
+  heading?: HeadingName;
 }
 
 const kinds: Partial<Record<Nodes["type"], BlockKind>> = {
@@ -96,20 +97,19 @@ function outlineOf(document: CanonicalDocument, blocks: Block[]): OutlineEntry[]
   const open: OutlineEntry[] = [];
   for (const { heading, start } of blocks) {
     if (!heading) continue;
-    while (open.length > 0 && (open.at(-1) as OutlineEntry).level >= heading.level) {
-      (open.pop() as OutlineEntry).end = start;
-    }
     const entry: OutlineEntry = {
       ...heading,
-      path: [...open.map((o) => o.title), heading.title],
+      path: [],
       start,
       end: document.markdown.length,
       anchors: document.segments
         .filter((s) => s.start <= start && start < s.end)
         .flatMap((s) => s.anchors.flatMap((id) => byId.get(id) ?? [])),
     };
+    entry.path = headingPath(open, entry, (previous) => {
+      previous.end = start;
+    });
     entries.push(entry);
-    open.push(entry);
   }
   return entries;
 }

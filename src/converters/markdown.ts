@@ -10,7 +10,7 @@ import { AnchorBook } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
-import { headingText } from "../plain.ts";
+import { headingTitle } from "../headings.ts";
 import { decodeText } from "../text.ts";
 import { anchorSections, toRfc3339 } from "./html.ts";
 import { readRawHtml } from "./markdown-html.ts";
@@ -122,8 +122,7 @@ export const markdownConverter: Converter = {
       }
       warnings.push(...readRawHtml(tree));
       if (!metadata.title) {
-        const h1 = tree.children.find((c) => c.type === "heading" && c.depth === 1);
-        const title = h1?.type === "heading" ? headingText(h1) : "";
+        const title = headingTitle(tree);
         if (title) metadata.title = title;
       }
       const book = new AnchorBook();

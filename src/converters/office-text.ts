@@ -201,3 +201,18 @@ function repacked(bytes: Uint8Array, changed: Record<string, string>): Uint8Arra
   for (const [name, xml] of Object.entries(changed)) files[name] = strToU8(xml);
   return zipSync(files, { level: 0 });
 }
+
+/**
+ * Anydoc drops an image-only heading if the book lacks the image. Keep the
+ * boundary with a text run that scripts and plain both strip on the way out.
+ */
+export function prepareEpub(bytes: Uint8Array): Uint8Array {
+  const chapters = unzipSync(bytes, { filter: (file) => /\.x?html?$/i.test(file.name) });
+  const changed: Record<string, string> = {};
+  for (const [name, data] of Object.entries(chapters)) {
+    const xml = strFromU8(data);
+    const marked = xml.replace(/(<h[1-6]\b[^<>]*>\s*)(?=<img\b)/gi, `$1${marks.end}`);
+    if (marked !== xml) changed[name] = marked;
+  }
+  return Object.keys(changed).length ? repacked(bytes, changed) : bytes;
+}
