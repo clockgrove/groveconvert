@@ -130,7 +130,7 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 
 ## HTML
 
-- **Anchors:** `{ section }` as for word processing, plus `{ fragment }` for each element with an `id` that overlaps the block. A heading `<h2 id="results">` gets both.
+- **Anchors:** `{ section }` as for word processing, plus `{ fragment }` for each element with an `id` that overlaps the block. A heading `<h2 id="results">` gets both. An image contributes its alt text to the section name and to the title taken from an `<h1>`.
 - **Metadata:** `title` from `<title>` or the first `<h1>`; `authors` from `<meta name="author">`; `language` from `<html lang>`; `created` and `modified` from date meta tags.
 - **Removed before conversion:** scripts, styles, templates, embedded content (`iframe`, `object`, `embed`, frames), hidden elements (`hidden`, `display: none`, `visibility: hidden`, zero font size or opacity), hidden inputs and comments. Only the element's own attributes and inline style count: text that a rule in a `<style>` element hides is kept, with the warning `hidden_text_kept`, because the same rules hide tabs and folded sections.
 - **Tables:** a data table becomes a GFM table; blocks and lists in a cell go on one line. A layout table (`role="presentation"`, one that holds another table, or a single column of blocks) becomes the blocks in its cells. A caption goes above its table.
@@ -157,6 +157,8 @@ const doc = await convert(html, {
 - **Warnings:** `no_article` when the page has no clear article, such as a home page made of links; all of it is then converted.
 
 ## Markdown
+
+A heading uses image alt text in the outline, chunk headings and section anchors. Without a frontmatter title, the first level-one heading supplies the title, so `# ![Acorn](logo.png)` gives the document the title `Acorn`.
 
 The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML becomes the Markdown it shows: a table becomes a GFM table, `<b>`, `<a>` and `<img>` their Markdown. Comments, scripts, hidden elements and embedded content are removed as from an [HTML](#html) page. Inline tags that Markdown has no form for, such as `<sup>` and `<br>`, stay without their attributes. HTML inside code stays as it is.
 
