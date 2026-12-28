@@ -108,6 +108,42 @@ test("an image goes as an image_url", async () => {
   assert.equal(result.metadata?.pageCount, 1);
 });
 
+const tinyPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64",
+);
+
+function oversizedImage() {
+  const keyEnv = "MISTRAL_TEST_KEY_PIPE";
+  process.env[keyEnv] = "sk-mistral-pipe";
+  const { fetcher } = stub(ok(ocrPdf));
+  const c = mistralOcrConverter({ retention: "provider-terms", keyEnv, fetch: fetcher });
+  return { converters: [c], converter: c.id, force: true, limits: { maxBytes: tinyPng.length } };
+}
+
+test("Mistral lists an oversized OCR picture with requested bytes", async () => {
+  const { document, assets } = await convert(tinyPng, { ...oversizedImage(), assets: true });
+  assert.deepEqual(
+    document.assets.map((a) => [a.id, a.name]),
+    [["p2-img-0.jpeg", "page-2-img-0.jpeg"]],
+  );
+  assert.ok(document.markdown.includes("![img-0.jpeg](page-2-img-0.jpeg)"));
+  assert.equal(assets.size, 0);
+  assert.deepEqual(
+    document.warnings.map((w) => [w.code, w.asset]),
+    [["asset_over_limit", "p2-img-0.jpeg"]],
+  );
+});
+
+test("Mistral lists an oversized OCR picture without requested bytes silently", async () => {
+  const document = await convert(tinyPng, oversizedImage());
+  assert.deepEqual(document.warnings, []);
+  assert.deepEqual(
+    document.assets.map((a) => a.id),
+    ["p2-img-0.jpeg"],
+  );
+});
+
 test("through convert() the document validates and records the producer", async () => {
   const env = "MISTRAL_TEST_KEY_PIPE";
   process.env[env] = "sk-mistral-pipe";
@@ -120,7 +156,7 @@ test("through convert() the document validates and records the producer", async 
     assets: true,
   });
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
-  assert.equal(document.producer.converter, "mistral-ocr@2");
+  assert.equal(document.producer.converter, "mistral-ocr@3");
   assert.equal(document.producer.leavesMachine, true);
   assert.equal(document.producer.retention, "provider-terms");
   assert.match(document.markdown, /# Quarterly report/);
@@ -194,7 +230,7 @@ test("a converter that is not named is never used", async () => {
   const s = stub(ok(ocrPdf));
   const c = mistralOcrConverter({ retention: "provider-terms", keyEnv: env, fetch: s.fetcher });
   const document = await convert(pdfBytes, { converters: [c], cache: memoryCache() });
-  assert.notEqual(document.producer.converter, "mistral-ocr@2");
+  assert.notEqual(document.producer.converter, "mistral-ocr@3");
   assert.equal(s.seen.length, 0);
 });
 

@@ -50,7 +50,7 @@ Use the optional `onOperationId(id)` callback to save the id after submission. T
 
 For Azure, `estimate` reports the minimum request count in `calls`. A new analysis takes two requests (submission and the first poll). Resuming takes one poll. Further polls and figure downloads can increase the total. TIFF, audio and video return `pages: 1` with `pagesExact: false`. A multipage TIFF can therefore be submitted before the converter checks `maxPages` against the result.
 
-- Document Intelligence matches Markdown blocks to layout spans. Page anchors identify pages, and bounding boxes locate tables and figures in PDF points or image pixels. Figures are PNG assets. With `assets: true`, a figure over the byte limits produces an `asset_over_limit` warning.
+- Document Intelligence matches Markdown blocks to layout spans. Page anchors identify pages, and bounding boxes locate tables and figures in PDF points or image pixels. Figures are PNG assets. With `assets: true`, a figure over the byte limits stays listed without its bytes. The `asset` field of the `asset_over_limit` warning gives its figure id.
 - Content Understanding maps document Markdown to page anchors and records `pageCount`. For audio and video it links Markdown and transcript blocks to time anchors in seconds. A block can overlap several segments or phrases.
 
 ## Audio and video

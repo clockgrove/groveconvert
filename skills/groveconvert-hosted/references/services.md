@@ -57,6 +57,7 @@ export const hosted = mistralOcrConverter({
 
 - Reads PDF, PNG, JPEG, WebP, AVIF. Anchors: `{ page }`, and `{ page, bbox }` in PDF points for images.
 - One request per file. `estimate` gives a price for the default model.
+- Images over the byte limits stay listed and linked. With `assets: true`, `asset_over_limit` names each omitted image by its asset id.
 - Pages past `maxPages` are dropped.
 
 ## Reducto Parse
@@ -93,6 +94,7 @@ export const hosted = azureDocumentIntelligenceConverter({
 
 - Reads PDF, PNG, JPEG, BMP, TIFF with the `prebuilt-layout` model.
 - Anchors: `{ page }`, and a `bbox` for tables and figures in PDF points or image pixels.
+- With `assets: true`, oversized figures stay listed without bytes. Match `warning.asset` to the figure id for `asset_over_limit`.
 - To survive a timeout, save the id given to `onOperationId`, then construct the converter again with `operationId` and pass the same bytes. That resumes the job without a second upload.
 
 ## ElevenLabs

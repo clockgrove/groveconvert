@@ -84,7 +84,7 @@ test("layout SDK submits Markdown, polls and maps UTF-16 spans, tables and figur
   assert.equal(first.url.searchParams.get("stringIndexType"), "utf16CodeUnit");
   assert.equal(first.url.searchParams.get("output"), "figures");
   assert.deepEqual(validate(canonicalDocumentSchema, JSON.parse(JSON.stringify(document))), []);
-  assert.equal(document.producer.converter, "azure-document-intelligence@2");
+  assert.equal(document.producer.converter, "azure-document-intelligence@3");
   assert.equal(document.producer.retention, "provider-terms");
   assert.equal(document.metadata.pageCount, 2);
   assert.equal(document.markdown, JSON.parse(fixture).analyzeResult.content + "\n");
@@ -111,6 +111,39 @@ test("layout SDK submits Markdown, polls and maps UTF-16 spans, tables and figur
     },
   ]);
   assert.deepEqual(assets.get(sha256), new Uint8Array(png));
+});
+
+test("layout lists an oversized OCR picture with requested bytes", async (t) => {
+  const { options } = replay(
+    t,
+    [Response.json(JSON.parse(fixture)), new Response(Buffer.concat([png, png]))],
+    "job-1",
+  );
+  const { document, assets } = await convert(png, {
+    ...options,
+    assets: true,
+    limits: { maxBytes: png.length },
+  });
+  assert.deepEqual(
+    document.assets.map((a) => [a.id, a.name]),
+    [["2.1", "figure-2.1.png"]],
+  );
+  assert.equal(assets.size, 0);
+  assert.deepEqual(
+    document.warnings.map((w) => [w.code, w.asset]),
+    [["asset_over_limit", "2.1"]],
+  );
+});
+
+test("layout lists an oversized OCR picture without requested bytes silently", async (t) => {
+  const { options, calls } = replay(t, [Response.json(JSON.parse(fixture))], "job-1");
+  const document = await convert(png, { ...options, limits: { maxBytes: png.length } });
+  assert.deepEqual(document.warnings, []);
+  assert.deepEqual(
+    document.assets.map((a) => a.id),
+    ["2.1"],
+  );
+  assert.equal(calls.length, 1);
 });
 
 test("layout charges repeated figure bytes once at the inflated byte limit", async (t) => {

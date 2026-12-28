@@ -11,6 +11,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
+import { assetOverLimit } from "../asset-limits.ts";
 import { type AzureOptions, azureSettings, runAzure } from "../azure.ts";
 import type { Converter, ConverterInput, ConverterResult } from "../converter.ts";
 import type { Asset, BoundingBox, Warning } from "../document.ts";
@@ -139,11 +140,9 @@ async function layout(
     );
     const hash = bytes && createHash("sha256").update(bytes).digest("hex");
     if (!bytes || !hash || (bytes.length > remaining && !assetBytes.has(hash))) {
-      warnings.push({
-        code: "asset_over_limit",
-        message: `Figure ${name} exceeded the asset byte limit`,
-        anchor: asset.anchor,
-      });
+      warnings.push(
+        assetOverLimit(asset, `Figure ${name} exceeded the asset byte limit`, asset.anchor),
+      );
       continue;
     }
     asset.byteLength = bytes.length;
@@ -182,7 +181,7 @@ export function azureDocumentIntelligenceConverter(
   const settings = azureSettings(id, options);
   return {
     id,
-    revision: "2",
+    revision: "3",
     accepts: ["application/pdf", "image/png", "image/jpeg", "image/bmp", "image/tiff"],
     leavesMachine: true,
     paid: true,

@@ -139,7 +139,7 @@ What Mistral OCR and the vision converter return:
 - **Anchors:** `{ page }`, 1-based, one per page. The Mistral OCR converter adds `{ page, bbox }` to each image it finds, `bbox` being `[x0, y0, x1, y1]` in PDF points, top-left origin.
 - **Assets:** Mistral OCR returns the images of each page (`page-<n>-<id>`). The vision converter has none.
 - **Metadata:** `pageCount`. The vision converter adds `properties.costUsd`, the US dollars its replies cost, when the route reports a cost for every reply.
-- **Warnings:** `image_missing` and `asset_over_limit` (Mistral OCR, for an image that came without bytes or passes `maxBytes`). `page_not_rendered` (vision, for a page LiteParse could not render; it is not sent). `page_failed` (vision, for a page the model did not answer for, or one not sent after two failures in a row).
+- **Warnings:** `image_missing` (for example, when Mistral returns an image without bytes). With `assets: true`, the `asset` field of an `asset_over_limit` warning identifies the listed asset whose bytes exceeded a limit. `page_not_rendered` (vision, for a page LiteParse could not render; it is not sent). `page_failed` (vision, for a page the model did not answer for, or one not sent after two failures in a row).
 - **Output varies:** the converters are not deterministic, so results are cached; see [Caching](#caching).
 
 ## Caching

@@ -10,6 +10,7 @@ import type {
   OcrOptions,
 } from "./converter.ts";
 import { type ConversionCache, cacheKey, memoryCache, optionsHash } from "./cache.ts";
+import { assetOverLimit } from "./asset-limits.ts";
 import type { CanonicalDocument } from "./document.ts";
 import { ConvertError, refuse } from "./errors.ts";
 import { type Limits, resolveLimits } from "./limits.ts";
@@ -295,11 +296,12 @@ function keepAssetBytes(result: ConverterResult, store: AssetStore, limits: Limi
           ? "maxInflatedBytes"
           : undefined;
     if (which) {
-      result.warnings.push({
-        code: "asset_over_limit",
-        message: `Asset "${asset.name}" (${b.byteLength} bytes) was left out: it would pass the ${which} limit of ${limits[which]} bytes.`,
-        asset: asset.id,
-      });
+      result.warnings.push(
+        assetOverLimit(
+          asset,
+          `Asset "${asset.name}" (${b.byteLength} bytes) was left out: it would pass the ${which} limit of ${limits[which]} bytes.`,
+        ),
+      );
       continue;
     }
     store.bytes.set(asset.sha256, new Uint8Array(b));
