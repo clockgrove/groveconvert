@@ -59,8 +59,8 @@ function extend(box: Box, { row, col }: { row: number; col: number }): void {
 
 export interface Scan {
   hiddenCells: boolean;
-  /** Error cells occupy space even though the stored-value reader returns null for them. */
-  lastError: number;
+  /** Last nonblank row before adding uncached formulas. */
+  last: number;
   /** The cells with a value. */
   valued: Box;
   /** The formulas that have no saved result, and their number. */
@@ -70,14 +70,50 @@ export interface Scan {
   unsure: boolean;
 }
 
-function scan(xml: string, hiddenCells: boolean): Scan {
-  let lastError = -1;
+/** Only empty format sections affect the extent. Leave rendering to anydoc. */
+function blankCells(styles: string, strings: string) {
+  const formats = new Map<string, string[]>();
+  for (const [tag] of styles.matchAll(/<(?:\w+:)?numFmt\b[^>]*>/g)) {
+    const code = attribute(tag, "formatCode");
+    const id = attribute(tag, "numFmtId");
+    if (id && code?.includes(";")) {
+      formats.set(id, code.replace(/"[^"]*"|\\./g, "x").split(";"));
+    }
+  }
+  const xfs = /<(?:\w+:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:\w+:)?cellXfs>/.exec(styles)?.[1] ?? "";
+  const sections = Array.from(xfs.matchAll(/<(?:\w+:)?xf\b[^>]*>/g), ([tag]) =>
+    formats.get(attribute(tag, "numFmtId") ?? ""),
+  );
+  const blanks = new Set<number>();
+  let index = 0;
+  for (const [item] of strings.matchAll(/<(?:\w+:)?si\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?si>)/g)) {
+    if (!unescapeXml(item.replace(/<[^>]*>/g, "")).trim() && !item.includes("<![CDATA["))
+      blanks.add(index);
+    index++;
+  }
+  return (attrs: string, body: string) => {
+    const type = attribute(attrs, "t");
+    const value = /<(?:\w+:)?v\b[^>]*>([^<]*)/.exec(body)?.[1];
+    if (type === "s") return blanks.has(Number(value));
+    if (type === "inlineStr")
+      return !body.includes("<![CDATA[") && !unescapeXml(body.replace(/<[^>]*>/g, "")).trim();
+    if (type === "str") return !unescapeXml(value ?? "").trim();
+    if (type && type !== "n") return false;
+    const parts = sections[Number(attribute(attrs, "s") ?? 0)];
+    if (!parts) return false;
+    const n = Number(value);
+    return parts[n < 0 ? 1 : n === 0 && parts.length >= 3 ? 2 : 0] === "";
+  };
+}
+
+function scan(xml: string, hiddenCells: boolean, blank: ReturnType<typeof blankCells>): Scan {
+  let last = -1;
   const valued = emptyBox();
   const missing = emptyBox();
   let uncached = 0;
   let unsure = false;
   for (const [, attributes = "", body = ""] of xml.matchAll(cellTag)) {
-    const value = /<(?:\w+:)?(?:v|t)\b(?:[^>]*[^>/])?>[^<]/.test(body);
+    const value = /<(?:\w+:)?(?:v|t)\b(?:[^>]*[^>/])?>(?:[^<]|<!\[CDATA\[)/.test(body);
     // A result of type `str` can be the empty string.
     const noResult =
       !value && /<(?:\w+:)?f\b/.test(body) && !/\bt\s*=\s*["']str["']/.test(attributes);
@@ -87,10 +123,10 @@ function scan(xml: string, hiddenCells: boolean): Scan {
     const at = position(attribute(` ${attributes}`, "r") ?? "");
     if (at) {
       extend(value ? valued : missing, at);
-      if (value && /\bt\s*=\s*["']e["']/.test(attributes)) lastError = Math.max(at.row, lastError);
+      if (value && at.row > last && !blank(attributes, body)) last = at.row;
     } else if (value) unsure = true;
   }
-  return { valued, missing, uncached, unsure, hiddenCells, lastError };
+  return { valued, missing, uncached, unsure, hiddenCells, last };
 }
 
 /** Addresses of linked cells by `row,col`; only web and mail links are kept. */
@@ -170,9 +206,7 @@ function plainGrids(doc: Doc, scans: readonly Scan[]): Grid[] | undefined {
   const tables = tablesOf(doc);
   const out: Grid[] = [];
   let next = 0;
-  for (const { valued: box, unsure } of scans) {
-    // It may have a table, which would then be taken for another sheet's.
-    if (box.bottom < 0 && unsure) return undefined;
+  for (const { valued: box } of scans) {
     // anydoc's table is the cells with a value, and it has none for a sheet without any.
     const grid = box.bottom < 0 ? [] : tables[next++];
     const width = grid?.reduce((n, r) => Math.max(n, r.length), 0) ?? 0;
@@ -188,7 +222,7 @@ function plainGrids(doc: Doc, scans: readonly Scan[]): Grid[] | undefined {
   return next === tables.length ? out : undefined;
 }
 
-/** The same from a copy with marks, which are taken out again, as are rows at the end that show nothing. */
+/** The same from a copy with marks, which are taken out again, along with merge padding. */
 function markedGrids(
   doc: Doc,
   boxes: readonly Box[],
@@ -222,15 +256,27 @@ function markedGrids(
       }
     }
     if (outside !== 3) return undefined;
-    const rows = grid.slice(0, height).map((r) => r.slice(0, width));
-    out.push(rows.slice(0, rows.findLastIndex((r) => r.some((c) => shownIn(c).trim() !== "")) + 1));
+    out.push(grid.slice(0, height).map((r) => r.slice(0, width)));
   }
   return next === tables.length ? out : undefined;
 }
 
+export function xmlParts(bytes: Uint8Array) {
+  try {
+    return unzipSync(bytes, { filter: (f) => /\.(?:xml|rels)$/i.test(f.name) });
+  } catch {
+    // A corrupt member must not prevent the stored reader from trying each sheet.
+    return undefined;
+  }
+}
+
 /** Retain the worksheet facts even when anydoc cannot return complete tables. */
-export async function readWorkbook(bytes: Uint8Array, listed: { path: string }[]) {
-  const files = unzipSync(bytes, { filter: (f) => /\.(?:xml|rels)$/i.test(f.name) });
+export async function readWorkbook(
+  bytes: Uint8Array,
+  listed: { path: string }[],
+  shared: { styles: string; sharedStrings: string },
+) {
+  const files = xmlParts(bytes) ?? {};
   const read = (path: string) => (files[path] ? strFromU8(files[path]) : "");
   const partlyHidden = new Set<string>();
   // anydoc leaves out hidden sheets, rows and columns, so they are shown to it.
@@ -251,7 +297,10 @@ export async function readWorkbook(bytes: Uint8Array, listed: { path: string }[]
     show(path, /(<(?:\w+:)?(?:row|col)\b[^>]*?)\shidden\s*=\s*(?:"(?:1|true)"|'(?:1|true)')/g);
   }
   const sheets = listed.map((s) => read(s.path));
-  const scans = listed.map(({ path }, i) => scan(sheets[i] as string, partlyHidden.has(path)));
+  const blank = blankCells(read(shared.styles), read(shared.sharedStrings));
+  const scans = listed.map(({ path }, i) =>
+    scan(sheets[i] as string, partlyHidden.has(path), blank),
+  );
   const grids = await formattedGrids();
   const formatted = grids?.map((grid, i) => {
     const { path } = listed[i] as { path: string };
@@ -260,7 +309,7 @@ export async function readWorkbook(bytes: Uint8Array, listed: { path: string }[]
     const urls = links(sheets[i] as string, rels && strFromU8(rels));
     const { valued } = scans[i] as Scan;
     return {
-      bounds: grid.length ? { ...valued, bottom: valued.top + grid.length - 1 } : emptyBox(),
+      data: undefined,
       text: (row: number, col: number) => shownIn(grid[row - valued.top]?.[col - valued.left]),
       urls,
     };
@@ -273,12 +322,13 @@ export async function readWorkbook(bytes: Uint8Array, listed: { path: string }[]
       if (sheets.some((xml) => !/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))))
         return undefined;
 
+      if (scans.some((s) => s.unsure)) return undefined;
       const boxes = scans.map((s) => s.valued);
       const anydoc = await load();
       const shown = changed ? zipSync(files, { level: 0 }) : bytes;
       let grids = plainGrids(anydoc.toDocument(shown, "xlsx"), scans);
       if (!grids) {
-        if (scans.some((s) => s.unsure)) return undefined;
+        if (sheets.some((xml) => xml.includes("<![CDATA["))) return undefined;
         const marked: (Marked | undefined)[] = [];
         const copy = { ...files };
         for (const [i, box] of boxes.entries()) {
@@ -297,25 +347,17 @@ export async function readWorkbook(bytes: Uint8Array, listed: { path: string }[]
   }
 }
 
-/** Stored values are indexed from A1. Include any cells the XML scan couldn't place. */
-export function storedBounds(scan: Scan, data: unknown[][]): Box {
-  const box = { ...scan.valued };
-  if (scan.unsure) {
+/** Ignore merge padding and trailing blank rows in either grid. */
+export function usedRange(scan: Scan, data?: unknown[][]): Box {
+  const valued = { ...scan.valued, bottom: scan.last };
+  // Only the stored reader can place cells whose coordinates the scan missed.
+  if (data && (scan.unsure || scan.valued.bottom < 0)) {
     data.forEach((cells, row) => {
       cells.forEach((value, col) => {
-        if (value != null) extend(box, { row, col });
+        if (value != null && String(value).trim()) extend(valued, { row, col });
       });
     });
   }
-  const last = data.findLastIndex((row) =>
-    row.some((value) => value != null && String(value).trim() !== ""),
-  );
-  box.bottom = Math.max(last, scan.lastError);
-  return box;
-}
-
-/** Both readers leave room for blank formulas outside the valued cells. */
-export function usedRange(scan: Scan, valued: Box): Box {
   const used = { ...scan.missing };
   if (valued.bottom >= valued.top) {
     extend(used, { row: valued.top, col: valued.left });

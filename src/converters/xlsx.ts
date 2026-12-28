@@ -10,7 +10,7 @@ import { ConvertError } from "../errors.ts";
 import { unescapeXml } from "../xml.ts";
 import { coreMetadata } from "../ooxml-metadata.ts";
 import { a1Column, gfmTable } from "./csv.ts";
-import { type Scan, readWorkbook, storedBounds, usedRange } from "./xlsx-formatted.ts";
+import { type Scan, readWorkbook, xmlParts, usedRange } from "./xlsx-formatted.ts";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
@@ -60,7 +60,8 @@ function workbookBytes(bytes: Uint8Array, names: Set<string>): Uint8Array {
     });
   });
   if (!moves.size) return bytes;
-  const files = unzipSync(bytes, { filter: (f) => /\.(?:xml|rels)$/i.test(f.name) });
+  const files = xmlParts(bytes);
+  if (!files) return bytes;
   files[workbookRels] = strToU8(xml);
   for (const [path, alias] of moves) {
     const part = files[path];
@@ -146,7 +147,8 @@ const unescapeName = (name: string): string =>
  */
 function listSheets(bytes: Uint8Array, paths: Set<string>) {
   const sheets: { name: string; hidden: boolean; id: string }[] = [];
-  const targets = new Map<string, string>();
+  const targets = new Map<string, { path: string; chart: boolean }>();
+  const shared = { styles: "xl/styles.xml", sharedStrings: "xl/sharedStrings.xml" };
   const book = "xl/workbook.xml";
   const rels = workbookRels;
   try {
@@ -156,10 +158,9 @@ function listSheets(bytes: Uint8Array, paths: Set<string>) {
       if (tag === "sheet" && name)
         sheets.push({ name: unescapeName(name), hidden: /hidden$/i.test(state), id });
     });
-    const shared = { styles: "xl/styles.xml", sharedStrings: "xl/sharedStrings.xml" };
     eachTag(strFromU8(parts[rels] as Uint8Array), (tag, { Type = "", Target, Id, TargetMode }) => {
       if (tag === "Relationship" && Id && Target && TargetMode !== "External")
-        targets.set(Id, partPath(Target, paths));
+        targets.set(Id, { path: partPath(Target, paths), chart: Type.endsWith("/chartsheet") });
       const type = Type.slice(Type.lastIndexOf("/") + 1);
       if (tag === "Relationship" && Target && (type === "styles" || type === "sharedStrings")) {
         shared[type] = partPath(Target, paths);
@@ -175,7 +176,13 @@ function listSheets(bytes: Uint8Array, paths: Set<string>) {
     throw failed("the workbook could not be read", cause);
   }
   if (sheets.length === 0) throw failed("the workbook lists no sheets");
-  return sheets.map(({ id, ...sheet }) => ({ ...sheet, path: targets.get(id) ?? "" }));
+  return {
+    shared,
+    sheets: sheets.map(({ id, ...sheet }) => ({
+      ...sheet,
+      ...(targets.get(id) ?? { path: "", chart: false }),
+    })),
+  };
 }
 
 type Cell = string | number | boolean | Date | null | undefined;
@@ -205,7 +212,7 @@ export const xlsxConverter: Converter = {
     return {
       mediaType: input.mediaType,
       bytes: input.bytes.byteLength,
-      pages: listSheets(input.bytes, pkg.paths).length,
+      pages: listSheets(input.bytes, pkg.paths).sheets.length,
       pagesExact: true,
     };
   },
@@ -233,8 +240,8 @@ const metadataOf = (pkg: Package, names: string[], hidden: string[]) => ({
 });
 
 async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<ConverterResult> {
-  const sheets = listSheets(bytes, pkg.paths);
-  const { scans, formatted } = await readWorkbook(bytes, sheets);
+  const { sheets, shared } = listSheets(bytes, pkg.paths);
+  const { scans, formatted } = await readWorkbook(bytes, sheets, shared);
   const book = new AnchorBook();
   const tree: Root = { type: "root", children: [] };
   const warnings: Warning[] = pkg.hasMacros ? [macros] : [];
@@ -252,13 +259,18 @@ async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<Convert
     }
   }
   for (const [i, sheet] of sheets.entries()) {
+    const heading = headingOf(sheet.name);
+    if (sheet.chart) {
+      tree.children.push(heading);
+      continue;
+    }
     const scan = scans[i] as Scan;
     let values = formatted?.[i];
     if (!values) {
       try {
         const data = all?.[i] ?? ((await readSheet(bytes, i + 1)) as Cell[][]);
         values = {
-          bounds: storedBounds(scan, data),
+          data,
           text: (r, c) => text(data[r]?.[c]),
           urls: new Map(),
         };
@@ -270,8 +282,7 @@ async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<Convert
         continue;
       }
     }
-    const heading = headingOf(sheet.name);
-    const { top, left, right, bottom } = usedRange(scan, values.bounds);
+    const { top, left, right, bottom } = usedRange(scan, values.data);
     if (bottom < 0) {
       tree.children.push(heading);
       continue;
