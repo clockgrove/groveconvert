@@ -5,7 +5,7 @@ import { AnchorBook } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { ConvertError, refuse } from "../errors.ts";
 import type { Limits } from "../limits.ts";
-import { mailBytes } from "../text.ts";
+import { mailBytes, mboxStart } from "../text.ts";
 import { type EmbeddedFile, convertEmbedded } from "./embedded.ts";
 
 const ZIP = "application/zip";
@@ -120,7 +120,8 @@ function gunzip(bytes: Uint8Array, limits: Limits): Uint8Array {
 
 /** The messages of a mailbox: each starts with a `From ` line at the top or after an empty line. */
 function mailboxEntries(bytes: Uint8Array, limits: Limits): Entry[] {
-  const mail = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const mail = buffer.toString("latin1", Math.max(0, mboxStart(buffer)));
   const starts: { from: number; body: number }[] = [];
   for (const m of mail.matchAll(/(?<=^|\n\r?\n)From [^\r\n]*\d{4}[^\r\n]*\r?\n/g)) {
     if (starts.length >= limits.maxZipEntries) throw tooMany(limits);

@@ -2,7 +2,7 @@ import { fileTypeFromBuffer } from "file-type";
 import type { Hints } from "./converter.ts";
 import { readCfb } from "./cfb.ts";
 import { ConvertError } from "./errors.ts";
-import { decodeText } from "./text.ts";
+import { decodeText, mboxStart } from "./text.ts";
 import { zipEntryNames } from "./zip.ts";
 
 const T = {
@@ -306,7 +306,10 @@ function sniff(text: string): string | undefined {
   const head = text.trimStart();
   if (head.startsWith("WEBVTT")) return "text/vtt";
   if (/^BEGIN:VCALENDAR\s/i.test(head)) return "text/calendar";
-  if (/^From [^\r\n]*\d{4}[^\r\n]*\r?\n[A-Za-z-]+:/.test(head)) return "application/mbox";
+  const from = mboxStart(text);
+  if (from >= 0 && /^From [^\r\n]*\d{4}[^\r\n]*\r?\n[A-Za-z-]+:/.test(text.slice(from))) {
+    return "application/mbox";
+  }
   const prolog = /^(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!doctype[^>[]*(?:\[[^\]]*\][^>]*)?>)\s*/i;
   let rest = head;
   for (let m = prolog.exec(rest); m; m = prolog.exec(rest)) rest = rest.slice(m[0].length);
