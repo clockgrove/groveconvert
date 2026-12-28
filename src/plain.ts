@@ -61,7 +61,7 @@ function calm(markdown: string): string {
     const nested = rule.test(full) ? undefined : nesting.exec(full)?.[0];
     const line = nested ? nested.replace(/[>*+-]/g, standIn) + full.slice(nested.length) : full;
     if (line.trim() === "") table = list = false;
-    else if (/^\s*\|?(?:\s*:?-+:?\s*\|)+/.test(line) && before.includes("|")) table = true;
+    else if (/^\s*(?:\|\s*)?(?::?-+:?\s*\|\s*)+/.test(line) && before.includes("|")) table = true;
     // Each of these begins text of its own, so its marks are counted alone.
     const titled = heading.test(line);
     const opens = opensBlock.test(line) && (list || !/^\s*\d/.test(line));
@@ -324,7 +324,7 @@ function showTable(table: Table, out: Writer): void {
 /** Without the space that ends a line, and blank lines at the ends. Indents stay: code has them. */
 const tidy = (text: string): string =>
   text
-    .replace(/[ \t]+(?=\n)/g, "")
+    .replace(/(?<![ \t])[ \t]+(?=\n)/g, "")
     .replace(/^\n+/, "")
     .trimEnd();
 

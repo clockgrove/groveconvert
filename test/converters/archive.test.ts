@@ -106,6 +106,13 @@ test("tar and tar.gz read long names, and skip links and folders", async () => {
   }
 });
 
+test("a very long name of a file that macOS adds is read in time", async () => {
+  const name = `${"__MACOSX/".repeat(60_000)}\n`;
+  const bytes = tar(tarEntry("long", name, "L"), tarEntry("x", "junk"), tarEntry("a.md", "# Hi\n"));
+  const doc = await convert(bytes, { name: "a.tar", limits: { timeoutMs: 8000 } });
+  assert.deepEqual(texts(doc), ["# Hi\n"]);
+});
+
 test("a gzip of one file converts under its own name", async () => {
   const doc = await convert(gzipSync("a,b\n1,2\n"), { name: "sub/data.csv.gz" });
   assert.equal(doc.assets[0]?.name, "data.csv");

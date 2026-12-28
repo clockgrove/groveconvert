@@ -117,7 +117,7 @@ export const calendarConverter: Converter = {
         ["Duration", value("DURATION")],
         ["Due", due && when(due)],
         ["Repeats", value("RRULE")],
-        ["Where", value("LOCATION").replace(/\s*\n\s*/g, ", ")],
+        ["Where", value("LOCATION").replace(/(?<!\s)\s*\n\s*/g, ", ")],
         ["Status", value("STATUS")],
         ["Organizer", all("ORGANIZER").map(person).join(", ")],
         ["Attendees", all("ATTENDEE").map(person).join(", ")],
@@ -139,7 +139,7 @@ export const calendarConverter: Converter = {
       }
       for (const block of value("DESCRIPTION").split(/\n\s*\n/)) {
         if (block.trim() === "") continue;
-        const text = block.replace(/^[ \t]+|[ \t]+$/gm, "").trim();
+        const text = block.replace(/^[ \t]+|(?<![ \t])[ \t]+$/gm, "").trim();
         tree.children.push({ type: "paragraph", children: withLinks(text) });
       }
     }
