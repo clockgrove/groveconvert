@@ -160,7 +160,7 @@ const doc = await convert(html, {
 
 A heading uses image alt text in the outline, chunk headings and section anchors. If the frontmatter omits the title, the first level-one heading supplies it. For example, a heading containing only a logo with alt text `Acorn` gives the document the title `Acorn`.
 
-The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML becomes the Markdown it shows: a table becomes a GFM table, `<b>`, `<a>` and `<img>` their Markdown. Inline `<pre>`, `<xmp>` and `<listing>` keep their text. For example, `a <pre>word</pre> b` becomes `a word b`. Comments, scripts, hidden elements and embedded content are removed as from an [HTML](#html) page. Inline tags that Markdown has no form for, such as `<sup>` and `<br>`, stay without their attributes. HTML inside code stays as it is.
+The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML becomes the Markdown it shows: a table becomes a GFM table, `<b>`, `<a>` and `<img>` their Markdown. Inline `<pre>`, `<xmp>` and `<listing>` keep their text. For example, `a <pre>word</pre> b` becomes `a word b`. Markup inside `<xmp>` appears as literal text. Comments, scripts, hidden elements and embedded content are removed as from an [HTML](#html) page. Inline tags that Markdown has no form for, such as `<sup>` and `<br>`, stay without their attributes. HTML inside code stays as it is.
 
 - **Anchors:** `{ section }` as for word processing.
 - **Metadata** from YAML frontmatter: `title`; `author` or `authors`; `language` or `lang`; `date` or `created`; `modified`. Every other key with a string, number, boolean or string-list value goes to `properties`.

@@ -35,16 +35,21 @@ export function readRawHtml(tree: Root): Warning[] {
     return children;
   };
   /** The part of a piece of HTML that is shown, after the pieces before it. */
-  const shownIn = (reader: ShownReader, html: string): string => {
+  const shownIn = (reader: ShownReader, html: string) => {
     const pieces = reader.read(html);
     warn(removals(reader.found, new Set()));
-    return pieces.map((piece) => piece.value).join("");
+    return pieces;
   };
 
   const blocks = (nodes: RootContent[]): RootContent[] => {
     const reader = new ShownReader();
     return nodes.flatMap((node) => {
-      if (node.type === "html") return read(shownIn(reader, node.value));
+      if (node.type === "html")
+        return read(
+          shownIn(reader, node.value)
+            .map((piece) => piece.value)
+            .join(""),
+        );
       reader.block();
       return reader.gone ? [] : [node];
     });
@@ -59,7 +64,14 @@ export function readRawHtml(tree: Root): Warning[] {
         if (!reader.gone) out.push(node);
         continue;
       }
-      const m = /^<(\/?)([a-z][a-z0-9-]*)/i.exec(shownIn(reader, node.value));
+      // An inline HTML node is one token. Inside xmp even tag-shaped tokens are text.
+      const [piece] = shownIn(reader, node.value);
+      if (!piece) continue;
+      if (!piece.tag) {
+        out.push({ type: "text", value: piece.value });
+        continue;
+      }
+      const m = /^<(\/?)([a-z][a-z0-9-]*)/i.exec(piece.value);
       if (!m) continue;
       const name = (m[2] as string).toLowerCase();
       if (kept.has(name)) {
