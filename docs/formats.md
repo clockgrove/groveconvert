@@ -158,7 +158,7 @@ const doc = await convert(html, {
 
 ## Markdown
 
-A heading uses image alt text in the outline, chunk headings and section anchors. Without a frontmatter title, the first level-one heading supplies the title, so `# ![Acorn](logo.png)` gives the document the title `Acorn`.
+A heading uses image alt text in the outline, chunk headings and section anchors. If the frontmatter omits the title, the first level-one heading supplies it. For example, a heading containing only a logo with alt text `Acorn` gives the document the title `Acorn`.
 
 The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML becomes the Markdown it shows: a table becomes a GFM table, `<b>`, `<a>` and `<img>` their Markdown. Comments, scripts, hidden elements and embedded content are removed as from an [HTML](#html) page. Inline tags that Markdown has no form for, such as `<sup>` and `<br>`, stay without their attributes. HTML inside code stays as it is.
 
