@@ -8,21 +8,6 @@ export interface FormattedCell {
   url?: string;
 }
 
-export interface FormattedSheet {
-  name: string;
-  hidden: boolean;
-  /** Whether rows or columns with content may be hidden in it. */
-  hiddenCells: boolean;
-  /** Formulas the file holds no result for. */
-  uncached: number;
-  /** The used cells, with the 0-based position of the first; undefined on an empty sheet. */
-  cells?: { rows: FormattedCell[][]; top: number; left: number };
-}
-
-export interface FormattedBook {
-  sheets: FormattedSheet[];
-}
-
 const attribute = (tag: string, name: string): string | undefined => {
   const m = new RegExp(`\\s(?:\\w+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag);
   const value = m?.[1] ?? m?.[2];
@@ -78,7 +63,8 @@ function extend(box: Box, { row, col }: { row: number; col: number }): void {
   box.right = Math.max(box.right, col);
 }
 
-interface Scan {
+export interface Scan {
+  hiddenCells: boolean;
   /** The cells with a value. */
   valued: Box;
   /** The formulas that have no saved result, and their number. */
@@ -105,7 +91,7 @@ function scan(xml: string): Scan {
     if (at) extend(value ? valued : missing, at);
     else if (value) unsure = true;
   }
-  return { valued, missing, uncached, unsure };
+  return { valued, missing, uncached, unsure, hiddenCells: false };
 }
 
 /** Addresses of linked cells by `row,col`; only web and mail links are kept. */
@@ -243,120 +229,102 @@ function markedGrids(
   return next === tables.length ? out : undefined;
 }
 
-/**
- * Reads a workbook with every cell as its number format shows it: `$1,200.50`, `09:15:00`,
- * `02134`, `#DIV/0!`, dates as `2026-03-14`. Undefined when anydoc cannot read the workbook
- * whole or its sheets do not match the package, so the caller can read the stored values.
- */
-export async function readFormatted(bytes: Uint8Array): Promise<FormattedBook | undefined> {
-  let grids: Grid[] | undefined;
-  let scans: Scan[];
-  let listed: { name: string; hidden: boolean; path: string }[];
+/** Retain the worksheet facts even when anydoc cannot return complete tables. */
+export async function readWorkbook(bytes: Uint8Array, listed: { path: string }[]) {
+  const files = unzipSync(bytes, { filter: (f) => /\.(?:xml|rels)$/i.test(f.name) });
+  const read = (path: string) => (files[path] ? strFromU8(files[path]) : "");
   const partlyHidden = new Set<string>();
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes, { filter: (f) => /\.(?:xml|rels)$/i.test(f.name) });
-    const read = (name: string): string => {
-      const part = files[name];
-      return part ? strFromU8(part) : "";
-    };
-    const workbook = read("xl/workbook.xml");
-    const targets = relationships(read("xl/_rels/workbook.xml.rels"));
-    listed = [...workbook.matchAll(/<(?:\w+:)?sheet\s[^>]*>/g)].map(([tag]) => {
-      const target = targets.get(attribute(tag, "id") ?? "")?.target ?? "";
-      return {
-        name: attribute(tag, "name") ?? "",
-        hidden: /hidden$/i.test(attribute(tag, "state") ?? ""),
-        path: target.startsWith("/") ? target.slice(1) : `xl/${target}`,
-      };
-    });
-    if (listed.length === 0 || listed.some((s) => !s.name || !files[s.path])) return undefined;
-    // anydoc leaves out hidden sheets, rows and columns, so they are shown to it.
-    let changed = false;
-    const show = (path: string, hidden: RegExp): void => {
-      const xml = read(path);
-      const shown = xml.replace(hidden, "$1");
-      if (shown === xml) return;
-      files[path] = strToU8(shown);
-      changed = true;
-      partlyHidden.add(path);
-    };
-    show(
-      "xl/workbook.xml",
-      /(<(?:\w+:)?sheet\b[^>]*?)\sstate\s*=\s*(?:"(?:very)?hidden"|'(?:very)?hidden')/gi,
-    );
-    for (const { path } of listed) {
-      show(path, /(<(?:\w+:)?(?:row|col)\b[^>]*?)\shidden\s*=\s*(?:"(?:1|true)"|'(?:1|true)')/g);
-    }
-    const sheets = listed.map((s) => read(s.path));
-    // anydoc reads a truncated sheet as far as it goes and says nothing.
-    if (sheets.some((xml) => !/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))))
-      return undefined;
-    scans = sheets.map(scan);
-    const boxes = scans.map((s) => s.valued);
-    const anydoc = await load();
-    const shown = changed ? zipSync(files, { level: 0 }) : bytes;
-    grids = plainGrids(anydoc.toDocument(shown, "xlsx"), scans);
-    if (!grids) {
-      if (scans.some((s) => s.unsure)) return undefined;
-      const marked: (Marked | undefined)[] = [];
-      const copy = { ...files };
-      for (const [i, box] of boxes.entries()) {
-        const m =
-          box.bottom < 0 ? undefined : withMarks(sheets[i] as string, box, `\uE000${i}\uE001`);
-        if (box.bottom >= 0 && !m) return undefined;
-        marked.push(m);
-        if (m) copy[(listed[i] as { path: string }).path] = strToU8(m.xml);
-      }
-      grids = markedGrids(anydoc.toDocument(zipSync(copy, { level: 0 }), "xlsx"), boxes, marked);
-    }
-  } catch {
-    return undefined;
+  // anydoc leaves out hidden sheets, rows and columns, so they are shown to it.
+  let changed = false;
+  const show = (path: string, hidden: RegExp): void => {
+    const xml = read(path);
+    const shown = xml.replace(hidden, "$1");
+    if (shown === xml) return;
+    files[path] = strToU8(shown);
+    changed = true;
+    partlyHidden.add(path);
+  };
+  show(
+    "xl/workbook.xml",
+    /(<(?:\w+:)?sheet\b[^>]*?)\sstate\s*=\s*(?:"(?:very)?hidden"|'(?:very)?hidden')/gi,
+  );
+  for (const { path } of listed) {
+    show(path, /(<(?:\w+:)?(?:row|col)\b[^>]*?)\shidden\s*=\s*(?:"(?:1|true)"|'(?:1|true)')/g);
   }
-
-  if (!grids) return undefined;
-  const sheets: FormattedSheet[] = [];
-  for (const [i, { name, hidden, path }] of listed.entries()) {
-    const xml = strFromU8(files[path] as Uint8Array);
-    const { valued, missing, uncached } = scans[i] as Scan;
-    const grid = grids[i] as Grid;
-    if (grid.length === 0 && missing.bottom < 0) {
-      sheets.push({ name, hidden, hiddenCells: false, uncached });
-      continue;
-    }
-    const width = grid.reduce((n, r) => Math.max(n, r.length), 0);
-    const used = { ...missing };
-    if (grid.length > 0) {
-      extend(used, { row: valued.top, col: valued.left });
-      extend(used, { row: valued.top + grid.length - 1, col: valued.right });
-    }
+  const sheets = listed.map((s) => read(s.path));
+  const scans = sheets.map((xml, i) => ({
+    ...scan(xml),
+    hiddenCells: partlyHidden.has((listed[i] as { path: string }).path),
+  }));
+  const grids = await formattedGrids();
+  const formatted = grids?.map((grid, i) => {
+    const { path } = listed[i] as { path: string };
     const slash = path.lastIndexOf("/");
     const rels = files[`${path.slice(0, slash)}/_rels${path.slice(slash)}.rels`];
-    const urls = links(xml, rels && strFromU8(rels));
-    const blank = (count: number): FormattedCell[] =>
-      Array.from({ length: Math.max(0, count) }, () => ({ text: "" }));
-    // Blank cells for the formulas without a result that lie outside the table.
-    const before = grid.length > 0 ? valued.left - used.left : 0;
-    const full = Math.max(before + width, used.right - used.left + 1);
-    const rows = grid.map((row, r) => {
-      const cells = row.map((slot, c): FormattedCell => {
-        const text = shownIn(slot);
-        const url = urls.get(`${valued.top + r},${valued.left + c}`);
+    const urls = links(sheets[i] as string, rels && strFromU8(rels));
+    const { top, left } = (scans[i] as Scan).valued;
+    return {
+      bounds: grid.length
+        ? { ...(scans[i] as Scan).valued, bottom: top + grid.length - 1 }
+        : emptyBox(),
+      cell(row: number, col: number): FormattedCell {
+        const text = shownIn(grid[row - top]?.[col - left]);
+        const url = urls.get(`${row},${col}`);
         return url ? { text, url } : { text };
-      });
-      return [...blank(before), ...cells, ...blank(full - before - cells.length)];
-    });
-    if (grid.length > 0) {
-      for (let r = used.top; r < valued.top; r++) rows.unshift(blank(full));
+      },
+    };
+  });
+  return { scans, formatted };
+
+  async function formattedGrids(): Promise<Grid[] | undefined> {
+    try {
+      // anydoc reads a truncated sheet as far as it goes and says nothing.
+      if (sheets.some((xml) => !/(?:<\/(?:\w+:)?\w+|\/)>\s*$/.test(xml.slice(-200))))
+        return undefined;
+
+      const boxes = scans.map((s) => s.valued);
+      const anydoc = await load();
+      const shown = changed ? zipSync(files, { level: 0 }) : bytes;
+      let grids = plainGrids(anydoc.toDocument(shown, "xlsx"), scans);
+      if (!grids) {
+        if (scans.some((s) => s.unsure)) return undefined;
+        const marked: (Marked | undefined)[] = [];
+        const copy = { ...files };
+        for (const [i, box] of boxes.entries()) {
+          const m =
+            box.bottom < 0 ? undefined : withMarks(sheets[i] as string, box, `\uE000${i}\uE001`);
+          if (box.bottom >= 0 && !m) return undefined;
+          marked.push(m);
+          if (m) copy[(listed[i] as { path: string }).path] = strToU8(m.xml);
+        }
+        grids = markedGrids(anydoc.toDocument(zipSync(copy, { level: 0 }), "xlsx"), boxes, marked);
+      }
+      return grids;
+    } catch {
+      return undefined;
     }
-    while (rows.length < used.bottom - used.top + 1) rows.push(blank(full));
-    sheets.push({
-      name,
-      hidden,
-      hiddenCells: partlyHidden.has(path),
-      uncached,
-      cells: { rows, top: used.top, left: used.left },
+  }
+}
+
+/** Stored values are indexed from A1. Include any cells the XML scan couldn't place. */
+export function storedBounds(scan: Scan, data: unknown[][]): Box {
+  const box = { ...scan.valued };
+  if (scan.unsure) {
+    data.forEach((cells, row) => {
+      cells.forEach((value, col) => {
+        if (value != null) extend(box, { row, col });
+      });
     });
   }
-  return { sheets };
+  return box;
+}
+
+/** Both readers leave room for blank formulas outside the valued cells. */
+export function usedRange(scan: Scan, valued: Box): Box {
+  const used = { ...scan.missing };
+  if (valued.bottom >= valued.top) {
+    extend(used, { row: valued.top, col: valued.left });
+    extend(used, { row: valued.bottom, col: valued.right });
+  }
+  return used;
 }

@@ -10,7 +10,13 @@ import { ConvertError } from "../errors.ts";
 import { unescapeXml } from "../xml.ts";
 import { coreMetadata } from "../ooxml-metadata.ts";
 import { a1Column, gfmTable } from "./csv.ts";
-import { type FormattedBook, readFormatted } from "./xlsx-formatted.ts";
+import {
+  type FormattedCell,
+  type Scan,
+  readWorkbook,
+  storedBounds,
+  usedRange,
+} from "./xlsx-formatted.ts";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
@@ -144,18 +150,22 @@ const unescapeName = (name: string): string =>
  * No worksheet is read, so a damaged one is still listed. The parts that every sheet needs are
  * checked: without them the workbook cannot be read. A workbook with no sheets is a failure.
  */
-function sheetNames(bytes: Uint8Array, paths: Set<string>): string[] {
-  const names: string[] = [];
+function listSheets(bytes: Uint8Array, paths: Set<string>) {
+  const sheets: { name: string; hidden: boolean; id: string }[] = [];
+  const targets = new Map<string, string>();
   const book = "xl/workbook.xml";
   const rels = workbookRels;
   try {
     const parts = unzipSync(bytes, { filter: (f) => f.name === book || f.name === rels });
     for (const name of [book, rels]) if (!parts[name]) throw new Error(`${name} is missing`);
-    eachTag(strFromU8(parts[book] as Uint8Array), (tag, { name }) => {
-      if (tag === "sheet" && name) names.push(unescapeName(name));
+    eachTag(strFromU8(parts[book] as Uint8Array), (tag, { name, state = "", id = "" }) => {
+      if (tag === "sheet" && name)
+        sheets.push({ name: unescapeName(name), hidden: /hidden$/i.test(state), id });
     });
     const shared = { styles: "xl/styles.xml", sharedStrings: "xl/sharedStrings.xml" };
-    eachTag(strFromU8(parts[rels] as Uint8Array), (tag, { Type = "", Target }) => {
+    eachTag(strFromU8(parts[rels] as Uint8Array), (tag, { Type = "", Target, Id, TargetMode }) => {
+      if (tag === "Relationship" && Id && Target && TargetMode !== "External")
+        targets.set(Id, partPath(Target, paths));
       const type = Type.slice(Type.lastIndexOf("/") + 1);
       if (tag === "Relationship" && Target && (type === "styles" || type === "sharedStrings")) {
         shared[type] = partPath(Target, paths);
@@ -170,8 +180,8 @@ function sheetNames(bytes: Uint8Array, paths: Set<string>): string[] {
   } catch (cause) {
     throw failed("the workbook could not be read", cause);
   }
-  if (names.length === 0) throw failed("the workbook lists no sheets");
-  return names;
+  if (sheets.length === 0) throw failed("the workbook lists no sheets");
+  return sheets.map(({ id, ...sheet }) => ({ ...sheet, path: targets.get(id) ?? "" }));
 }
 
 type Cell = string | number | boolean | Date | null | undefined;
@@ -188,7 +198,7 @@ function text(cell: Cell): string {
 
 export const xlsxConverter: Converter = {
   id: "xlsx",
-  revision: "5",
+  revision: "6",
   accepts: [XLSX, XLSM],
   leavesMachine: false,
   paid: false,
@@ -201,15 +211,14 @@ export const xlsxConverter: Converter = {
     return {
       mediaType: input.mediaType,
       bytes: input.bytes.byteLength,
-      pages: sheetNames(input.bytes, pkg.paths).length,
+      pages: listSheets(input.bytes, pkg.paths).length,
       pagesExact: true,
     };
   },
   async convert(input): Promise<ConverterResult> {
     const pkg = inspect(input);
     const bytes = workbookBytes(input.bytes, pkg.paths);
-    const book = await readFormatted(bytes);
-    return book ? formatted(book, pkg) : raw(bytes, pkg);
+    return convertWorkbook(bytes, pkg);
   },
 };
 
@@ -229,19 +238,54 @@ const metadataOf = (pkg: Package, names: string[], hidden: string[]) => ({
   properties: { sheets: names, ...(hidden.length > 0 ? { hiddenSheets: hidden } : {}) },
 });
 
-/** The workbook with each cell as its number format shows it. */
-function formatted(workbook: FormattedBook, pkg: Package): ConverterResult {
+async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<ConverterResult> {
+  const sheets = listSheets(bytes, pkg.paths);
+  const { scans, formatted } = await readWorkbook(bytes, sheets);
   const book = new AnchorBook();
   const tree: Root = { type: "root", children: [] };
   const warnings: Warning[] = pkg.hasMacros ? [macros] : [];
-  for (const sheet of workbook.sheets) {
+  let all: Cell[][][] | undefined;
+  if (!formatted) {
+    warnings.push({
+      code: "cell_formats_ignored",
+      message:
+        "the workbook is too large or damaged to read with its formats; cells hold stored values, and error values are blank",
+    });
+    try {
+      all = (await readXlsxFile(bytes)).map((s) => s.data as Cell[][]);
+    } catch {
+      // Retry separately so a damaged sheet does not cost the others their tables.
+    }
+  }
+  for (const [i, sheet] of sheets.entries()) {
+    const scan = scans[i] as Scan;
+    let values = formatted?.[i];
+    if (!values) {
+      try {
+        const data = all?.[i] ?? ((await readSheet(bytes, i + 1)) as Cell[][]);
+        values = {
+          bounds: storedBounds(scan, data),
+          cell: (r, c): FormattedCell => ({ text: text(data[r]?.[c]) }),
+        };
+      } catch (cause) {
+        warnings.push({
+          code: "sheet_failed",
+          message: `sheet "${sheet.name}" could not be read: ${cause instanceof Error ? cause.message : String(cause)}`,
+        });
+        continue;
+      }
+    }
     const heading = headingOf(sheet.name);
-    if (!sheet.cells) {
+    const { top, left, right, bottom } = usedRange(scan, values.bounds);
+    if (bottom < 0) {
       tree.children.push(heading);
       continue;
     }
-    const { rows, top, left } = sheet.cells;
-    const width = rows.reduce((n, r) => Math.max(n, r.length), 0);
+    const width = right - left + 1;
+    const { cell } = values;
+    const rows = Array.from({ length: bottom - top + 1 }, (_, r) =>
+      Array.from({ length: width }, (_, c) => cell(top + r, left + c)),
+    );
     const range = `${a1Column(left)}${top + 1}:${a1Column(left + width - 1)}${top + rows.length}`;
     const id = book.add({ sheet: sheet.name, range });
     const table = gfmTable(
@@ -257,17 +301,17 @@ function formatted(workbook: FormattedBook, pkg: Package): ConverterResult {
       });
     });
     tree.children.push(anchorBlock(heading, id), anchorBlock(table, id));
-    if (sheet.hiddenCells) {
+    if (scan.hiddenCells) {
       warnings.push({
         code: "hidden_text_kept",
         message: `Sheet "${sheet.name}" has hidden rows or columns; their cells were kept.`,
         anchor: id,
       });
     }
-    if (sheet.uncached > 0) {
+    if (scan.uncached > 0) {
       warnings.push({
         code: "formula_not_cached",
-        message: `${sheet.uncached} formula(s) on sheet "${sheet.name}" have no saved result; their cells are blank`,
+        message: `${scan.uncached} formula(s) on sheet "${sheet.name}" have no saved result; their cells are blank`,
         anchor: id,
       });
     }
@@ -276,75 +320,9 @@ function formatted(workbook: FormattedBook, pkg: Package): ConverterResult {
     tree,
     metadata: metadataOf(
       pkg,
-      workbook.sheets.map((s) => s.name),
-      workbook.sheets.filter((s) => s.hidden).map((s) => s.name),
+      sheets.map((s) => s.name),
+      sheets.filter((s) => s.hidden).map((s) => s.name),
     ),
-    anchors: book.list(),
-    warnings,
-    assets: [],
-  };
-}
-
-/** The workbook's stored values without their formats, for one the formatted reader cannot take. */
-async function raw(bytes: Uint8Array, pkg: Package): Promise<ConverterResult> {
-  const names = sheetNames(bytes, pkg.paths);
-  // Every sheet at once; when one sheet breaks that, each is read alone and a failure is a warning.
-  let all: Map<string, Cell[][]> | undefined;
-  try {
-    const sheets = await readXlsxFile(bytes);
-    all = new Map(sheets.map((s) => [s.sheet, s.data as Cell[][]]));
-  } catch {
-    all = undefined;
-  }
-  const book = new AnchorBook();
-  const tree: Root = { type: "root", children: [] };
-  const warnings: Warning[] = [];
-  if (pkg.hasMacros) warnings.push(macros);
-  warnings.push({
-    code: "cell_formats_ignored",
-    message:
-      "the workbook is too large or damaged to read with its formats; cells hold stored values, and error values are blank",
-  });
-  for (const name of names) {
-    let data: Cell[][];
-    try {
-      data = all?.get(name) ?? ((await readSheet(bytes, name)) as Cell[][]);
-    } catch (cause) {
-      warnings.push({
-        code: "sheet_failed",
-        message: `sheet "${name}" could not be read: ${cause instanceof Error ? cause.message : String(cause)}`,
-      });
-      continue;
-    }
-    // The library keeps leading empty rows and columns as nulls, so indexes are true A1 offsets.
-    const filled = data.map((row) => row.findIndex((c) => c !== null && c !== undefined));
-    const first = data.findIndex((_, i) => (filled[i] as number) >= 0);
-    const heading = headingOf(name);
-    if (first < 0) {
-      tree.children.push(heading);
-      continue;
-    }
-    const last = filled.findLastIndex((c) => c >= 0);
-    let left = Number.POSITIVE_INFINITY;
-    let right = 0;
-    data.forEach((row, i) => {
-      if ((filled[i] as number) < 0) return;
-      left = Math.min(left, filled[i] as number);
-      right = Math.max(
-        right,
-        row.findLastIndex((c) => c !== null && c !== undefined),
-      );
-    });
-    const rows = data
-      .slice(first, last + 1)
-      .map((row) => Array.from({ length: right - left + 1 }, (_, i) => text(row[left + i])));
-    const range = `${a1Column(left)}${first + 1}:${a1Column(right)}${last + 1}`;
-    const id = book.add({ sheet: name, range });
-    tree.children.push(anchorBlock(heading, id), anchorBlock(gfmTable(rows, right - left + 1), id));
-  }
-  return {
-    tree,
-    metadata: metadataOf(pkg, names, []),
     anchors: book.list(),
     warnings,
     assets: [],
