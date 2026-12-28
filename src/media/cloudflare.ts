@@ -68,8 +68,6 @@ const MODELS: Record<string, Known> = {
     kind: "whisper",
   },
 };
-/** Models whose schema is known to give no times. */
-const TIMELESS = new Set(["openai/gpt-4o-transcribe"]);
 
 interface Reply {
   text?: string;
@@ -127,10 +125,10 @@ export function cloudflareAiGatewayTranscriber(
   }
   const known = Object.hasOwn(MODELS, model) ? MODELS[model] : undefined;
   if (!known) {
-    const why = TIMELESS.has(model)
-      ? "its reply gives no times"
-      : "its schema is not known to give times";
-    throw bad("model", `does not take ${model}: ${why}. It takes ${list(Object.keys(MODELS))}`);
+    throw bad(
+      "model",
+      `does not take ${model}: its reply is not known to give times. It takes ${list(Object.keys(MODELS))}`,
+    );
   }
   if (retention === "zero" && !known.zeroRetention) {
     throw bad(

@@ -169,7 +169,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - `model` is required: ask the user which one. `speakers` is false by default, and a model that cannot tell voices apart refuses the request when it is true.
 - Takes a file of up to 25 MB. The price is `"unknown"`, since OpenRouter prices per token.
 - `retention` defaults to `"provider-terms"`. `"zero"` routes only to endpoints that keep nothing (`provider.zdr`).
-- A model that refuses times (`openai/gpt-4o-transcribe`) is asked once more without them, unless `speakers` is set. A reply with no times becomes one segment with the warning `no_timestamps`; for citations, choose a model that gives times. A 403 is `request_refused`, not a bad key.
+- A model that refuses times is asked once more without them, unless `speakers` is set. A reply with no times becomes one segment with the warning `no_timestamps`; for citations, choose a model that gives times. A 403 is `request_refused`, not a bad key.
 
 ## Vercel AI Gateway transcription
 
@@ -215,7 +215,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 - Its id is `transcription`: pass `converter: "transcription"` with it.
 - `accountId` is required, letters and digits only. `gateway` defaults to `"default"` (`cf-aig-gateway-id`). The token is in `CLOUDFLARE_API_TOKEN`, with the permission Workers AI: Read.
 - Every request sends `cf-aig-collect-log: false`, so AI Gateway logs neither audio nor transcript; with Unified Billing, billing metadata is still logged.
-- `model` is one of `elevenlabs/scribe-v3`, `xai/grok-stt` or `@cf/openai/whisper-large-v3-turbo`. Others, such as `openai/gpt-4o-transcribe`, whose reply has no times, fail at construction with `invalid_input` naming the model.
+- `model` is one of `elevenlabs/scribe-v3`, `xai/grok-stt` or `@cf/openai/whisper-large-v3-turbo`. Others fail at construction with `invalid_input` naming the model, since their reply is not known to give times.
 - Scribe and grok take a file of up to 18,749,925 bytes (a 25 MB data URI); whisper up to 400,000,000 bytes. Scribe and grok need prepaid Unified Billing credit on the account. Whisper sometimes gives one lower-case segment with no punctuation.
 - `speakers` is false by default and fails with whisper. `retention: "zero"` is accepted only for `@cf/openai/whisper-large-v3-turbo`, else `invalid_input` at construction.
 - Price per hour: $0.19998 for scribe, $0.10002 for grok, $0.03078 for whisper, read 2026-12-22.
