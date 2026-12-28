@@ -155,7 +155,7 @@ test("a model that refuses times is asked again without them", async () => {
     const forms: Promise<FormData>[] = [];
     const transcriber = openRouterTranscriber({
       keyEnv,
-      model: "openai/gpt-4o-transcribe",
+      model: "acme/timeless",
       speakers,
       fetch: async (url, request) => {
         forms.push(new Request(url, request).formData());

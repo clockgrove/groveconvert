@@ -203,11 +203,10 @@ test("the options are checked at construction, with no request", () => {
   assert.throws(make({ accountId: "a/b" }), optionError("accountId"));
   assert.throws(make({ gateway: "a b" }), optionError("gateway"));
   assert.throws(make({ retention: "none" as "zero" }), { code: "invalid_input" });
-  assert.throws(make({ model: "openai/gpt-4o-transcribe" }), {
+  assert.throws(make({ model: "acme/unknown" }), {
     code: "invalid_input",
-    message: `cloudflare-ai-gateway does not take openai/gpt-4o-transcribe: its reply gives no times. It takes ${scribe}, ${grok} and ${whisper}`,
+    message: `cloudflare-ai-gateway does not take acme/unknown: its reply is not known to give times. It takes ${scribe}, ${grok} and ${whisper}`,
   });
-  assert.throws(make({ model: "acme/unknown" }), /its schema is not known to give times/);
   for (const model of [scribe, grok]) {
     assert.throws(make({ model, retention: "zero" }), (e: ConvertError) => {
       assert.equal(e.code, "invalid_input");
