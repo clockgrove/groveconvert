@@ -302,7 +302,7 @@ export function liteparseConverterWith(
   type Scan = { pages: number; stats: PageComplexity[] };
   const scanned = new WeakMap<ConverterInput, Scan>();
 
-  /** Only a whole-file request can be refused after seeing just one page past the limit. */
+  /** Bound the scan of an unselected file even when it will be refused. */
   async function complexity(
     mod: LiteParseModule,
     config: LiteParseConfig,
@@ -379,9 +379,21 @@ export function liteparseConverterWith(
       if (config.tessdataPath === undefined) config.ocrEnabled = false;
       let result: ConverterResult;
       try {
-        const all = scanned.get(input) ?? (await complexity(mod, config, input));
-        if (input.pages) config.targetPages = targetPages(input.pages, all.pages);
-        const stats = all.stats.filter((s) => !input.pages || inPages(input.pages, s.pageNumber));
+        const scan = scanned.get(input);
+        const ranges = input.pages;
+        let stats: PageComplexity[];
+        if (ranges) {
+          const all = scan ?? (await complexity(mod, config, input));
+          config.targetPages = targetPages(ranges, all.pages);
+          stats = all.stats.filter((s) => inPages(ranges, s.pageNumber));
+        } else if (scan) {
+          stats = scan.stats;
+        } else if (input.mediaType === "application/pdf") {
+          // A direct whole-file conversion needs only OCR hints. The parse returns the count.
+          stats = await new mod.LiteParse(config).isComplex(input.bytes);
+        } else {
+          stats = (await complexity(mod, config, input)).stats;
+        }
         const wanted = config.ocrEnabled && stats.some((s) => s.needsOcr) ? OCR_DPI : DEFAULT_DPI;
         const area = stats.reduce(
           (most, s) => Math.max(most, s.pageArea ?? 0),
