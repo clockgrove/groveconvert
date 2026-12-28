@@ -53,7 +53,7 @@ async function save(doc) {
 await save(document);
 ```
 
-For an mbox, `document.children?.[0]?.markdown` gives the first message’s text, even when the mailbox begins with a UTF-8 byte order mark.
+For an mbox, `document.children?.[0]?.markdown` gives the first message’s text, even when the mailbox begins with a space, a blank line or a UTF-8 byte order mark followed by a blank line.
 
 The one `assets` map covers the document and all its children. In office files, web pages and Markdown, the Markdown names each embedded picture where it sat, as the image's address, such as `image1.png`, and never holds its data. Pictures in a PDF are only in `assets`; `anchor` says where they sat.
 

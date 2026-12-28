@@ -60,7 +60,7 @@ test("a zip lists its files and converts each; clutter is skipped and a bad file
   assert.equal(doc.warnings[0]?.asset, "att3");
   assert.equal(doc.assets.find((a) => a.id === "att3")?.name, "broken.pdf");
   assert.deepEqual(doc.metadata.properties, { fileCount: 3 });
-  assert.equal(doc.producer.converter, "archive@2");
+  assert.equal(doc.producer.converter, "archive@3");
 });
 
 test("a file that is not converted does not shift the asset of the ones after it", async () => {

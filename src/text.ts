@@ -87,6 +87,18 @@ export function mailBytes(bytes: Uint8Array): Uint8Array {
   return text === undefined ? bytes : new TextEncoder().encode(text);
 }
 
+/** Keep one character per mail byte, decoding only the prefix to check for whitespace. */
+export function mboxText(bytes: Uint8Array): string {
+  const mail = mailBytes(bytes);
+  const buffer = Buffer.from(mail.buffer, mail.byteOffset, mail.byteLength);
+  const from = buffer.indexOf("From ");
+  if (from > 0) {
+    const prefix = strictUtf8(buffer.subarray(0, from)) ?? buffer.toString("latin1", 0, from);
+    if (prefix.trimStart() === "") return buffer.toString("latin1", from);
+  }
+  return buffer.toString("latin1");
+}
+
 /** The charset a `<meta>` in the first 1024 bytes declares (the WHATWG prescan's reach). */
 function declaredCharset(bytes: Uint8Array): string | undefined {
   const head = new TextDecoder("windows-1252")

@@ -2,7 +2,7 @@ import { fileTypeFromBuffer } from "file-type";
 import type { Hints } from "./converter.ts";
 import { readCfb } from "./cfb.ts";
 import { ConvertError } from "./errors.ts";
-import { decodeText } from "./text.ts";
+import { decodeText, mboxText } from "./text.ts";
 import { zipEntryNames } from "./zip.ts";
 
 const T = {
@@ -302,11 +302,16 @@ function isTextDespiteSignature(
   });
 }
 
-function sniff(text: string): string | undefined {
+function sniff(text: string, bytes: Uint8Array): string | undefined {
   const head = text.trimStart();
   if (head.startsWith("WEBVTT")) return "text/vtt";
   if (/^BEGIN:VCALENDAR\s/i.test(head)) return "text/calendar";
-  if (/^From [^\r\n]*\d{4}[^\r\n]*\r?\n[A-Za-z-]+:/.test(head)) return "application/mbox";
+  if (
+    text.includes("From ") &&
+    /^From [^\r\n]*\d{4}[^\r\n]*\r?\n[A-Za-z-]+:/.test(mboxText(bytes))
+  ) {
+    return "application/mbox";
+  }
   const prolog = /^(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!doctype[^>[]*(?:\[[^\]]*\][^>]*)?>)\s*/i;
   let rest = head;
   for (let m = prolog.exec(rest); m; m = prolog.exec(rest)) rest = rest.slice(m[0].length);
@@ -377,7 +382,7 @@ export async function detectForConverter(
   if (byExt) return byExt;
   if (byHint) return byHint;
   if (declared && prose) return "text/plain";
-  const sniffed = sniff(text);
+  const sniffed = sniff(text, bytes);
   if (sniffed) return sniffed;
   if (tooManyControls(text.slice(0, 8192))) throw unsupported("application/octet-stream");
   // A known binary extension on something else means a damaged file, not a text.

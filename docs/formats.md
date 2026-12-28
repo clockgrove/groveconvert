@@ -202,7 +202,7 @@ To read a `.txt` file as Markdown, pass `hints: { mediaType: "text/markdown" }`.
 
 ## Archives: ZIP, TAR, GZIP, mbox
 
-- An mbox yields one child per message in order, named `message 1.eml`, `message 2.eml` and so on. A leading UTF-8 byte order mark is ignored.
+- An mbox yields one child per message in order, named `message 1.eml`, `message 2.eml` and so on. A UTF-8 byte order mark and whitespace before the first `From ` line are ignored.
 - The Markdown is a list of the files. Each file is converted through the same pipeline and added to `children`, as an email's attachments are. Files that macOS and Windows add, such as `.DS_Store`, are skipped, and so are links in a TAR.
 - **Anchors:** `{ section: "files" }` on the list.
 - **Metadata:** `properties.fileCount`.

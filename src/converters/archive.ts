@@ -5,7 +5,7 @@ import { AnchorBook } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { ConvertError, refuse } from "../errors.ts";
 import type { Limits } from "../limits.ts";
-import { mailBytes } from "../text.ts";
+import { mboxText } from "../text.ts";
 import { type EmbeddedFile, convertEmbedded } from "./embedded.ts";
 
 const ZIP = "application/zip";
@@ -120,7 +120,7 @@ function gunzip(bytes: Uint8Array, limits: Limits): Uint8Array {
 
 /** The messages of a mailbox: each starts with a `From ` line at the top or after an empty line. */
 function mailboxEntries(bytes: Uint8Array, limits: Limits): Entry[] {
-  const mail = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
+  const mail = mboxText(bytes);
   const starts: { from: number; body: number }[] = [];
   for (const m of mail.matchAll(/(?<=^|\n\r?\n)From [^\r\n]*\d{4}[^\r\n]*\r?\n/g)) {
     if (starts.length >= limits.maxZipEntries) throw tooMany(limits);
@@ -137,7 +137,7 @@ function mailboxEntries(bytes: Uint8Array, limits: Limits): Entry[] {
 }
 
 function entriesOf({ bytes, mediaType, name, limits }: ConverterInput): Entry[] {
-  if (mediaType === MBOX) return mailboxEntries(mailBytes(bytes), limits);
+  if (mediaType === MBOX) return mailboxEntries(bytes, limits);
   if (mediaType === TAR) return tarEntries(bytes, limits);
   if (mediaType === GZIP) {
     const inner = gunzip(bytes, limits);
@@ -154,7 +154,7 @@ const clutter = /(?:^|\/)(?:__MACOSX\/|(?:\._[^/]*|\.DS_Store|Thumbs\.db|desktop
 /** Zip, tar and gzip archives and mbox mailboxes: a list of the files, each converted as a child. */
 export const archiveConverter: Converter = {
   id: "archive",
-  revision: "2",
+  revision: "3",
   accepts: [ZIP, TAR, GZIP, MBOX],
   leavesMachine: false,
   paid: false,
