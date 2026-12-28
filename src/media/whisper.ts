@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { ConvertError } from "../errors.ts";
 import { loadPeer, peerProblem, transformersPeer } from "../peers.ts";
 import { type Device, modelSession, type OnDevice, pickProvider } from "./device.ts";
+import { languageCode } from "./language.ts";
 import {
   type AudioInput,
   SPEECH_RATE,
@@ -72,7 +73,7 @@ export function whisperTranscriber(
     leavesMachine: false,
     async transcribe(audio, { language: given, signal, onProgress } = {}) {
       const segments: TranscriptSegment[] = [];
-      let language = given;
+      let language = languageCode(given);
       let audioS = 0;
       /** The audio not yet transcribed, and where it starts. */
       let held: Float32Array = new Float32Array(0);

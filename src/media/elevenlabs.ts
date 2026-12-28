@@ -2,6 +2,7 @@ import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
 import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
+import { languageCode } from "./language.ts";
 import { scribeWords, serviceTranscriber, speakerNames, speechSegments } from "./service.ts";
 import type { Transcriber } from "./transcript.ts";
 
@@ -56,16 +57,6 @@ function explain({ status, body }: ServiceReply, zero: boolean): ServiceFault {
   };
 }
 
-/** A two-letter code where there is one: the service gives `eng` for English. */
-function languageOf(code: string | null | undefined): string | undefined {
-  if (!code) return undefined;
-  try {
-    return new Intl.Locale(code).language;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Transcribes with ElevenLabs Scribe, which takes audio and video files as they are. */
 export function elevenLabsTranscriber(options: ElevenLabsTranscriberOptions): Transcriber {
   const { id = "elevenlabs", model = "scribe_v3", speakers = true } = options;
@@ -95,7 +86,7 @@ export function elevenLabsTranscriber(options: ElevenLabsTranscriberOptions): Tr
       form.set("model_id", model);
       form.set("diarize", String(speakers));
       form.set("tag_audio_events", "false");
-      const spoken = languageOf(language);
+      const spoken = languageCode(language);
       if (spoken) form.set("language_code", spoken);
       form.set("file", file, "recording");
       const url = "https://api.elevenlabs.io/v1/speech-to-text";
@@ -116,7 +107,7 @@ export function elevenLabsTranscriber(options: ElevenLabsTranscriberOptions): Tr
       const voices = speakerNames();
       const { words, endS } = scribeWords(reply.words, voices.nameOf);
       const segments = voices.settle(speechSegments(words));
-      const heard = languageOf(reply.language_code);
+      const heard = languageCode(reply.language_code);
       const audioS = reply.audio_duration_secs ?? endS;
       onProgress?.({ audioS });
       return { segments, ...(heard ? { language: heard } : {}), audioS, warnings: [] };

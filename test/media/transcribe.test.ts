@@ -38,6 +38,60 @@ function whisper(script: Heard[][], language = "de") {
   return { transcriber, windows, languages, detections: () => detections };
 }
 
+const multilingual = parakeetTranscriber(
+  { ...about, languages: ["en", "pt"] },
+  {
+    async finder() {
+      return { push: () => [], end: () => [] };
+    },
+    async decode() {
+      throw new Error("No speech to decode");
+    },
+  },
+);
+
+test("equivalent speech hints reach Parakeet as supported codes", async () => {
+  for (const [language, code] of [
+    ["eng", "en"],
+    ["english", "en"],
+    ["en-GB", "en"],
+    ["pt_BR", "pt"],
+  ] as const) {
+    const out = await multilingual.transcribe(sound(1), { language });
+    assert.deepEqual([out.language, out.warnings], [code, []], language);
+  }
+});
+
+test("equivalent speech hints reach Whisper as codes without detection", async () => {
+  for (const [language, code] of [
+    ["eng", "en"],
+    ["english", "en"],
+    ["pt_BR", "pt"],
+    ["yue", "yue"],
+  ] as const) {
+    const w = whisper([]);
+    const out = await w.transcriber.transcribe(sound(1), { language });
+    assert.deepEqual([w.languages, w.detections(), out.language], [[code], 0, code], language);
+  }
+});
+
+test("equivalent speech hints warn identically for unsupported Parakeet languages", async () => {
+  for (const language of ["fr", "fra", "French", "fr_CA"]) {
+    const out = await multilingual.transcribe(sound(1), { language });
+    assert.equal(out.language, undefined);
+    assert.deepEqual(
+      out.warnings,
+      [
+        {
+          code: "language_unsupported",
+          message: 'model transcribes only en, pt, so speech in "fr" is not read right.',
+        },
+      ],
+      language,
+    );
+  }
+});
+
 test("a sentence that a full window cuts off is heard again, whole", async () => {
   const w = whisper([
     [
