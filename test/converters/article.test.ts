@@ -28,7 +28,7 @@ test("a news page is its story, with its author, date and site", async () => {
   assert.match(doc.markdown, /\[full report\]\(https:\/\/tide\.example\/reports\/bridge\.pdf\)/);
   assert.doesNotMatch(doc.markdown, /Weather|Most read|one oar|Terms|newsletter/);
   assert.deepEqual(doc.warnings, []);
-  assert.match(doc.producer.converter, /^article@/);
+  assert.equal(doc.producer.converter, "article@3");
 });
 
 test("documentation keeps its table, code and places to link to", async () => {

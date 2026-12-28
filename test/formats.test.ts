@@ -73,7 +73,7 @@ const rows: Row[] = [
   {
     file: "markdown/report.mdown",
     type: T.md,
-    converter: "markdown@6",
+    converter: "markdown@7",
     slices: [
       [{ section: "Quarterly report" }, "# Quarterly report"],
       [
@@ -86,7 +86,7 @@ const rows: Row[] = [
   {
     file: "html/report.html",
     type: T.html,
-    converter: "html@6",
+    converter: "html@7",
     slices: [
       [{ fragment: "quarterly-report" }, "# Quarterly report"],
       [{ fragment: "results" }, "## Results"],
@@ -240,7 +240,7 @@ const rows: Row[] = [
   {
     file: "email/note.eml",
     type: T.eml,
-    converter: "email@6",
+    converter: "email@7",
     slices: [[{ section: "attachments" }, "## Attachments\n\n- regions.csv\n- forward.eml"]],
     markdown:
       "# Quarterly note\n\nTotals are **up**.\n\n## Attachments\n\n- regions.csv\n- forward.eml\n",
@@ -248,7 +248,7 @@ const rows: Row[] = [
   {
     file: "email/note.msg",
     type: T.msg,
-    converter: "email@6",
+    converter: "email@7",
     slices: [
       [{ section: "Quarterly note" }, "# Quarterly note\n\nTotals are **up**.\n\n- North\n- South"],
     ],
