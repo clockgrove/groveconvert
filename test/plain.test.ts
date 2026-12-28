@@ -178,6 +178,7 @@ test("HTML nested too deep for a tree still gives its text", () => {
 
 /** Shapes that make a parser, or this package, look at the same text again and again. */
 const hard: Record<string, (n: number) => string> = {
+  indented: (n) => `${"- a\n".repeat(101)}\n${"\t".repeat(n)}a`,
   heading: (n) => `${"######"}${" #".repeat(n / 2)}!`,
   "no spaces": (n) => "x".repeat(n),
   "short lines": (n) => "a b\n".repeat(n / 4),

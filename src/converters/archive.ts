@@ -149,7 +149,7 @@ function entriesOf({ bytes, mediaType, name, limits }: ConverterInput): Entry[] 
 }
 
 /** What macOS and Windows add beside a person's files. */
-const clutter = /(?:^|\/)(?:__MACOSX\/.*|\._[^/]*|\.DS_Store|Thumbs\.db|desktop\.ini)$/;
+const clutter = /(?:^|\/)(?:__MACOSX\/|(?:\._[^/]*|\.DS_Store|Thumbs\.db|desktop\.ini)$)/;
 
 /** Zip, tar and gzip archives and mbox mailboxes: a list of the files, each converted as a child. */
 export const archiveConverter: Converter = {
