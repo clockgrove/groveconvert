@@ -106,6 +106,8 @@ export function visionConverter(options: VisionOptions): Converter {
     return peerProblem(aiPeer) ?? peerProblem(openaiCompatiblePeer);
   }
 
+  const counts = new WeakMap<ConverterInput, number>();
+
   async function renderPages(
     input: ConverterInput,
   ): Promise<{ total: number; shots: { page: number; bytes: Uint8Array }[] }> {
@@ -119,6 +121,9 @@ export function visionConverter(options: VisionOptions): Converter {
       );
     }
     try {
+      const target = input.pages
+        ? targetPages(input.pages, counts.get(input) ?? (await countPages(input)).pages)
+        : undefined;
       const parser = new mod.LiteParse({
         ocrEnabled: false,
         extractScreenshots: true,
@@ -126,7 +131,7 @@ export function visionConverter(options: VisionOptions): Converter {
         outputFormat: "json",
         quiet: true,
         maxPages: input.limits.maxPages,
-        ...(input.pages ? { targetPages: targetPages(input.pages, input.limits) } : {}),
+        targetPages: target,
         continueOnPageError: true,
         dpi,
       });
@@ -152,7 +157,7 @@ export function visionConverter(options: VisionOptions): Converter {
   return {
     id,
     // Bump when visionPrompt changes.
-    revision: "3",
+    revision: "4",
     accepts,
     leavesMachine: true,
     retention,
@@ -170,6 +175,7 @@ export function visionConverter(options: VisionOptions): Converter {
     },
     async estimate(input): Promise<Estimate> {
       const { pages, pagesExact } = await countPages(input);
+      counts.set(input, pages);
       const whole = input.mediaType !== "application/pdf";
       return {
         mediaType: input.mediaType,
@@ -212,9 +218,8 @@ export function visionConverter(options: VisionOptions): Converter {
           });
         }
         const rendered = new Set(shots.map((s) => s.page));
-        const last = Math.min(Math.max(total, ...rendered), input.limits.maxPages);
-        pageCount = Math.max(last, ...rendered);
-        for (let n = 1; n <= last; n++) {
+        pageCount = Math.max(total, ...rendered);
+        for (let n = 1; n <= pageCount; n++) {
           if (rendered.has(n) || (input.pages && !inPages(input.pages, n))) continue;
           warnings.push({
             code: "page_not_rendered",

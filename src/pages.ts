@@ -1,7 +1,6 @@
 import type { Anchor } from "./document.ts";
 import type { ConverterResult } from "./converter.ts";
 import { ConvertError } from "./errors.ts";
-import type { Limits } from "./limits.ts";
 
 /** Inclusive ranges of 1-based page numbers, in order; the last may be open-ended (`Infinity`). */
 export type PageRanges = readonly (readonly [from: number, to: number])[];
@@ -71,8 +70,6 @@ export function selectPages(
   const numberOf = (a: Anchor): number | undefined =>
     a.page ?? a.slide ?? (a.sheet === undefined ? undefined : sheets.indexOf(a.sheet) + 1);
   const numbers = result.anchors.map(numberOf).filter((n) => n !== undefined);
-  const none = (total: number) =>
-    invalid(`the file has ${total} page(s), and none of them is selected`, { pages: total });
   if (forecast.pagesExact && countSelected(ranges, forecast.pages) === 0) {
     throw none(forecast.pages);
   }
@@ -98,11 +95,13 @@ export function selectPages(
   });
 }
 
-/** The selection as LiteParse takes it, with no open end. */
-export const targetPages = (ranges: PageRanges, limits: Limits): string =>
-  formatPages(
-    ranges.map(([from, to]) => [
-      from,
-      to === Number.POSITIVE_INFINITY ? Math.max(from, limits.maxPages) : to,
-    ]),
-  );
+function none(total: number): ConvertError {
+  return invalid(`the file has ${total} page(s), and none of them is selected`, { pages: total });
+}
+
+/** LiteParse needs finite ranges and treats an empty target as the whole file. */
+export function targetPages(ranges: PageRanges, total: number): string {
+  const target = formatPages(ranges, total);
+  if (!target) throw none(total);
+  return target;
+}

@@ -112,7 +112,6 @@ function configFor(
     outputFormat: "json",
     quiet: true,
     maxPages: input.limits.maxPages,
-    ...(input.pages ? { targetPages: targetPages(input.pages, input.limits) } : {}),
     continueOnPageError: true,
     ocrFailureFatal: false,
   };
@@ -205,7 +204,7 @@ async function parseTiff(
     screenshots: [],
     pageErrors: [],
   };
-  for (const offset of tiffDirectories(input.bytes, input.limits.maxPages) ?? []) {
+  for (const offset of tiffDirectories(input.bytes, Number.POSITIVE_INFINITY) ?? []) {
     const n = ++all.totalPages;
     if (input.pages && !inPages(input.pages, n)) continue;
     const one = await parseAndDraw(
@@ -301,23 +300,24 @@ export function liteparseConverterWith(
   /** What `estimate` found, for the `convert` of the same call: on a long file it takes as long as reading it. */
   const scanned = new WeakMap<ConverterInput, PageComplexity[]>();
 
-  /** Counts one page past the limit, so the caller can refuse a file with more pages than allowed. */
+  /** Only a whole-file request can be refused after seeing just one page past the limit. */
   async function complexity(
     mod: LiteParseModule,
     config: LiteParseConfig,
     input: ConverterInput,
   ): Promise<PageComplexity[]> {
     if (isHeif(input.mediaType)) return [{ pageNumber: 1, needsOcr: true }];
+    // LiteParse takes an unsigned 32-bit page count.
+    const probePages = input.pages ? 0xffffffff : Math.min(input.limits.maxPages + 1, 0xffffffff);
     if (input.mediaType === "image/tiff") {
-      const pages = tiffDirectories(input.bytes, input.limits.maxPages);
+      const pages = tiffDirectories(input.bytes, probePages - 1);
       if (pages && pages.length > 1) {
         return pages.map((_, i) => ({ pageNumber: i + 1, needsOcr: true }));
       }
     }
     const probe = new mod.LiteParse({
       ...config,
-      targetPages: undefined,
-      maxPages: input.limits.maxPages + 1,
+      maxPages: probePages,
     });
     const stats = await probe.isComplex(input.bytes);
     if (stats.length === 0 && input.mediaType !== "application/pdf") {
@@ -328,7 +328,7 @@ export function liteparseConverterWith(
 
   return {
     id,
-    revision: "7",
+    revision: "8",
     accepts,
     leavesMachine: false,
     paid: false,
@@ -375,9 +375,9 @@ export function liteparseConverterWith(
       if (config.tessdataPath === undefined) config.ocrEnabled = false;
       let result: ConverterResult;
       try {
-        const stats = (scanned.get(input) ?? (await complexity(mod, config, input))).filter(
-          (s) => !input.pages || inPages(input.pages, s.pageNumber),
-        );
+        const all = scanned.get(input) ?? (await complexity(mod, config, input));
+        if (input.pages) config.targetPages = targetPages(input.pages, all.length);
+        const stats = all.filter((s) => !input.pages || inPages(input.pages, s.pageNumber));
         const wanted = config.ocrEnabled && stats.some((s) => s.needsOcr) ? OCR_DPI : DEFAULT_DPI;
         const area = stats.reduce(
           (most, s) => Math.max(most, s.pageArea ?? 0),

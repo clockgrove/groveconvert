@@ -173,7 +173,7 @@ for (const route of ["vercel-ai-gateway", "openrouter"] as const) {
     assert.match(part(r.calls[1]!, 1).image_url.url, /^data:image\/png;base64,BAUG$/);
     assert.equal(lp.state.configs[0]!.dpi, 100);
     assert.equal(lp.state.configs[0]!.extractScreenshots, true);
-    assert.equal(document.producer.converter, "vision@3");
+    assert.equal(document.producer.converter, "vision@4");
     assert.equal(document.metadata.pageCount, 2);
     assert.deepEqual(validate(canonicalDocumentSchema, document), []);
     assert.match(pageOf(document.markdown, document, 1), /first page/);
@@ -201,6 +201,21 @@ test("the document records that content left the machine", async () => {
   });
   assert.equal(doc.producer.leavesMachine, true);
   assert.ok(!JSON.stringify(doc).includes(KEY));
+});
+
+test("vision renders an open range through the last PDF page and retains the full count", async () => {
+  const r = replay("openrouter", ["second page", "third page", "first page"]);
+  const c = visionConverter({ route: "openrouter", model: "m", keyEnv: envName(), fetch: r.fetch });
+  const file = readFileSync(new URL("../../benchmark/files/deck.pdf", import.meta.url));
+  const options = { converters: [c], converter: "vision", cache: memoryCache() };
+  const tail = await convert(file, { ...options, pages: "2-", limits: { maxPages: 2 } });
+  assert.deepEqual(
+    tail.anchors.map((a) => a.page),
+    [2, 3],
+  );
+  assert.equal(r.calls.length, 2);
+  const first = await convert(file, { ...options, pages: "1", limits: { maxPages: 1 } });
+  assert.equal(first.metadata.pageCount, 3);
 });
 
 test("rendered pages are anchored by LiteParse's page number; a skipped page is warned", async () => {
