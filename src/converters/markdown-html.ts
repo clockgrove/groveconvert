@@ -69,6 +69,8 @@ export function readRawHtml(tree: Root): Warning[] {
       if (m[1] === "/") continue;
       // One element on its own tells whether it is a link, an image or nothing Markdown shows.
       const [block] = read(`${node.value}x</${name}>`);
+      // A code block carries visible text in its value, without child nodes.
+      if (block?.type === "code") continue;
       const shown = block && "children" in block ? (block.children as PhrasingContent[]) : [];
       if (name === "img") {
         out.push(...shown.filter((n) => n.type === "image"));

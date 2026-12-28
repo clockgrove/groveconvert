@@ -76,6 +76,8 @@ These convert locally:
 
 Plain text is escaped, so `# note` stays those characters. When you know the bytes are text, name the converter and its text type together. Use `convert(bytes, { converter: "text", hints: { mediaType: "text/plain" } })` to keep even a complete RTF example literal. For Markdown pass `{ converter: "markdown", hints: { mediaType: "text/markdown" } }`. Use the same options for `estimate`. A hint alone still lets content decide, and binary files stay binary.
 
+Markdown keeps visible text inside inline `<pre>`, `<xmp>` and `<listing>` tags. Hidden elements are removed.
+
 These need a converter that you pass in code. Without one, audio, video and AVIF fail with `converter_missing`, and an image converts to its text alone:
 
 | Input                                 | Converter                            | Anchor                        |

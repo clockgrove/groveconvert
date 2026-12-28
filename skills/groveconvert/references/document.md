@@ -18,6 +18,8 @@
 | `asset`    | On a child: the `id` in its parent's `assets` of the file it was converted from, so its name is known                                      |
 | `children` | One document per converted attachment, archive member or mbox message                                                                     |
 
+In Markdown input, `a <pre>word</pre> b` becomes `a word b` in `markdown`. The same applies to `<xmp>` and `<listing>`. Adding `hidden` to the opening tag removes the enclosed text.
+
 `metadata.properties` holds what is specific to a format: an email's `from`, `to`, `cc`, `subject` and `messageId`; a workbook's `sheets`; Markdown frontmatter keys.
 
 In TypeScript, import the types (`CanonicalDocument`, `Anchor`, `Segment`, `Asset`, `Warning`) instead of declaring your own.
