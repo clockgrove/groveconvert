@@ -38,6 +38,9 @@ const { document, assets } = await convert(await readFile(file), {
 await mkdir("assets", { recursive: true });
 
 async function save(doc) {
+  for (const warning of doc.warnings) {
+    if (warning.code === "asset_over_limit") console.warn("Skipped asset", warning.asset);
+  }
   for (const asset of doc.assets) {
     const bytes = asset.sha256 && assets.get(asset.sha256);
     if (!bytes) continue; // over a limit, or the converter gave no bytes

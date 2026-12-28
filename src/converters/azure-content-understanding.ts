@@ -4,6 +4,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { AnchorBook, anchorBlock, generatedBlock } from "../anchors.ts";
+import { assetOverLimit } from "../asset-limits.ts";
 import { type AzureError, type AzureOptions, azureSettings, runAzure } from "../azure.ts";
 import type { Converter, ConverterInput, ConverterResult } from "../converter.ts";
 import type { Asset, DocumentMetadata, Warning } from "../document.ts";
@@ -430,12 +431,13 @@ async function mapAnalysis(
       const sha256 = frame === "over_limit" ? "" : createHash("sha256").update(frame).digest("hex");
       const known = assetBytes.has(sha256);
       if (frame === "over_limit" || (!known && frame.byteLength > left)) {
-        warnings.push({
-          code: "asset_over_limit",
-          message: `Key frame ${asset.name} exceeded the asset byte limit`,
-          anchor,
-          asset: id,
-        });
+        warnings.push(
+          assetOverLimit(
+            asset,
+            `Key frame ${asset.name} exceeded the asset byte limit`,
+            asset.anchor,
+          ),
+        );
         continue;
       }
       asset.byteLength = frame.byteLength;

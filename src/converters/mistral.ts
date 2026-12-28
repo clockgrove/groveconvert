@@ -107,14 +107,6 @@ function mapPages(pages: OcrPage[], input: ConverterInput): ConverterResult {
         continue;
       }
       const { bytes, mediaType } = decodeImage(image.imageBase64, image.id);
-      if (bytes.byteLength > input.limits.maxBytes) {
-        warnings.push({
-          code: "asset_over_limit",
-          message: `image ${image.id} on page ${n} (${bytes.byteLength} bytes) was left out: it passes the maxBytes limit of ${input.limits.maxBytes} bytes`,
-          anchor: pageAnchor,
-        });
-        continue;
-      }
       let name = `page-${n}-${safe(image.id)}`;
       while (used.has(name)) name = `_${name}`;
       used.add(name);
@@ -178,7 +170,7 @@ export function mistralOcrConverter(options: MistralOcrOptions): Converter {
   }
   return {
     id,
-    revision: "2",
+    revision: "3",
     accepts,
     leavesMachine: true,
     paid: true,

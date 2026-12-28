@@ -16,7 +16,7 @@ mistralOcrConverter(options: MistralOcrOptions): Converter
 | `id`              | Converter id; default `"mistral-ocr"`.                                     |
 | `serverURL`       | API base URL; default the SDK's.                                           |
 
-It accepts PDF, PNG, JPEG, WebP and AVIF, in one request (`calls: 1`). Each page's Markdown is one `{ page }` anchor, 1-based. Images the service finds become assets, anchored on their page with a `bbox` in PDF points when the service gives a position; the bytes come back with `assets: true`. An image that came without bytes gives `image_missing`, one over `maxBytes` gives `asset_over_limit`. Pages past `maxPages` are dropped.
+It accepts PDF, PNG, JPEG, WebP and AVIF, in one request (`calls: 1`). Each page's Markdown is one `{ page }` anchor, 1-based. Images the service finds become assets, anchored on their page with a `bbox` in PDF points when the service gives a position; the bytes come back with `assets: true`. An image that came without bytes gives `image_missing`. An image over the [asset limits](../api.md#limits) stays listed and linked in Markdown. Only with `assets: true` does it give an `asset_over_limit` warning whose `asset` is the image id. Its bytes are omitted from the map. Pages past `maxPages` are dropped.
 
 The file goes to the Mistral API. How long Mistral keeps it follows the terms of your Mistral account; its API has no per-request retention flag, so the converter cannot ask for zero data retention. It therefore requires `retention: "provider-terms"`; without it, or with `"zero"`, construction fails with `invalid_input` naming the option.
 
