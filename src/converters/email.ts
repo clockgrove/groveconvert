@@ -7,7 +7,7 @@ import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
-import { decodeHtml, withoutUtf16 } from "../text.ts";
+import { decodeHtml, mailBytes } from "../text.ts";
 import { type EmbeddedFile, convertEmbedded } from "./embedded.ts";
 import { anchorSections, htmlToMdast, toRfc3339 } from "./html.ts";
 
@@ -41,7 +41,7 @@ function formatAddresses(list: Mailbox[] | Mailbox | undefined): string[] {
 }
 
 async function parseEml(input: ConverterInput): Promise<Parsed> {
-  const mail = await PostalMime.parse(withoutUtf16(input.bytes), {
+  const mail = await PostalMime.parse(mailBytes(input.bytes), {
     attachmentEncoding: "arraybuffer",
     maxNestingDepth: 32,
   });
@@ -261,7 +261,7 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
 
 export const emailConverter: Converter = {
   id: "email",
-  revision: "5",
+  revision: "6",
   accepts: [EML, MSG],
   leavesMachine: false,
   paid: false,

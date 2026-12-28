@@ -5,7 +5,7 @@ import { AnchorBook } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import { ConvertError, refuse } from "../errors.ts";
 import type { Limits } from "../limits.ts";
-import { withoutUtf16 } from "../text.ts";
+import { mailBytes } from "../text.ts";
 import { type EmbeddedFile, convertEmbedded } from "./embedded.ts";
 
 const ZIP = "application/zip";
@@ -137,7 +137,7 @@ function mailboxEntries(bytes: Uint8Array, limits: Limits): Entry[] {
 }
 
 function entriesOf({ bytes, mediaType, name, limits }: ConverterInput): Entry[] {
-  if (mediaType === MBOX) return mailboxEntries(withoutUtf16(bytes), limits);
+  if (mediaType === MBOX) return mailboxEntries(mailBytes(bytes), limits);
   if (mediaType === TAR) return tarEntries(bytes, limits);
   if (mediaType === GZIP) {
     const inner = gunzip(bytes, limits);
@@ -154,7 +154,7 @@ const clutter = /(?:^|\/)(?:__MACOSX\/|(?:\._[^/]*|\.DS_Store|Thumbs\.db|desktop
 /** Zip, tar and gzip archives and mbox mailboxes: a list of the files, each converted as a child. */
 export const archiveConverter: Converter = {
   id: "archive",
-  revision: "1",
+  revision: "2",
   accepts: [ZIP, TAR, GZIP, MBOX],
   leavesMachine: false,
   paid: false,

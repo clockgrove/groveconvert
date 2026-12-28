@@ -303,7 +303,7 @@ function isTextDespiteSignature(
 }
 
 function sniff(text: string): string | undefined {
-  const head = text.replace(/^\uFEFF/, "").trimStart();
+  const head = text.trimStart();
   if (head.startsWith("WEBVTT")) return "text/vtt";
   if (/^BEGIN:VCALENDAR\s/i.test(head)) return "text/calendar";
   if (/^From [^\r\n]*\d{4}[^\r\n]*\r?\n[A-Za-z-]+:/.test(head)) return "application/mbox";
