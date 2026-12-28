@@ -1,7 +1,11 @@
 import { analyse } from "chardet";
 
+function hasUtf8Bom(bytes: Uint8Array): boolean {
+  return bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+}
+
 function bomDecode(bytes: Uint8Array): string | undefined {
-  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+  if (hasUtf8Bom(bytes)) {
     return new TextDecoder("utf-8").decode(bytes.subarray(3));
   }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
@@ -76,10 +80,10 @@ export function decodeText(bytes: Uint8Array, encoding?: string): string {
   return utf16WithoutBom(bytes) ?? strictUtf8(bytes) ?? decodeLegacy(bytes);
 }
 
-/** The bytes for a parser that reads ASCII headers, such as a mail parser: UTF-16 becomes UTF-8. */
-export function withoutUtf16(bytes: Uint8Array): Uint8Array {
-  const utf8Bom = bytes[0] === 0xef;
-  const text = (utf8Bom ? undefined : bomDecode(bytes)) ?? utf16WithoutBom(bytes);
+/** Keep mail headers ASCII-compatible while preserving MIME body bytes outside UTF-16 input. */
+export function mailBytes(bytes: Uint8Array): Uint8Array {
+  if (hasUtf8Bom(bytes)) return bytes.subarray(3);
+  const text = bomDecode(bytes) ?? utf16WithoutBom(bytes);
   return text === undefined ? bytes : new TextEncoder().encode(text);
 }
 

@@ -16,7 +16,7 @@
 | `warnings` | `{ code, message, anchor?, asset? }`                                                                                                       |
 | `producer` | `{ name, version, converter, leavesMachine, retention? }`: `converter` is `id@revision`, such as `html@1`                                  |
 | `asset`    | On a child: the `id` in its parent's `assets` of the file it was converted from, so its name is known                                      |
-| `children` | Only when the source has converted attachments: one whole document each                                                                    |
+| `children` | One document per converted attachment, archive member or mbox message                                                                     |
 
 `metadata.properties` holds what is specific to a format: an email's `from`, `to`, `cc`, `subject` and `messageId`; a workbook's `sheets`; Markdown frontmatter keys.
 
@@ -49,6 +49,8 @@ async function save(doc) {
 }
 await save(document);
 ```
+
+For an mbox, `document.children?.[0]?.markdown` gives the first message’s text, even when the mailbox begins with a UTF-8 byte order mark.
 
 The one `assets` map covers the document and all its children. In office files, web pages and Markdown, the Markdown names each embedded picture where it sat, as the image's address, such as `image1.png`, and never holds its data. Pictures in a PDF are only in `assets`; `anchor` says where they sat.
 

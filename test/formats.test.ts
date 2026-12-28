@@ -240,7 +240,7 @@ const rows: Row[] = [
   {
     file: "email/note.eml",
     type: T.eml,
-    converter: "email@5",
+    converter: "email@6",
     slices: [[{ section: "attachments" }, "## Attachments\n\n- regions.csv\n- forward.eml"]],
     markdown:
       "# Quarterly note\n\nTotals are **up**.\n\n## Attachments\n\n- regions.csv\n- forward.eml\n",
@@ -248,7 +248,7 @@ const rows: Row[] = [
   {
     file: "email/note.msg",
     type: T.msg,
-    converter: "email@5",
+    converter: "email@6",
     slices: [
       [{ section: "Quarterly note" }, "# Quarterly note\n\nTotals are **up**.\n\n- North\n- South"],
     ],
