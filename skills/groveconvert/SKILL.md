@@ -94,7 +94,7 @@ HEIC and HEIF photos convert after `npm install libheif-js@1.23.7`; without it t
 | OCR in another language         | `ocr: { tessdataPath: "/path", language: "eng+deu" }`; every language's `.traineddata` file must be in that folder |
 | Large or slow files             | `limits: { maxBytes, timeoutMs, maxMemoryMb }` for that call                                                       |
 | Size, pages and OCR pages first | `await estimate(bytes, { name })`                                                                                  |
-| Part of a long file             | `pages: "1-3,7,12-"`: pages, slides or sheets, counted from 1                                                      |
+| Part of a long file             | `pages: "1-3,7,12-"` counts from 1. Include empty ODP slides and skip PowerPoint section boundaries.               |
 | Cancel a call                   | `signal: controller.signal`                                                                                        |
 | Image and attachment bytes      | `assets: true`                                                                                                     |
 | Text in a legacy encoding       | `hints: { encoding: "windows-1252" }`                                                                              |
