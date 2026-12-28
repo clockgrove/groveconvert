@@ -10,6 +10,7 @@ import { defaultLimits } from "../../src/limits.ts";
 import type { LiteParseConfig, LiteParseModule } from "../../src/liteparse-types.ts";
 import { canonicalDocumentSchema } from "../../src/schema.ts";
 import { validate } from "../support/json-schema.ts";
+import { damagedPdf } from "../support/damaged-pdf.ts";
 
 const fixtureFiles: Record<VisionRoute, string> = {
   "vercel-ai-gateway": "vercel-ai-gateway-chat-completion.json",
@@ -682,4 +683,24 @@ test("pages that fail are warned about, the rest are kept, and the result is not
   assert.deepEqual(failed(await many.go()), [2, 3, 4, 5]);
   assert.equal(many.calls.length, 3, "nothing is sent after two failures in a row");
   await assert.rejects((await run([0, 1, 2, 3, 4])).go(), { code: "convert_failed" });
+});
+
+test("vision counts a damaged PDF and sends the readable page after a gap", async () => {
+  const r = replay("openrouter", ["last page"]);
+  const c = visionConverter({ route: "openrouter", model: "m", keyEnv: envName(), fetch: r.fetch });
+  const file = damagedPdf(2);
+  const doc = await convert(file, {
+    converters: [c],
+    converter: "vision",
+    pages: "2-",
+    cache: memoryCache(),
+  });
+  assert.equal(r.calls.length, 1);
+  assert.equal(doc.metadata.pageCount, 3);
+  assert.deepEqual(
+    doc.anchors.map((a) => a.page),
+    [2, 3],
+  );
+  assert.ok(doc.warnings.some((w) => w.code === "page_not_rendered"));
+  assert.equal((await c.estimate(input({ bytes: file }))).pages, 3);
 });
