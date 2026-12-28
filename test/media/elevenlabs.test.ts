@@ -88,6 +88,11 @@ test("equivalent speech hints reach ElevenLabs as language codes", async () => {
     ["eng", "en"],
     ["english", "en"],
     ["yue", "yue"],
+    ["Romanian", "ro"],
+    ["Yiddish", "yi"],
+    ["Javanese", "jv"],
+    ["Bengali", "bn"],
+    ["Tagalog", "tl"],
   ] as const) {
     const { transcriber, requests } = scribe({ ...replies.documented, language_code: language });
     const out = await transcribe({ bytes: wav }, { transcriber, language });

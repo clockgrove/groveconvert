@@ -40,6 +40,7 @@ export interface Heard {
 /** The seam over Transformers.js. */
 export interface WhisperEngine {
   transcribe(samples: Float32Array, language: string | undefined): Promise<Heard[]>;
+  supportsLanguage?(code: string): Promise<boolean>;
   detectLanguage(samples: Float32Array): Promise<string | undefined>;
   /** False once the model runs on a processor that gets its arithmetic wrong. */
   exact?(): boolean;
@@ -73,7 +74,12 @@ export function whisperTranscriber(
     leavesMachine: false,
     async transcribe(audio, { language: given, signal, onProgress } = {}) {
       const segments: TranscriptSegment[] = [];
-      let language = languageCode(given);
+      const warnings: TranscriptWarning[] = [];
+      const asked = languageCode(given);
+      // Transformers.js uses the old Javanese code and lacks the Cantonese
+      // token even when the model’s generation config lists it.
+      let language = asked === "jv" ? "jw" : asked;
+      let checked = false;
       let audioS = 0;
       /** The audio not yet transcribed, and where it starts. */
       let held: Float32Array = new Float32Array(0);
@@ -90,6 +96,19 @@ export function whisperTranscriber(
           const lengthS = window.length / SPEECH_RATE;
           let nextS = lengthS;
           if (!quiet(window)) {
+            if (!checked) {
+              checked = true;
+              if (
+                language &&
+                (language === "yue" || (await engine.supportsLanguage?.(language)) === false)
+              ) {
+                warnings.push({
+                  code: "language_unsupported",
+                  message: `${id} cannot transcribe with language "${asked}", so it detects the language instead.`,
+                });
+                language = undefined;
+              }
+            }
             language ??= await engine.detectLanguage(window);
             signal?.throwIfAborted();
             const heard = (await engine.transcribe(window, language)).filter((h) => h.text !== "");
@@ -132,7 +151,6 @@ export function whisperTranscriber(
         await work(false);
       }
       await work(true);
-      const warnings: TranscriptWarning[] = [];
       if (segments.length > 0 && engine.exact?.() === false) {
         warnings.push({
           code: "speech_may_be_missing",
@@ -245,6 +263,11 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
   );
   return {
     exact: () => exact,
+    supportsLanguage: (code) =>
+      run((pipe) => {
+        const ids = pipe.model.generation_config.lang_to_id;
+        return !ids || Object.hasOwn(ids, `<|${code}|>`);
+      }),
     async transcribe(samples, language) {
       const out = await run((pipe) =>
         pipe(samples, {
@@ -273,6 +296,8 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
         let best: string | undefined;
         let top = Number.NEGATIVE_INFINITY;
         for (const [token, id] of Object.entries(ids)) {
+          // Only consider tokens the Transformers.js decoder can take.
+          if (token === "<|yue|>") continue;
           const score = logits.data[id];
           if (score === undefined || score <= top) continue;
           top = score;

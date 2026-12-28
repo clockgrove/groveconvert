@@ -12,7 +12,12 @@ test("a language keeps its region, its script and a code of three letters", () =
     ["en_us", "en-US", "en"],
     ["eng", "en", "en"],
     ["english", "en", "en"],
-    ["Cantonese", undefined, undefined],
+    ["Cantonese", "yue", "yue"],
+    ["Romanian", "ro", "ro"],
+    ["Yiddish", "yi", "yi"],
+    ["Tagalog", "tl", "tl"],
+    ["tgl", "tl", "tl"],
+    ["Filipino", "tl", "tl"],
     ["not a language", undefined, undefined],
     ["", undefined, undefined],
   ];

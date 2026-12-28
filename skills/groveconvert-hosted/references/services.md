@@ -112,7 +112,7 @@ export const hosted = transcriptionConverter({ transcriber, ffmpeg: process.env.
 
 - Its id is `transcription`: pass `converter: "transcription"` with it.
 - The key needs the Speech to Text permission.
-- For Brazilian Portuguese, `transcriptionConverter({ transcriber, language: "pt_BR" })` sends `pt` to ElevenLabs, just as `"pt-BR"` does through a gateway.
+- For Brazilian Portuguese, `transcriptionConverter({ transcriber, language: "pt_BR" })` sends `pt` to ElevenLabs, just as `"pt-BR"` does through a gateway. Both routes send `ro` for `"Romanian"` and `bn` for `"Bengali"`.
 - Anchors: `{ startS, endS }`, one paragraph for each sentence. With several voices each starts with `Speaker 1: `, `Speaker 2: `; `speakers: false` turns that off.
 - Costs $0.20 for each hour of a recording, read 2026-12-22. `estimate` gives `durationS` and the price.
 - `retention` defaults to `"provider-terms"`. `"zero"` works only for an enterprise account; another gets `unavailable` with `reason: "no_zero_retention"`. Do not switch the terms without asking.

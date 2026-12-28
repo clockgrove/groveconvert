@@ -23,7 +23,7 @@ Three things are not in the default install. Tell the user the download size bef
 
 **Know the language before you choose.** The default is meant for English and also covers Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. For any other language, such as Japanese or Arabic, name Whisper: `{ model: "whisper-large-v3-turbo", modelsDir: "models" }`. Parakeet writes wrong text for those languages and may not warn, so ask the user when you are not sure. It does not report the language it heard: pass `language` when you know it.
 
-For English, `transcriptionConverter({ transcriber, language: "eng" })` gives Parakeet and Whisper the same code as `"english"` or `"en"`. Parakeet quotes the code in a warning about an unsupported language.
+For English, `transcriptionConverter({ transcriber, language: "eng" })` gives Parakeet and Whisper the same code as `"english"` or `"en"`. Parakeet accepts `"Romanian"` as `"ro"` and warns for unsupported or unrecognized languages. Whisper takes `"jw"` for `"Javanese"`. If it cannot use a hint such as `"yue"`, it warns and detects a supported language.
 
 ## Transcribe to a document
 

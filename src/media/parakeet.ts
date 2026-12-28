@@ -104,8 +104,8 @@ export function parakeetTranscriber(
     async transcribe(audio, { language, signal, onProgress } = {}) {
       const segments: TranscriptSegment[] = [];
       const warnings: TranscriptWarning[] = [];
-      const asked = languageCode(language);
-      if (asked !== undefined && !languages.includes(asked)) {
+      const asked = languageCode(language) ?? language?.trim();
+      if (asked && !languages.includes(asked)) {
         warnings.push({
           code: "language_unsupported",
           message: `${id} transcribes only ${languages.join(", ")}, so speech in "${asked}" is not read right.`,
