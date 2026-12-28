@@ -64,6 +64,8 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `timeoutMs`          | 60,000  | The whole call, reading a stream included. OCR of a long scan often needs more           |
 | `maxMemoryMb`        | 1024    | Memory of the call. Images past about 59 megapixels need more |
 
+On a five-page PDF or TIFF, `{ pages: "4-", limits: { maxPages: 2 } }` converts pages 4 and 5. Selecting `"3-"` instead exceeds the limit and fails with `input_refused`.
+
 Raise only the limit a file hit, for that call. `estimate()` returns `pages` and, for PDFs and images, `pagesNeedingOcr`; use them to choose `timeoutMs`, or convert a long file in parts with `pages`. An aborted `signal` rejects with the signal's own reason, not a `ConvertError`.
 
 ## Convert many files
