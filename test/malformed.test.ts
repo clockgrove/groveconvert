@@ -13,7 +13,7 @@ test("empty headings, impossible dates and infinite numbers still give a valid d
     { name: "a.md" },
   );
   valid(md);
-  assert.deepEqual(md.metadata, { mediaType: "text/markdown", properties: { y: 2 } });
+  assert.deepEqual(md.metadata, { mediaType: "text/markdown", title: "A", properties: { y: 2 } });
   assert.deepEqual(md.anchors, [{ id: "a1", section: "A" }]);
   assert.deepEqual(
     md.warnings.map((w) => w.code),
