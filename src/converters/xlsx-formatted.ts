@@ -70,6 +70,15 @@ export interface Scan {
   unsure: boolean;
 }
 
+/** Shared and inline strings can contain multiple rich text runs. */
+function blankString(xml: string): boolean {
+  if (xml.includes("<![CDATA[")) return false;
+  for (const [, text] of xml.matchAll(/>([^<]+)/g)) {
+    if (text && unescapeXml(text).trim()) return false;
+  }
+  return true;
+}
+
 /** Only empty format sections affect the extent. Leave rendering to anydoc. */
 function blankCells(styles: string, strings: string) {
   const formats = new Map<string, string[]>();
@@ -87,16 +96,14 @@ function blankCells(styles: string, strings: string) {
   const blanks = new Set<number>();
   let index = 0;
   for (const [item] of strings.matchAll(/<(?:\w+:)?si\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?si>)/g)) {
-    if (!unescapeXml(item.replace(/<[^>]*>/g, "")).trim() && !item.includes("<![CDATA["))
-      blanks.add(index);
+    if (blankString(item)) blanks.add(index);
     index++;
   }
   return (attrs: string, body: string) => {
     const type = attribute(attrs, "t");
     const value = /<(?:\w+:)?v\b[^>]*>([^<]*)/.exec(body)?.[1];
     if (type === "s") return blanks.has(Number(value));
-    if (type === "inlineStr")
-      return !body.includes("<![CDATA[") && !unescapeXml(body.replace(/<[^>]*>/g, "")).trim();
+    if (type === "inlineStr") return blankString(body);
     if (type === "str") return !body.includes("<![CDATA[") && !unescapeXml(value ?? "").trim();
     if (type && type !== "n") return false;
     const parts = sections[Number(attribute(attrs, "s") ?? 0)];
