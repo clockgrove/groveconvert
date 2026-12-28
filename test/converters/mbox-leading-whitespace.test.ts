@@ -15,9 +15,15 @@ const mailbox = [
   "",
 ].join("\n");
 
-for (const prefix of ["\n", "\r\n", " ", "\uFEFF\n"]) {
-  test(`a detected mbox starting with ${JSON.stringify(prefix)} keeps both messages in order`, async () => {
-    const doc = await convert(Buffer.from(prefix + mailbox));
+for (const [prefix, encoding] of [
+  ["\n", "utf8"],
+  ["\r\n", "utf8"],
+  [" ", "utf8"],
+  ["\uFEFF\n", "utf8"],
+  ["\u00a0\n", "latin1"],
+] as const) {
+  test(`a detected mbox starting with ${encoding} ${JSON.stringify(prefix)} keeps both messages in order`, async () => {
+    const doc = await convert(Buffer.from(prefix + mailbox, encoding));
     assert.deepEqual(
       doc.children?.map((child) => child.markdown),
       ["Hello\n", "Goodbye\n"],
