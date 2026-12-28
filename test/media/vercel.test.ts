@@ -76,6 +76,25 @@ test("a recording goes to the gateway as JSON, and the reply becomes segments", 
   assert.deepEqual(new Uint8Array(Buffer.from(body.audio, "base64")), wav);
 });
 
+test("equivalent speech hints warn identically when Vercel cannot pass a language", async () => {
+  const model = "mistral/voxtral-mini";
+  const { transcriber } = gateway(replies.segments, undefined, { model });
+  for (const language of ["fr", "fra", "French", "fr_CA"]) {
+    const out = await transcribe({ bytes: wav }, { transcriber, language });
+    assert.deepEqual(
+      out.warnings,
+      [
+        {
+          code: "language_unsupported",
+          message:
+            'vercel-ai-gateway: the gateway takes no language for mistral/voxtral-mini, so "fr" was not sent and the model detects it',
+        },
+      ],
+      language,
+    );
+  }
+});
+
 test("the language and the voices go to the provider's own options, or are refused or warned of", async () => {
   const sent = async (options: Partial<VercelAiGatewayTranscriberOptions>, language?: string) => {
     const { transcriber, requests } = gateway(replies.segments, undefined, options);

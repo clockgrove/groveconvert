@@ -81,6 +81,27 @@ test("a recording goes to ElevenLabs as it is, and comes back as sentences with 
   assert.deepEqual(new Uint8Array(await file.arrayBuffer()), wav);
 });
 
+test("equivalent speech hints reach ElevenLabs as language codes", async () => {
+  for (const [language, code] of [
+    ["pt_BR", "pt"],
+    ["pt-BR", "pt"],
+    ["eng", "en"],
+    ["english", "en"],
+    ["yue", "yue"],
+    ["Romanian", "ro"],
+    ["Yiddish", "yi"],
+    ["Javanese", "jv"],
+    ["Bengali", "bn"],
+    ["Tagalog", "tl"],
+  ] as const) {
+    const { transcriber, requests } = scribe({ ...replies.documented, language_code: language });
+    const out = await transcribe({ bytes: wav }, { transcriber, language });
+    const form = await requests[0]?.formData();
+    assert.equal(form?.get("language_code"), code, language);
+    assert.equal(out.language, code, language);
+  }
+});
+
 test("voices are numbered as they are first heard", async () => {
   const { transcriber, requests } = scribe(
     {

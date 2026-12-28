@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { ConvertError } from "../errors.ts";
 import { loadPeer, peerProblem, sherpaPeer } from "../peers.ts";
 import { type Device, modelSession, type Provider, pickProvider } from "./device.ts";
+import { languageCode } from "./language.ts";
 import {
   SPEECH_RATE,
   speechPieces,
@@ -103,11 +104,11 @@ export function parakeetTranscriber(
     async transcribe(audio, { language, signal, onProgress } = {}) {
       const segments: TranscriptSegment[] = [];
       const warnings: TranscriptWarning[] = [];
-      const asked = language?.toLowerCase().split(/[-_]/)[0];
-      if (asked !== undefined && !languages.includes(asked)) {
+      const asked = languageCode(language) ?? language?.trim();
+      if (asked && !languages.includes(asked)) {
         warnings.push({
           code: "language_unsupported",
-          message: `${id} transcribes only ${languages.join(", ")}, so speech in "${language}" is not read right.`,
+          message: `${id} transcribes only ${languages.join(", ")}, so speech in "${asked}" is not read right.`,
         });
       }
       let run: { startS: number; finder: SpeechFinder; samples: number } | undefined;

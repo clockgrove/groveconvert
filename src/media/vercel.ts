@@ -187,7 +187,7 @@ export function vercelAiGatewayTranscriber(
       if (spoken && !takes?.language) {
         warnings.push({
           code: "language_unsupported",
-          message: `${id}: the gateway takes no language for ${model}, so "${language}" was not sent and the model detects it`,
+          message: `${id}: the gateway takes no language for ${model}, so "${spoken}" was not sent and the model detects it`,
         });
       }
       const asked = {

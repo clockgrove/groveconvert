@@ -2,12 +2,36 @@ let byName: Map<string, string> | undefined;
 
 function names(): Map<string, string> {
   if (!byName) {
-    byName = new Map();
+    // English spellings accepted by Whisper that differ from Intl’s display names,
+    // and names whose codes are outside the two-letter scan.
+    byName = new Map([
+      ["bengali", "bn"],
+      ["cantonese", "yue"],
+      ["castilian", "es"],
+      // Intl expands Tagalog to fil, but speech services take its short form tl.
+      ["filipino", "tl"],
+      ["flemish", "nl"],
+      ["haitian", "ht"],
+      ["hawaiian", "haw"],
+      ["letzeburgesch", "lb"],
+      ["maori", "mi"],
+      ["moldavian", "ro"],
+      ["moldovan", "ro"],
+      ["myanmar", "my"],
+      ["nynorsk", "nn"],
+      ["panjabi", "pa"],
+      ["pushto", "ps"],
+      ["sinhalese", "si"],
+      ["tagalog", "tl"],
+      ["valencian", "ca"],
+    ]);
     const display = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
     for (const a of "abcdefghijklmnopqrstuvwxyz") {
       for (const b of "abcdefghijklmnopqrstuvwxyz") {
-        const name = display.of(a + b);
-        if (name && !byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), a + b);
+        const code = a + b;
+        if (new Intl.Locale(code).language !== code) continue;
+        const name = display.of(code);
+        if (name && !byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), code);
       }
     }
   }
