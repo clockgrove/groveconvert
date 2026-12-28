@@ -10,6 +10,7 @@ import { defaultLimits } from "../../src/limits.ts";
 import type { LiteParseConfig, LiteParseModule } from "../../src/liteparse-types.ts";
 import { canonicalDocumentSchema } from "../../src/schema.ts";
 import { validate } from "../support/json-schema.ts";
+import { damagedPdf } from "../support/damaged-pdf.ts";
 
 const fixtureFiles: Record<VisionRoute, string> = {
   "vercel-ai-gateway": "vercel-ai-gateway-chat-completion.json",
@@ -171,9 +172,9 @@ for (const route of ["vercel-ai-gateway", "openrouter"] as const) {
     assert.equal(part(r.calls[0]!, 1).type, "image_url");
     assert.match(part(r.calls[0]!, 1).image_url.url, /^data:image\/png;base64,AQID$/);
     assert.match(part(r.calls[1]!, 1).image_url.url, /^data:image\/png;base64,BAUG$/);
-    assert.equal(lp.state.configs[0]!.dpi, 100);
-    assert.equal(lp.state.configs[0]!.extractScreenshots, true);
-    assert.equal(document.producer.converter, "vision@3");
+    assert.equal(lp.state.configs.at(-1)!.dpi, 100);
+    assert.equal(lp.state.configs.at(-1)!.extractScreenshots, true);
+    assert.equal(document.producer.converter, "vision@4");
     assert.equal(document.metadata.pageCount, 2);
     assert.deepEqual(validate(canonicalDocumentSchema, document), []);
     assert.match(pageOf(document.markdown, document, 1), /first page/);
@@ -201,6 +202,21 @@ test("the document records that content left the machine", async () => {
   });
   assert.equal(doc.producer.leavesMachine, true);
   assert.ok(!JSON.stringify(doc).includes(KEY));
+});
+
+test("vision renders an open range through the last PDF page and retains the full count", async () => {
+  const r = replay("openrouter", ["second page", "third page", "first page"]);
+  const c = visionConverter({ route: "openrouter", model: "m", keyEnv: envName(), fetch: r.fetch });
+  const file = readFileSync(new URL("../../benchmark/files/deck.pdf", import.meta.url));
+  const options = { converters: [c], converter: "vision", cache: memoryCache() };
+  const tail = await convert(file, { ...options, pages: "2-", limits: { maxPages: 2 } });
+  assert.deepEqual(
+    tail.anchors.map((a) => a.page),
+    [2, 3],
+  );
+  assert.equal(r.calls.length, 2);
+  const first = await convert(file, { ...options, pages: "1", limits: { maxPages: 1 } });
+  assert.equal(first.metadata.pageCount, 3);
 });
 
 test("rendered pages are anchored by LiteParse's page number; a skipped page is warned", async () => {
@@ -667,4 +683,24 @@ test("pages that fail are warned about, the rest are kept, and the result is not
   assert.deepEqual(failed(await many.go()), [2, 3, 4, 5]);
   assert.equal(many.calls.length, 3, "nothing is sent after two failures in a row");
   await assert.rejects((await run([0, 1, 2, 3, 4])).go(), { code: "convert_failed" });
+});
+
+test("vision counts a damaged PDF and sends the readable page after a gap", async () => {
+  const r = replay("openrouter", ["last page"]);
+  const c = visionConverter({ route: "openrouter", model: "m", keyEnv: envName(), fetch: r.fetch });
+  const file = damagedPdf(2);
+  const doc = await convert(file, {
+    converters: [c],
+    converter: "vision",
+    pages: "2-",
+    cache: memoryCache(),
+  });
+  assert.equal(r.calls.length, 1);
+  assert.equal(doc.metadata.pageCount, 3);
+  assert.deepEqual(
+    doc.anchors.map((a) => a.page),
+    [2, 3],
+  );
+  assert.ok(doc.warnings.some((w) => w.code === "page_not_rendered"));
+  assert.equal((await c.estimate(input({ bytes: file }))).pages, 3);
 });
