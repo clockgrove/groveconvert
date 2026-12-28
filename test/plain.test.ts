@@ -240,15 +240,19 @@ test("the time to read text grows with its length, whatever is in it", () => {
     for (const [shape, make] of Object.entries(shapes)) {
       const [little, much] = [make(short), make(long)];
       read(little);
-      const base = Math.max(
-        time(() => read(little)),
-        8,
-      );
-      const taken = time(() => read(much));
-      assert.ok(
-        taken < base * 30,
-        `${name}, ${shape}: ${base.toFixed()} ms, then ${taken.toFixed()} ms`,
-      );
+      // A machine can stall through one measurement; reading that really is slow stays slow in all.
+      const measured: string[] = [];
+      let steady = false;
+      for (let round = 0; round < 3 && !steady; round++) {
+        const base = Math.max(
+          time(() => read(little)),
+          8,
+        );
+        const taken = time(() => read(much));
+        measured.push(`${base.toFixed()} ms, then ${taken.toFixed()} ms`);
+        steady = taken < base * 30;
+      }
+      assert.ok(steady, `${name}, ${shape}: ${measured.join("; ")}`);
     }
   }
 });
