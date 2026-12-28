@@ -80,19 +80,23 @@ export function decodeText(bytes: Uint8Array, encoding?: string): string {
   return utf16WithoutBom(bytes) ?? strictUtf8(bytes) ?? decodeLegacy(bytes);
 }
 
-/** Locate the first envelope in decoded text or in mail bytes without decoding MIME bodies. */
-export function mboxStart(input: string | Buffer): number {
-  const from = input.indexOf("From ");
-  if (from <= 0) return from;
-  const prefix = typeof input === "string" ? input.slice(0, from) : input.toString("utf8", 0, from);
-  return prefix.trimStart() === "" ? from : -1;
-}
-
 /** Keep mail headers ASCII-compatible while preserving MIME body bytes outside UTF-16 input. */
 export function mailBytes(bytes: Uint8Array): Uint8Array {
   if (hasUtf8Bom(bytes)) return bytes.subarray(3);
   const text = bomDecode(bytes) ?? utf16WithoutBom(bytes);
   return text === undefined ? bytes : new TextEncoder().encode(text);
+}
+
+/** Keep one character per mail byte, decoding only the prefix to check for whitespace. */
+export function mboxText(bytes: Uint8Array): string {
+  const mail = mailBytes(bytes);
+  const buffer = Buffer.from(mail.buffer, mail.byteOffset, mail.byteLength);
+  const from = buffer.indexOf("From ");
+  if (from > 0) {
+    const prefix = strictUtf8(buffer.subarray(0, from)) ?? buffer.toString("latin1", 0, from);
+    if (prefix.trimStart() === "") return buffer.toString("latin1", from);
+  }
+  return buffer.toString("latin1");
 }
 
 /** The charset a `<meta>` in the first 1024 bytes declares (the WHATWG prescan's reach). */
