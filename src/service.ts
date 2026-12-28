@@ -148,6 +148,8 @@ export interface HostedService {
   available(): boolean;
   /** Sends one request with the key and returns the JSON of the reply. Throws `ConvertError`. */
   request(url: string, request?: ServiceRequest): Promise<unknown>;
+  /** Takes every key this service has sent out of a text, for an error or a warning that repeats the service's words. */
+  redact(text: string): string;
 }
 
 /** The longest string there can be. */
@@ -199,6 +201,7 @@ export function hostedService(options: HostedServiceOptions): HostedService {
   const { id, explain, auth = (key) => ({ authorization: `Bearer ${key}` }) } = options;
   const keyEnv = checkKeyEnv(id, options.keyEnv);
   const send = options.fetch ?? globalThis.fetch;
+  const sent = new Set<string>();
 
   const failed = (reason: string, message: string, details: ErrorDetails = {}) =>
     new ConvertError("service_failed", `${id}: ${message}`, { service: id, reason, ...details });
@@ -228,11 +231,13 @@ export function hostedService(options: HostedServiceOptions): HostedService {
 
   return {
     id,
+    redact: (text) => [...sent].reduce(redact, text),
     available: () => (process.env[keyEnv] ?? "") !== "",
     async request(address, request = {}) {
       const { headers, body, timeoutMs = 600_000, signal, maxReplyBytes = 64 * 2 ** 20 } = request;
       const url = safeUrl(id, address);
       const key = readKey(id, keyEnv);
+      sent.add(key);
       signal?.throwIfAborted();
       const deadline = AbortSignal.timeout(timeoutMs);
       const either = signal ? AbortSignal.any([signal, deadline]) : deadline;

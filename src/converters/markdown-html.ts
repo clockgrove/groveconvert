@@ -1,6 +1,7 @@
-import type { Html, Link, Nodes, Parent, PhrasingContent, Root, RootContent } from "mdast";
+import type { Link, Nodes, Parent, PhrasingContent, Root, RootContent } from "mdast";
 import type { Warning } from "../document.ts";
-import { htmlFragment } from "./html.ts";
+import { htmlFragment, removals } from "./html.ts";
+import { ShownReader } from "./shown.ts";
 
 /** Inline tags that Markdown has no form for and that only style their text. */
 const kept = new Set([
@@ -16,7 +17,6 @@ const kept = new Set([
   "abbr",
   "wbr",
 ]);
-const removedWithText = new Set(["script", "style", "iframe", "object", "embed", "template"]);
 const blockParents = new Set(["root", "blockquote", "listItem", "footnoteDefinition"]);
 
 /**
@@ -26,21 +26,40 @@ const blockParents = new Set(["root", "blockquote", "listItem", "footnoteDefinit
  */
 export function readRawHtml(tree: Root): Warning[] {
   const warnings = new Map<string, Warning>();
+  const warn = (found: Warning[]) => {
+    for (const w of found) warnings.set(`${w.code} ${w.message}`, w);
+  };
   const read = (html: string): RootContent[] => {
     const { children, warnings: found } = htmlFragment(html);
-    for (const w of found) warnings.set(`${w.code} ${w.message}`, w);
+    warn(found);
     return children;
+  };
+  /** The part of a piece of HTML that is shown, after the pieces before it. */
+  const shownIn = (reader: ShownReader, html: string): string => {
+    const pieces = reader.read(html);
+    warn(removals(reader.found, new Set()));
+    return pieces.map((piece) => piece.value).join("");
+  };
+
+  const blocks = (nodes: RootContent[]): RootContent[] => {
+    const reader = new ShownReader();
+    return nodes.flatMap((node) => {
+      if (node.type === "html") return read(shownIn(reader, node.value));
+      reader.block();
+      return reader.gone ? [] : [node];
+    });
   };
 
   const inline = (nodes: PhrasingContent[]): PhrasingContent[] => {
     const out: PhrasingContent[] = [];
+    const reader = new ShownReader();
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i] as PhrasingContent;
       if (node.type !== "html") {
-        out.push(node);
+        if (!reader.gone) out.push(node);
         continue;
       }
-      const m = /^<(\/?)([a-z][a-z0-9-]*)/i.exec(node.value);
+      const m = /^<(\/?)([a-z][a-z0-9-]*)/i.exec(shownIn(reader, node.value));
       if (!m) continue;
       const name = (m[2] as string).toLowerCase();
       if (kept.has(name)) {
@@ -48,29 +67,24 @@ export function readRawHtml(tree: Root): Warning[] {
         continue;
       }
       if (m[1] === "/") continue;
-      const end = nodes.findIndex(
-        (n, at) => at > i && n.type === "html" && closes((n as Html).value, name),
-      );
-      if (removedWithText.has(name)) {
-        read(`${node.value}</${name}>`);
-        i = end < 0 ? nodes.length : end;
-        continue;
-      }
-      // One element on its own tells whether it is hidden, a link or an image.
+      // One element on its own tells whether it is a link, an image or nothing Markdown shows.
       const [block] = read(`${node.value}x</${name}>`);
       const shown = block && "children" in block ? (block.children as PhrasingContent[]) : [];
       if (name === "img") {
         out.push(...shown.filter((n) => n.type === "image"));
-      } else if (shown.length === 0 && end >= 0) {
-        i = end;
-      } else if (shown[0]?.type === "link" && end >= 0) {
+        continue;
+      }
+      if (shown.length > 0 && shown[0]?.type !== "link") continue;
+      const end = closing(nodes, i, name);
+      if (end < 0) continue;
+      if (shown[0]?.type === "link") {
         const link: Link = {
           ...shown[0],
           children: inline(nodes.slice(i + 1, end)) as Link["children"],
         };
         out.push(link);
-        i = end;
       }
+      i = end;
     }
     return out;
   };
@@ -81,7 +95,7 @@ export function readRawHtml(tree: Root): Warning[] {
     if (!parent.children.some((c) => c.type === "html")) {
       // Nothing to replace here.
     } else if (blockParents.has(node.type)) {
-      parent.children = parent.children.flatMap((c) => (c.type === "html" ? read(c.value) : [c]));
+      parent.children = blocks(parent.children as RootContent[]);
     } else {
       parent.children = inline(parent.children as PhrasingContent[]);
     }
@@ -91,5 +105,15 @@ export function readRawHtml(tree: Root): Warning[] {
   return [...warnings.values()];
 }
 
-const closes = (html: string, name: string): boolean =>
-  html.toLowerCase().replace(/\s/g, "") === `</${name}>`;
+/** Index of the tag that closes the element opened at `from`, or -1. */
+function closing(nodes: PhrasingContent[], from: number, name: string): number {
+  const tag = new RegExp(`^<(/?)${name}(?=[\\s/>])`, "i");
+  let depth = 0;
+  for (let i = from; i < nodes.length; i++) {
+    const node = nodes[i] as PhrasingContent;
+    const m = node.type === "html" ? tag.exec(node.value) : null;
+    if (m) depth += m[1] === "/" ? -1 : 1;
+    if (m && depth === 0) return i;
+  }
+  return -1;
+}

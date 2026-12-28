@@ -402,3 +402,15 @@ test("a worker started ahead serves later calls and does not keep the process al
   assert.equal(child.stdout, "done\n");
   assert.equal(child.status, 0);
 });
+
+test("a call keeps the options it was given, whatever the caller does to them next", async () => {
+  const file = await readFile(fixture("pdf/report.pdf"));
+  const options = { pages: "1", hints: { mediaType: "application/pdf" } };
+  const first = convert(Readable.from([file]), options);
+  options.pages = "2";
+  options.hints.mediaType = "text/plain";
+  const second = await convert(file, { pages: "2" });
+  const { markdown } = await first;
+  assert.notEqual(markdown, second.markdown);
+  assert.equal(markdown, (await convert(file, { pages: "1" })).markdown);
+});

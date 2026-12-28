@@ -158,3 +158,28 @@ test("raw HTML becomes the Markdown it shows, and what it hides or runs is remov
     [],
   ]);
 });
+
+test("a hidden element in Markdown is removed up to its own end, whatever is inside or between", async () => {
+  const cases: [string, string][] = [
+    [
+      "A <sup hidden>no</sup>b <mark style='display:none'>no *no*</mark>c <kbd>K</kbd>",
+      "A b c <kbd>K</kbd>\n",
+    ],
+    ["<span hidden><span>no</span>no</span>a", "a\n"],
+    ["a<span hidden>no\n\nb", "a\n\nb\n"],
+    ["<div hidden>\n\nno\n\n<div>\n\n- no\n\n</div>\n\nno\n\n</div>\n\na", "a\n"],
+    ["<p hidden>\nno\n\na", "a\n"],
+    ["<div><span hidden>no</div>\n\na", "a\n"],
+  ];
+  for (const [md, shown] of cases) {
+    const doc = await convert(new TextEncoder().encode(md), { name: "a.md" });
+    assert.equal(doc.markdown, shown, md);
+    assert.deepEqual(
+      doc.warnings.map((w) => w.code),
+      ["hidden_text_removed"],
+      md,
+    );
+  }
+  const doc = await convert(new TextEncoder().encode("a <embed src='x'>b"), { name: "a.md" });
+  assert.equal(doc.markdown, "a b\n");
+});

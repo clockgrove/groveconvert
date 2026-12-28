@@ -280,6 +280,9 @@ test("a missing key, a refused key, a limit and a spent account are told apart",
     `assemblyai: ${replies.noAudio.error}`,
   ]);
 
+  const echoed = await fail([{ status: "error", error: `Bad key ${key}` }]);
+  assert.equal(echoed.e.message, "assemblyai: Bad key [redacted]");
+
   const none = await fail([{ status: "completed", words: null }]);
   assert.deepEqual(seen(none.e).slice(0, 2), ["service_failed", "unavailable"]);
 });

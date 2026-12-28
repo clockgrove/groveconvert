@@ -2,7 +2,7 @@ import { identify } from "../header.ts";
 import type { Retention } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { priceFor } from "../prices.ts";
-import { hostedService, redact, type ServiceFault, type ServiceReply } from "../service.ts";
+import { hostedService, type ServiceFault, type ServiceReply } from "../service.ts";
 import { languageCode, languageTag } from "./language.ts";
 import {
   partsOf,
@@ -193,7 +193,7 @@ export function cloudflareAiGatewayTranscriber(
         const said = body?.errors?.[0]?.message;
         throw unavailable(
           typeof said === "string"
-            ? redact(said, process.env[options.keyEnv] ?? "").slice(0, 500)
+            ? service.redact(said).slice(0, 500)
             : "the service did not complete the request",
         );
       }

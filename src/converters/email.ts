@@ -171,7 +171,7 @@ function parseMsg(input: ConverterInput): Parsed {
       if (content.length === 0) throw new Error("empty");
       parsed.attachments.push({
         name,
-        mediaType: att.innerMsgContent ? MSG : (att.attachMimeTag ?? "application/octet-stream"),
+        mediaType: att.innerMsgContent ? MSG : att.attachMimeTag || "application/octet-stream",
         bytes: content,
         inline: att.pidContentId !== undefined && att.pidContentId !== "",
       });
