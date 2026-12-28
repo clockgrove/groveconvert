@@ -105,11 +105,15 @@ test("the page's own encoding does not matter: the bytes are UTF-8", async () =>
 });
 
 test("a picture that failed is a warning", async () => {
-  const shot = { success: false, data: null, message: "It did not load" };
+  const shot = { success: false, data: null, message: "It did not load for test-key-123" };
   const { pages } = service({ ...replies.page, screenshot: shot });
   const page = await pages.capture("https://example.com/", { picture: "screen" });
   assert.equal(page.picture, undefined);
-  assert.deepEqual(page.warnings, [{ code: "picture_failed", message: "It did not load" }]);
+  assert.deepEqual(page.warnings, [
+    { code: "picture_failed", message: "It did not load for [redacted]" },
+  ]);
+  const failed = await failure({ html: { ...shot, error_code: "NOT_FOUND" } });
+  assert.equal(failed.message, "It did not load for [redacted]");
 });
 
 test("the page's faults and the service's are told apart", async () => {

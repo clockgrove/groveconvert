@@ -617,6 +617,7 @@ export interface HostedService {
   readonly id: string;
   available(): boolean;
   request(url: string, request?: ServiceRequest): Promise<unknown>;
+  redact(text: string): string;
 }
 
 export declare function hostedService(options: HostedServiceOptions): HostedService;

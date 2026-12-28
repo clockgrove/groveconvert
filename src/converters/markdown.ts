@@ -89,7 +89,7 @@ function parseMarkdown(text: string, withFrontmatter: boolean) {
 
 export const markdownConverter: Converter = {
   id: "markdown",
-  revision: "5",
+  revision: "6",
   accepts: [mediaType],
   leavesMachine: false,
   paid: false,

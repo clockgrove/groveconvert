@@ -117,6 +117,10 @@ test("the service's own words are kept, without the key", async () => {
     [e.code, e.details.reason, e.details.seen],
     ["service_failed", "over_quota", 400],
   );
+  const { client } = service([() => Response.json("done")]);
+  await client.request("https://a.example/");
+  process.env[keyEnv] = "another";
+  assert.equal(client.redact(`${key} failed`), "[redacted] failed");
   const own = await failure(reply, {}, { explain: () => ({ code: "invalid_input" }) });
   assert.deepEqual([own.code, own.details.reason], ["invalid_input", undefined]);
 });

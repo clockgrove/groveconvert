@@ -91,7 +91,8 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
 
   /** The error for a page that did not come. */
   function missing(body: Reply, output: Output<unknown>) {
-    const { error_code: code = "", message = "No page came back" } = output;
+    const { error_code: code = "" } = output;
+    const message = service.redact(output.message ?? "No page came back");
     const reason = pageFaults[code];
     const details = { ...(code === "" ? {} : { serviceCode: code }), ...cost(body) };
     if (reason === undefined) {
@@ -194,7 +195,7 @@ export function contextDevCapture(options: ContextDevCaptureOptions): PageCaptur
                 code: "picture_failed",
                 message: png
                   ? "The picture is larger than maxBytes"
-                  : (shot?.message ?? "No picture came back"),
+                  : service.redact(shot?.message ?? "No picture came back"),
               },
             ]
           : [],

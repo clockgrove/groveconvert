@@ -150,7 +150,7 @@ export function assemblyAiTranscriber(options: AssemblyAiTranscriberOptions): Tr
         }
       }
       if (reply.status === "error") {
-        const said = reply.error ?? "the transcript failed";
+        const said = service.redact(reply.error ?? "the transcript failed");
         throw OVER_LIMIT.test(said)
           ? new ConvertError("input_refused", `${id}: ${said}`, {
               service: id,

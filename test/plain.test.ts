@@ -174,6 +174,8 @@ test("HTML becomes the text a browser shows", () => {
 test("HTML nested too deep for a tree still gives its text", () => {
   const deep = `${"<div>".repeat(200_000)}a &amp; b<script>no()</script>`;
   assert.equal(htmlToText(deep), "a & b");
+  const hides = `${deep}<b title="1>0">c</b> <p hidden>no<br>no<p>d<i style="opacity:0">no<i>no</i>no</i><!-- no -->`;
+  assert.equal(htmlToText(hides), "a & b c d");
 });
 
 /** Shapes that make a parser, or this package, look at the same text again and again. */

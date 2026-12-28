@@ -469,9 +469,14 @@ const defaultCache = memoryCache();
 export async function dispatch<T>(
   task: Task,
   input: ConvertInput,
-  options: ConvertOptions,
+  given: ConvertOptions,
 ): Promise<T> {
-  checkOptions(options);
+  checkOptions(given);
+  // The call reads its options after it has waited, and the caller may change them by then.
+  const options = { ...given };
+  if (given.hints) options.hints = { ...given.hints };
+  if (given.ocr) options.ocr = { ...given.ocr };
+  if (given.converters) options.converters = [...given.converters];
   const limits = resolveLimits(options.limits);
   return withinTime(limits, options.signal, (signal) =>
     runCall<T>(task, input, options, limits, signal),

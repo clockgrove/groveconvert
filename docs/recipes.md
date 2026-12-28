@@ -584,7 +584,7 @@ A wrapper for a speech service is shorter, because `serviceTranscriber` does mor
 | Reads at most `maxReplyBytes` (64 MiB by default)                                                    | A bad reply cannot fill the memory                          |
 | Throws a [`ConvertError`](api.md#errors) whose `details.reason` says what went wrong                 | Your caller can tell a wrong key from a busy service        |
 
-`request(url, { method, headers, body, timeoutMs, signal, maxReplyBytes })` returns the JSON of the reply. It is not checked: treat it as any other input from outside. `auth` sets the headers that carry the key, when it does not go in `Authorization: Bearer`. To test a wrapper, pass a `fetch` that returns a reply you saved.
+`request(url, { method, headers, body, timeoutMs, signal, maxReplyBytes })` returns the JSON of the reply. It is not checked: treat it as any other input from outside. `auth` sets the headers that carry the key, when it does not go in `Authorization: Bearer`. When a reply that arrives as a success tells of a failure, pass the service's words through `service.redact(text)`, which takes the key out, before you put them in an error or a warning. To test a wrapper, pass a `fetch` that returns a reply you saved.
 
 ### What goes wrong
 

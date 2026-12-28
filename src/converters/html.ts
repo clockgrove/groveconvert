@@ -14,6 +14,7 @@ import { ConvertError } from "../errors.ts";
 import { decodeReferences } from "../captions.ts";
 import { textOf } from "../plain.ts";
 import { decodeHtml } from "../text.ts";
+import { ShownReader } from "./shown.ts";
 import { unsafeUrl, unsafeUrlWarning } from "../urls.ts";
 
 export const htmlMediaType = "text/html";
@@ -56,7 +57,7 @@ export function anchorSections(tree: Root, book: AnchorBook): void {
   }
 }
 
-const removedTags = new Set([
+export const removedTags = new Set([
   "script",
   "style",
   "noscript",
@@ -71,7 +72,7 @@ const removedTags = new Set([
   "base",
   "title",
 ]);
-const scriptTags = new Set([
+export const scriptTags = new Set([
   "script",
   "noscript",
   "template",
@@ -85,7 +86,7 @@ const scriptTags = new Set([
 const hiddenStyle =
   /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:\.0+)?[a-z%]*|opacity\s*:\s*0(?:\.0+)?)\s*(?:!\s*important\s*)?(?:;|$)/i;
 
-function isHidden(el: Element): boolean {
+export function isHidden(el: Element): boolean {
   const p = el.properties;
   if (p.hidden !== undefined && p.hidden !== false) return true;
   return typeof p.style === "string" && hiddenStyle.test(p.style);
@@ -202,7 +203,7 @@ const has = (node: HastRoot | Element, test: (el: Element) => boolean): boolean 
   node.children.some((c) => isElement(c) && (test(c) || has(c, test)));
 
 const tableParts = new Set(["table", "thead", "tbody", "tfoot", "tr", "td", "th"]);
-const cellBlocks = new Set([
+export const cellBlocks = new Set([
   ..."address article aside blockquote dd div dl dt figcaption figure footer form header".split(
     " ",
   ),
@@ -389,7 +390,7 @@ function firstHeading(tree: Root): string | undefined {
 }
 
 /** What `neutralise` took out, as warnings. */
-function removals(found: Set<string>, unsafe: Set<string>): Warning[] {
+export function removals(found: Set<string>, unsafe: Set<string>): Warning[] {
   const warnings: Warning[] = [];
   if (found.has("script")) {
     warnings.push({
@@ -454,8 +455,6 @@ export function htmlFragment(html: string): { children: RootContent[]; warnings:
   };
 }
 
-const scriptBlock = /<(script|style|template|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
-
 /**
  * The plain text of a piece of HTML, as a browser shows it: scripts, styles and hidden parts left out, entities
  * decoded, and paragraphs, list items, table rows and line breaks on lines of their own. It never throws: HTML
@@ -466,7 +465,8 @@ export function htmlToText(html: string): string {
     return textOf({ type: "root", children: htmlFragment(html).children }).trim();
   } catch (e) {
     if (!(e instanceof RangeError)) throw e;
-    const text = html.replace(scriptBlock, " ").replace(/<\/?[a-z][^<>]*>/gi, " ");
+    const shown = new ShownReader().read(html).filter((piece) => !piece.tag);
+    const text = shown.map((piece) => piece.value).join(" ");
     return decodeReferences(text).replace(/\s+/g, " ").trim();
   }
 }
