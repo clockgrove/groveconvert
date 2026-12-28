@@ -20,7 +20,7 @@ const sound = (seconds: number, startS?: number, value = 0.5): AudioSamples => (
 });
 
 /** Hears what `script` gives for each window in turn, and records the windows' lengths. */
-function whisper(script: Heard[][], language = "de") {
+function whisper(script: Heard[][], language = "de", supported?: string[]) {
   const windows: number[] = [];
   const languages: (string | undefined)[] = [];
   let detections = 0;
@@ -29,6 +29,9 @@ function whisper(script: Heard[][], language = "de") {
       windows.push(samples.length / 16000);
       languages.push(given);
       return script[windows.length - 1] ?? [];
+    },
+    async supportsLanguage(code) {
+      return supported?.includes(code) ?? true;
     },
     async detectLanguage() {
       detections++;
@@ -103,14 +106,19 @@ test("equivalent speech hints reach Whisper as codes without detection", async (
 });
 
 test("equivalent speech hints warn before Whisper detects an unsupported language", async () => {
-  for (const language of ["Cantonese", "yue"]) {
-    const w = whisper([]);
+  for (const [language, code] of [
+    ["Cantonese", "yue"],
+    ["yue", "yue"],
+    ["Esperanto", "eo"],
+    ["eo", "eo"],
+  ] as const) {
+    const w = whisper([], "de", ["yue", "de"]);
     const out = await w.transcriber.transcribe(sound(1), { language });
     assert.deepEqual([w.languages, w.detections(), out.language], [["de"], 1, "de"]);
     assert.deepEqual(out.warnings, [
       {
         code: "language_unsupported",
-        message: 'model cannot transcribe with language "yue", so it detects the language instead.',
+        message: `model cannot transcribe with language "${code}", so it detects the language instead.`,
       },
     ]);
   }

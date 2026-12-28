@@ -22,6 +22,9 @@ const WINDOW = 30 * SPEECH_RATE;
 /** Below this peak there is nothing to hear, and Whisper would make words up. */
 const SILENT = 1e-3;
 
+/** Transformers.js lacks Cantonese even when the model’s generation config lists it. */
+const decoderAccepts = (code: string) => code !== "yue";
+
 export interface LoadOptions {
   id: string;
   revision: string;
@@ -41,7 +44,7 @@ export interface Heard {
 export interface WhisperEngine {
   transcribe(samples: Float32Array, language: string | undefined): Promise<Heard[]>;
   supportsLanguage?(code: string): Promise<boolean>;
-  detectLanguage(samples: Float32Array): Promise<string | undefined>;
+  detectLanguage(samples: Float32Array, forTranscription?: boolean): Promise<string | undefined>;
   /** False once the model runs on a processor that gets its arithmetic wrong. */
   exact?(): boolean;
 }
@@ -76,8 +79,7 @@ export function whisperTranscriber(
       const segments: TranscriptSegment[] = [];
       const warnings: TranscriptWarning[] = [];
       const asked = languageCode(given);
-      // Transformers.js uses the old Javanese code and lacks the Cantonese
-      // token even when the model’s generation config lists it.
+      // Transformers.js uses the old Javanese code.
       let language = asked === "jv" ? "jw" : asked;
       let checked = false;
       let audioS = 0;
@@ -100,7 +102,7 @@ export function whisperTranscriber(
               checked = true;
               if (
                 language &&
-                (language === "yue" || (await engine.supportsLanguage?.(language)) === false)
+                (!decoderAccepts(language) || (await engine.supportsLanguage?.(language)) === false)
               ) {
                 warnings.push({
                   code: "language_unsupported",
@@ -109,7 +111,7 @@ export function whisperTranscriber(
                 language = undefined;
               }
             }
-            language ??= await engine.detectLanguage(window);
+            language ??= await engine.detectLanguage(window, true);
             signal?.throwIfAborted();
             const heard = (await engine.transcribe(window, language)).filter((h) => h.text !== "");
             const last = heard.at(-1);
@@ -283,7 +285,7 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
       }));
     },
     // Whisper's first token names the language, so one step of the decoder gives a score to each.
-    detectLanguage: (samples) =>
+    detectLanguage: (samples, forTranscription) =>
       run(async (pipe) => {
         const { lang_to_id: ids, decoder_start_token_id: start } = pipe.model.generation_config;
         if (!ids) return undefined;
@@ -296,14 +298,14 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
         let best: string | undefined;
         let top = Number.NEGATIVE_INFINITY;
         for (const [token, id] of Object.entries(ids)) {
-          // Only consider tokens the Transformers.js decoder can take.
-          if (token === "<|yue|>") continue;
+          const code = token.replace(/^<\||\|>$/g, "");
+          if (forTranscription && !decoderAccepts(code)) continue;
           const score = logits.data[id];
           if (score === undefined || score <= top) continue;
           top = score;
-          best = token;
+          best = code;
         }
-        return best?.replace(/^<\||\|>$/g, "");
+        return best;
       }),
   };
 }

@@ -8,6 +8,8 @@ function names(): Map<string, string> {
       ["bengali", "bn"],
       ["cantonese", "yue"],
       ["castilian", "es"],
+      // Intl expands Tagalog to fil, but speech services take its short form tl.
+      ["filipino", "tl"],
       ["flemish", "nl"],
       ["haitian", "ht"],
       ["hawaiian", "haw"],
@@ -27,8 +29,7 @@ function names(): Map<string, string> {
     for (const a of "abcdefghijklmnopqrstuvwxyz") {
       for (const b of "abcdefghijklmnopqrstuvwxyz") {
         const code = a + b;
-        // Intl expands Tagalog to fil, but speech services take its short form tl.
-        if (code !== "tl" && new Intl.Locale(code).language !== code) continue;
+        if (new Intl.Locale(code).language !== code) continue;
         const name = display.of(code);
         if (name && !byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), code);
       }
