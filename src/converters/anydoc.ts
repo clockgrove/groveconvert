@@ -937,7 +937,7 @@ function failure(error: unknown, id: string): ConvertError {
 
 export const anydocConverter: Converter = {
   id: "anydoc",
-  revision: "7",
+  revision: "8",
   accepts: Object.keys(formats),
   leavesMachine: false,
   paid: false,
