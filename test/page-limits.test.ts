@@ -13,7 +13,7 @@ function invoices() {
   const second = bytes.readUInt32LE(link(first));
   const file = Buffer.concat([bytes, bytes.subarray(first, link(first) + 4)]);
   file.writeUInt32LE(bytes.length, link(second));
-  file.writeUInt32LE(0, link(bytes.length));
+  file.writeUInt32LE(0, file.length - 4);
   return file;
 }
 
