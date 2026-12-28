@@ -76,7 +76,7 @@ function blankCells(styles: string, strings: string) {
   for (const [tag] of styles.matchAll(/<(?:\w+:)?numFmt\b[^>]*>/g)) {
     const code = attribute(tag, "formatCode");
     const id = attribute(tag, "numFmtId");
-    if (id && code?.includes(";")) {
+    if (id && code?.includes(";") && !/\[[<>=]/.test(code)) {
       formats.set(id, code.replace(/"[^"]*"|\\./g, "x").split(";"));
     }
   }
@@ -97,11 +97,12 @@ function blankCells(styles: string, strings: string) {
     if (type === "s") return blanks.has(Number(value));
     if (type === "inlineStr")
       return !body.includes("<![CDATA[") && !unescapeXml(body.replace(/<[^>]*>/g, "")).trim();
-    if (type === "str") return !unescapeXml(value ?? "").trim();
+    if (type === "str") return !body.includes("<![CDATA[") && !unescapeXml(value ?? "").trim();
     if (type && type !== "n") return false;
     const parts = sections[Number(attribute(attrs, "s") ?? 0)];
     if (!parts) return false;
     const n = Number(value);
+    // Sections are positive, negative, zero and text. With two, zero uses positive.
     return parts[n < 0 ? 1 : n === 0 && parts.length >= 3 ? 2 : 0] === "";
   };
 }
@@ -307,9 +308,10 @@ export async function readWorkbook(
     const slash = path.lastIndexOf("/");
     const rels = files[`${path.slice(0, slash)}/_rels${path.slice(slash)}.rels`];
     const urls = links(sheets[i] as string, rels && strFromU8(rels));
-    const { valued } = scans[i] as Scan;
+    const facts = scans[i] as Scan;
+    const { valued } = facts;
     return {
-      data: undefined,
+      range: usedRange(facts),
       text: (row: number, col: number) => shownIn(grid[row - valued.top]?.[col - valued.left]),
       urls,
     };
@@ -328,6 +330,7 @@ export async function readWorkbook(
       const shown = changed ? zipSync(files, { level: 0 }) : bytes;
       let grids = plainGrids(anydoc.toDocument(shown, "xlsx"), scans);
       if (!grids) {
+        // CDATA can contain literal tags, so do not splice marks into such XML.
         if (sheets.some((xml) => xml.includes("<![CDATA["))) return undefined;
         const marked: (Marked | undefined)[] = [];
         const copy = { ...files };

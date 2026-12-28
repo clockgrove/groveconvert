@@ -270,7 +270,7 @@ async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<Convert
       try {
         const data = all?.[i] ?? ((await readSheet(bytes, i + 1)) as Cell[][]);
         values = {
-          data,
+          range: usedRange(scan, data),
           text: (r, c) => text(data[r]?.[c]),
           urls: new Map(),
         };
@@ -282,7 +282,7 @@ async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<Convert
         continue;
       }
     }
-    const { top, left, right, bottom } = usedRange(scan, values.data);
+    const { top, left, right, bottom } = values.range;
     if (bottom < 0) {
       tree.children.push(heading);
       continue;
