@@ -21,12 +21,14 @@ import type { Asset, DocumentMetadata, Warning } from "../document.ts";
 import { readCfb } from "../cfb.ts";
 import { ConvertError, refuse } from "../errors.ts";
 import { unescapeXml } from "../xml.ts";
+import { type HeadingName, headingPath } from "../headings.ts";
 import { inPages } from "../pages.ts";
 import { scanZip, zipEntryNames } from "../zip.ts";
 import { a1Column } from "./csv.ts";
 import { coreMetadata, rfc3339, tagTexts } from "../ooxml-metadata.ts";
 import {
   markDrawing,
+  prepareEpub,
   prepareOffice,
   scripts,
   withoutMarks,
@@ -518,12 +520,15 @@ function cellContent(blocks: readonly Blk[], ctx: Ctx): PhrasingContent[] {
   return out;
 }
 
+function headingDepth(b: Blk) {
+  return Math.min(6, Math.max(1, b.level ?? 1)) as 1 | 2 | 3 | 4 | 5 | 6;
+}
+
 function block(b: Blk, ctx: Ctx): RootContent[] {
   switch (b.kind) {
     case "heading": {
       const children = phrasing(b.content, ctx);
-      if (children.length === 0) return [];
-      const depth = Math.min(6, Math.max(1, b.level ?? 1)) as 1 | 2 | 3 | 4 | 5 | 6;
+      const depth = headingDepth(b);
       return [{ type: "heading", depth, children }];
     }
     case "paragraph": {
@@ -641,7 +646,8 @@ class Mapper {
   readonly assetBytes: Map<string, Uint8Array> | undefined;
   droppedImages = 0;
   readonly #names = new Set<string>();
-  readonly #stack: Array<{ level: number; text: string }> = [];
+  readonly #stack: HeadingName[] = [];
+  #section = "";
 
   constructor(keepAssets: boolean) {
     if (keepAssets) this.assetBytes = new Map();
@@ -665,10 +671,6 @@ class Mapper {
       this.assetBytes?.set(sha256, a.data);
     }
     return names;
-  }
-
-  #section(): string | undefined {
-    return this.#stack.length > 0 ? this.#stack.map((s) => s.text).join(" > ") : undefined;
   }
 
   /** Maps a document's blocks into the tree and anchors them. */
@@ -698,7 +700,10 @@ class Mapper {
     };
     let sheetAnchor: string | undefined;
     const titled = place.kind === "slide" && place.titled === true;
-    if (titled) this.#stack.length = 0;
+    if (titled) {
+      this.#stack.length = 0;
+      this.#section = "";
+    }
     blocks.forEach((b, index) => {
       const slideAnchor =
         place.kind === "slide" ? this.book.add({ slide: place.slide }) : undefined;
@@ -709,19 +714,12 @@ class Mapper {
         const sheet = sheetOf(index);
         if (sheet) sheetAnchor = this.book.add(sheet);
         anchorId = sheetAnchor;
-      } else if (b.kind === "heading") {
-        const text = plain(b.content);
-        if (text) {
-          const level = b.level ?? 1;
-          while (this.#stack.length > 0 && (this.#stack.at(-1)?.level ?? 0) >= level)
-            this.#stack.pop();
-          this.#stack.push({ level, text });
-        }
-        const section = this.#section();
-        if (section) anchorId = this.book.add({ section });
       } else {
-        const section = this.#section();
-        if (section) anchorId = this.book.add({ section });
+        if (b.kind === "heading") {
+          const level = b.level ?? 1;
+          this.#section = headingPath(this.#stack, { level, title: plain(b.content) }).join(" > ");
+        }
+        if (this.#section) anchorId = this.book.add({ section: this.#section });
       }
       ctx.current = [slideAnchor, anchorId].filter((id) => id !== undefined);
       for (const node of block(b, ctx)) {
@@ -1033,6 +1031,7 @@ export const anydocConverter: Converter = {
       } else {
         let bytes = input.bytes;
         if (input.mediaType === XLSB) bytes = standardXlsbBundles(bytes);
+        else if (input.mediaType === EPUB) bytes = prepareEpub(bytes);
         else if (input.mediaType === RTF) bytes = withoutRtfDeletions(bytes);
         else if ([DOCX, DOCM, ODT, ODS].includes(input.mediaType)) {
           const word = isOoxml(input.mediaType);

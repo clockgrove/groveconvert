@@ -12,6 +12,7 @@ import type { Converter, ConverterInput, ConverterResult, Estimate } from "../co
 import type { DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { decodeReferences } from "../captions.ts";
+import { type HeadingName, headingPath, headingTitle } from "../headings.ts";
 import { headingText, textOf } from "../plain.ts";
 import { decodeHtml } from "../text.ts";
 import { ShownReader } from "./shown.ts";
@@ -35,17 +36,13 @@ export function toRfc3339(value: string): string | undefined {
  * before the first heading get none.
  */
 export function anchorSections(tree: Root, book: AnchorBook): void {
-  const path: Array<{ depth: number; text: string }> = [];
-  let current: string | undefined;
+  const open: HeadingName[] = [];
+  let current = "";
   for (const block of tree.children) {
     if (block.type === "heading") {
-      while (path.length > 0 && (path.at(-1)?.depth ?? 0) >= block.depth) path.pop();
-      const text = headingText(block);
-      // A heading with no text ends the sections below it and names none.
-      if (text !== "") path.push({ depth: block.depth, text });
-      current = path.length > 0 ? path.map((p) => p.text).join(" > ") : undefined;
+      current = headingPath(open, { level: block.depth, title: headingText(block) }).join(" > ");
     }
-    if (current !== undefined) anchorBlock(block, book.add({ section: current }));
+    if (current) anchorBlock(block, book.add({ section: current }));
   }
 }
 
@@ -371,16 +368,6 @@ function collectIds(node: HastRoot | Element, into: Array<Range & { id: string }
   }
 }
 
-function firstHeading(tree: Root): string | undefined {
-  for (const block of tree.children) {
-    if (block.type === "heading" && block.depth === 1) {
-      const t = headingText(block);
-      if (t) return t;
-    }
-  }
-  return undefined;
-}
-
 /** What `neutralise` took out, as warnings. */
 export function removals(found: Set<string>, unsafe: Set<string>): Warning[] {
   const warnings: Warning[] = [];
@@ -509,7 +496,7 @@ export function htmlToMdast(
     }
   }
 
-  const title = metadata.title ?? firstHeading(tree);
+  const title = metadata.title ?? headingTitle(tree);
   return { tree, metadata: { ...metadata, ...(title ? { title } : {}) }, warnings };
 }
 

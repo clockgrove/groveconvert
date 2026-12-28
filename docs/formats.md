@@ -93,7 +93,7 @@ Lines that repeat across pages, such as running headers and payment terms, stay 
 
 ## Word processing: DOC, DOCX, DOCM, ODT, RTF, EPUB
 
-- **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`.
+- **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`. In EPUB, an H2 containing only a direct `<img>` child without alt text closes the previous H2 and its subsections. Under `Results`, the section then returns to `Results`. The reader can skip empty headings and missing images inside wrappers, leaving the previous section active.
 - **Metadata:** `title`, `authors`, `language`, `created`, `modified` from the package's document properties, and `pageCount` when the package declares one. RTF and DOC have no package, so they get none.
 - **Assets:** embedded images, with `name`, `mediaType`, `byteLength` and `sha256`.
 - **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the file holds only images, whose text is not read, or the parser finds no text to read and the content needs OCR. `hidden_text_kept` when a DOCX has text marked hidden, which is kept. `comments_ignored` with the number of comments in a DOCX or ODT, which are left out.
@@ -131,7 +131,7 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 ## HTML
 
 - **Anchors:** `{ section }` as for word processing, plus `{ fragment }` for each element with an `id` that overlaps the block. A heading `<h2 id="results">` gets both. An image contributes its alt text to the section name and to the title taken from an `<h1>`.
-- **Metadata:** `title` from `<title>` or the first `<h1>`; `authors` from `<meta name="author">`; `language` from `<html lang>`; `created` and `modified` from date meta tags.
+- **Metadata:** `title` from `<title>` or the first `<h1>` with text; `authors` from `<meta name="author">`; `language` from `<html lang>`; `created` and `modified` from date meta tags.
 - **Removed before conversion:** scripts, styles, templates, embedded content (`iframe`, `object`, `embed`, frames), hidden elements (`hidden`, `display: none`, `visibility: hidden`, zero font size or opacity), hidden inputs and comments. Only the element's own attributes and inline style count: text that a rule in a `<style>` element hides is kept, with the warning `hidden_text_kept`, because the same rules hide tabs and folded sections.
 - **Tables:** a data table becomes a GFM table; blocks and lists in a cell go on one line. A layout table (`role="presentation"`, one that holds another table, or a single column of blocks) becomes the blocks in its cells. A caption goes above its table.
 - **Warnings:** `script_removed`, `hidden_text_removed`, `hidden_text_kept`, `unsafe_url_removed`.
@@ -158,7 +158,7 @@ const doc = await convert(html, {
 
 ## Markdown
 
-A heading uses image alt text in the outline, chunk headings and section anchors. If the frontmatter omits the title, the first level-one heading supplies it. For example, a heading containing only a logo with alt text `Acorn` gives the document the title `Acorn`.
+A heading uses image alt text in the outline, chunk headings and section anchors. If the frontmatter omits the title, the first level-one heading with text supplies it. If the first H1 contains only a logo without alt text and the next is `# Real Title`, the title is `Real Title`. If the logo has alt text `Acorn`, the title is `Acorn`.
 
 The input is parsed and written back with the fixed serializer, so its style changes and its content does not. Raw HTML becomes the Markdown it shows: a table becomes a GFM table, `<b>`, `<a>` and `<img>` their Markdown. Inline `<pre>`, `<xmp>` and `<listing>` keep their text. For example, `a <pre>word</pre> b` becomes `a word b`. Markup inside `<xmp>` appears as literal text. Comments, scripts, hidden elements and embedded content are removed as from an [HTML](#html) page. Inline tags that Markdown has no form for, such as `<sup>` and `<br>`, stay without their attributes. HTML inside code stays as it is.
 
