@@ -6,13 +6,13 @@ import type {
 } from "hast";
 import { fromHtml } from "hast-util-from-html";
 import { toMdast } from "hast-util-to-mdast";
-import type { Nodes, Root, RootContent } from "mdast";
+import type { Root, RootContent } from "mdast";
 import { AnchorBook, anchorBlock } from "../anchors.ts";
 import type { Converter, ConverterInput, ConverterResult, Estimate } from "../converter.ts";
 import type { DocumentMetadata, Warning } from "../document.ts";
 import { ConvertError } from "../errors.ts";
 import { decodeReferences } from "../captions.ts";
-import { textOf } from "../plain.ts";
+import { headingText, textOf } from "../plain.ts";
 import { decodeHtml } from "../text.ts";
 import { ShownReader } from "./shown.ts";
 import { unsafeUrl, unsafeUrlWarning } from "../urls.ts";
@@ -29,14 +29,6 @@ export function toRfc3339(value: string): string | undefined {
   return rfc3339.test(candidate) && !Number.isNaN(Date.parse(candidate)) ? candidate : undefined;
 }
 
-/** Plain text of an mdast node. */
-export function plainText(node: Nodes): string {
-  if (node.type === "html") return "";
-  if ("value" in node && typeof node.value === "string") return node.value;
-  if ("children" in node) return node.children.map((c) => plainText(c)).join("");
-  return "";
-}
-
 /**
  * Gives every top-level block the `{ section }` anchor of the section it is in. A heading
  * starts a section named by its path of enclosing headings joined with " > ". Blocks
@@ -48,7 +40,7 @@ export function anchorSections(tree: Root, book: AnchorBook): void {
   for (const block of tree.children) {
     if (block.type === "heading") {
       while (path.length > 0 && (path.at(-1)?.depth ?? 0) >= block.depth) path.pop();
-      const text = plainText(block).replace(/\s+/g, " ").trim();
+      const text = headingText(block);
       // A heading with no text ends the sections below it and names none.
       if (text !== "") path.push({ depth: block.depth, text });
       current = path.length > 0 ? path.map((p) => p.text).join(" > ") : undefined;
@@ -382,7 +374,7 @@ function collectIds(node: HastRoot | Element, into: Array<Range & { id: string }
 function firstHeading(tree: Root): string | undefined {
   for (const block of tree.children) {
     if (block.type === "heading" && block.depth === 1) {
-      const t = plainText(block).replace(/\s+/g, " ").trim();
+      const t = headingText(block);
       if (t) return t;
     }
   }
