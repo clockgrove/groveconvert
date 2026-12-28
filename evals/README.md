@@ -1,6 +1,6 @@
 # Check skill routing and usefulness
 
-From the repository root, use a signed-in Claude Code with [plugin eval](https://code.claude.com/docs/en/plugin-evals) and jq. This uses your Claude allowance. Review the plugin and its skills before running this command. JSON mode cannot prompt for trust, so `--trust-plugin` explicitly trusts this checkout.
+From the repository root, use a signed-in Claude Code with [plugin eval](https://code.claude.com/docs/en/plugin-evals) and jq. This uses your Claude allowance. Review the plugin and its skills before running this command. Use a checkout without `node_modules`, such as a new `git worktree`: the command names every folder in it and fails with `E2BIG` when there are thousands. JSON mode cannot prompt for trust, so `--trust-plugin` explicitly trusts this checkout.
 
 ```sh
 claude plugin eval . --trust-plugin --model claude-sonnet-5-6 --runs 1 --ablation with-without --no-publish --json | jq -er -f evals/report.jq
