@@ -116,7 +116,7 @@ All spreadsheets anchor each sheet's table with `{ sheet, range }`. `range` is i
 
 - Each sheet becomes a heading with its name and a GFM table. For sheets, styles and shared strings, the exact ZIP name wins. For example, a target of `worksheets/my%20s.xml` reads `xl/worksheets/my s.xml` only if `xl/worksheets/my%20s.xml` is absent. A stray `%` stays literal. `range` is the sheet's used range, such as `B2:E4`.
 - Cells read as their number format shows them: `$1,200.50`, `12.3%`, `02134`, `09:15:00`, `#DIV/0!`. Dates are always `2026-03-14`, with `15:30:00` after them when the format shows a time. A cell with a web or mail link becomes a link.
-- Hidden sheets, rows and columns are converted like any other.
+- Hidden sheets, rows and columns are converted like any other. When formats are unavailable, sheet names, visibility, used ranges and sheet warnings are still reported. For example, a formula without a saved result in B2 and a value in C3 give a range of `B2:C3`.
 - **Metadata:** `title`, `authors`, `language`, `created` and `modified` from the workbook's document properties; `properties.sheets` lists the sheet names, and `properties.hiddenSheets` those that are hidden, when there are any.
 - **Warnings:** `hidden_text_kept`, anchored to the sheet, when rows or columns in it are hidden. `formula_not_cached`, anchored to the sheet, with the number of formulas the file holds no result for; their cells are blank. `cell_formats_ignored` when the workbook is damaged or too large (about two million XML nodes in one sheet) to read with its formats: cells then hold stored values, such as `0.123` for `12.3%`, and error values are blank. `sheet_failed` for a sheet that cannot be read; the others still are. `macros_ignored`.
 

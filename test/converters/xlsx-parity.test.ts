@@ -39,7 +39,7 @@ test("formatted and stored values share sheet names, visibility, warnings and ra
   // A trailing XML comment defeats the formatted reader's end-tag check without changing any cells.
   const raw = await read("<!-- end -->");
   assert.equal(raw.warnings[0]?.code, "cell_formats_ignored");
-  assert.deepEqual(raw.metadata.properties, {
+  assert.deepEqual(raw.metadata?.properties, {
     sheets: ["A & B!", "Notes"],
     hiddenSheets: ["A & B!"],
   });
@@ -48,9 +48,9 @@ test("formatted and stored values share sheet names, visibility, warnings and ra
     { id: "a2", sheet: "Notes", range: "E5:E5" },
   ]);
   assert.deepEqual(
-    raw.warnings.slice(1).map((w) => [w.code, w.anchor, w.message[0]]),
+    raw.warnings.slice(1).map((w) => [w.code, w.anchor, w.message.match(/^\d+/)?.[0]]),
     [
-      ["hidden_text_kept", "a1", "S"],
+      ["hidden_text_kept", "a1", undefined],
       ["formula_not_cached", "a1", "2"],
       ["formula_not_cached", "a2", "1"],
     ],

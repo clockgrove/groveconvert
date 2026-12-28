@@ -119,14 +119,14 @@ const rows: Row[] = [
   {
     file: "xlsx/budget.xlsx",
     type: T.xlsx,
-    converter: "xlsx@5",
+    converter: "xlsx@6",
     slices: sheetSlices,
     markdown: budget,
   },
   {
     file: "xlsx/budget.xlsm",
     type: T.xlsm,
-    converter: "xlsx@5",
+    converter: "xlsx@6",
     slices: sheetSlices,
     markdown: budget,
   },
