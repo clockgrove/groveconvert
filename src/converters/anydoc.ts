@@ -716,7 +716,7 @@ class Mapper {
         anchorId = sheetAnchor;
       } else {
         if (b.kind === "heading") {
-          const level = headingDepth(b);
+          const level = b.level ?? 1;
           this.#section = headingPath(this.#stack, { level, title: plain(b.content) }).join(" > ");
         }
         if (this.#section) anchorId = this.book.add({ section: this.#section });

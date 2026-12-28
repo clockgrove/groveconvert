@@ -93,7 +93,7 @@ Lines that repeat across pages, such as running headers and payment terms, stay 
 
 ## Word processing: DOC, DOCX, DOCM, ODT, RTF, EPUB
 
-- **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`. A heading without text closes the previous section at its level and any deeper sections. For example, after an image-only H2 without alt text under `Results`, the section is `Results`.
+- **Anchors:** `{ section }`. A heading starts a section named by its path of headings, joined with `>`, such as `Results > North`. In EPUB, an H2 containing only a direct `<img>` child without alt text closes the previous H2 and its subsections. Under `Results`, the section then returns to `Results`. The reader can skip empty headings and missing images inside wrappers, leaving the previous section active.
 - **Metadata:** `title`, `authors`, `language`, `created`, `modified` from the package's document properties, and `pageCount` when the package declares one. RTF and DOC have no package, so they get none.
 - **Assets:** embedded images, with `name`, `mediaType`, `byteLength` and `sha256`.
 - **Warnings:** `macros_ignored` for a file with macros. `external_reference_ignored` with a count of linked resources, such as images, that were not fetched; hyperlinks do not count. `needs_ocr` when the file holds only images, whose text is not read, or the parser finds no text to read and the content needs OCR. `hidden_text_kept` when a DOCX has text marked hidden, which is kept. `comments_ignored` with the number of comments in a DOCX or ODT, which are left out.

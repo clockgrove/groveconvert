@@ -196,9 +196,10 @@ export function prepareOffice(
   };
 }
 
-function repacked(bytes: Uint8Array, changed: Record<string, string>): Uint8Array {
+function repacked(bytes: Uint8Array, changed: Record<string, string | Uint8Array>): Uint8Array {
   const files = unzipSync(bytes);
-  for (const [name, xml] of Object.entries(changed)) files[name] = strToU8(xml);
+  for (const [name, xml] of Object.entries(changed))
+    files[name] = typeof xml === "string" ? strToU8(xml) : xml;
   return zipSync(files, { level: 0 });
 }
 
@@ -208,11 +209,13 @@ function repacked(bytes: Uint8Array, changed: Record<string, string>): Uint8Arra
  */
 export function prepareEpub(bytes: Uint8Array): Uint8Array {
   const chapters = unzipSync(bytes, { filter: (file) => /\.x?html?$/i.test(file.name) });
-  const changed: Record<string, string> = {};
+  // Match ASCII markup byte for byte so the XML declaration still applies.
+  const marker = `&#${marks.end.charCodeAt(0)};`;
+  const changed: Record<string, Uint8Array> = {};
   for (const [name, data] of Object.entries(chapters)) {
-    const xml = strFromU8(data);
-    const marked = xml.replace(/(<h[1-6]\b[^<>]*>\s*)(?=<img\b)/gi, `$1${marks.end}`);
-    if (marked !== xml) changed[name] = marked;
+    const xml = strFromU8(data, true);
+    const marked = xml.replace(/(<h[1-6]\b[^<>]*>\s*)(?=<img\b)/gi, `$1${marker}`);
+    if (marked !== xml) changed[name] = strToU8(marked, true);
   }
   return Object.keys(changed).length ? repacked(bytes, changed) : bytes;
 }
