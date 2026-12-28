@@ -1,4 +1,4 @@
-import type { Nodes, Root, Table, TableCell } from "mdast";
+import type { Heading, Nodes, Root, Table, TableCell } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
@@ -353,6 +353,9 @@ export function plainTextOf(tree: Nodes, markdown: string): PlainText {
 
 /** The plain text of a tree that was not read from Markdown. */
 export const textOf = (node: Nodes): string => plainTextOf(node, "")();
+
+/** The single-line name used for a heading in titles, sections and chunks. */
+export const headingText = (node: Heading): string => textOf(node).replace(/\s+/g, " ").trim();
 
 const row = /^\|.*\|[ \t]*(?:\n|$)/;
 const divider = /^.*\n\|(?:\s*:?-+:?\s*\|)+\s*(?:\n|$)/;

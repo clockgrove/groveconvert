@@ -1,7 +1,7 @@
-import type { Heading, Nodes, Root } from "mdast";
+import type { Nodes, Root } from "mdast";
 import type { Anchor, CanonicalDocument } from "./document.ts";
 import { ConvertError } from "./errors.ts";
-import { type PlainText, parseMarkdown, plainTextOf, textOf } from "./plain.ts";
+import { type PlainText, headingText, parseMarkdown, plainTextOf } from "./plain.ts";
 
 /** What a top-level block of the Markdown is. */
 export type BlockKind = "heading" | "paragraph" | "list" | "table" | "code" | "quote" | "other";
@@ -82,8 +82,8 @@ function blocksOf(tree: Root): Block[] {
     ...(node.type === "heading"
       ? {
           heading: {
-            level: (node as Heading).depth,
-            title: textOf(node).replace(/\s+/g, " ").trim(),
+            level: node.depth,
+            title: headingText(node),
           },
         }
       : {}),
