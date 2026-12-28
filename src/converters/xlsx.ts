@@ -10,13 +10,7 @@ import { ConvertError } from "../errors.ts";
 import { unescapeXml } from "../xml.ts";
 import { coreMetadata } from "../ooxml-metadata.ts";
 import { a1Column, gfmTable } from "./csv.ts";
-import {
-  type FormattedCell,
-  type Scan,
-  readWorkbook,
-  storedBounds,
-  usedRange,
-} from "./xlsx-formatted.ts";
+import { type Scan, readWorkbook, storedBounds, usedRange } from "./xlsx-formatted.ts";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
@@ -146,7 +140,7 @@ const unescapeName = (name: string): string =>
   name.replace(/_x([0-9a-f]{4})_/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
 
 /**
- * The sheet names in `xl/workbook.xml`, in its order, spelled as read-excel-file takes them.
+ * Sheet names, visibility and worksheet paths in workbook order.
  * No worksheet is read, so a damaged one is still listed. The parts that every sheet needs are
  * checked: without them the workbook cannot be read. A workbook with no sheets is a failure.
  */
@@ -265,7 +259,8 @@ async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<Convert
         const data = all?.[i] ?? ((await readSheet(bytes, i + 1)) as Cell[][]);
         values = {
           bounds: storedBounds(scan, data),
-          cell: (r, c): FormattedCell => ({ text: text(data[r]?.[c]) }),
+          text: (r, c) => text(data[r]?.[c]),
+          urls: new Map(),
         };
       } catch (cause) {
         warnings.push({
@@ -282,24 +277,20 @@ async function convertWorkbook(bytes: Uint8Array, pkg: Package): Promise<Convert
       continue;
     }
     const width = right - left + 1;
-    const { cell } = values;
+    const { text: valueAt, urls } = values;
     const rows = Array.from({ length: bottom - top + 1 }, (_, r) =>
-      Array.from({ length: width }, (_, c) => cell(top + r, left + c)),
+      Array.from({ length: width }, (_, c) => valueAt(top + r, left + c)),
     );
-    const range = `${a1Column(left)}${top + 1}:${a1Column(left + width - 1)}${top + rows.length}`;
+    const range = `${a1Column(left)}${top + 1}:${a1Column(right)}${bottom + 1}`;
     const id = book.add({ sheet: sheet.name, range });
-    const table = gfmTable(
-      rows.map((r) => r.map((c) => c.text)),
-      width,
-    );
-    rows.forEach((row, r) => {
-      row.forEach(({ url }, c) => {
-        const cell = table.children[r]?.children[c];
-        if (url && cell && cell.children.length > 0) {
-          cell.children = [{ type: "link", url, children: cell.children as Text[] }];
-        }
-      });
-    });
+    const table = gfmTable(rows, width);
+    for (const [position, url] of urls) {
+      const [r, c] = position.split(",").map(Number) as [number, number];
+      const cell = table.children[r - top]?.children[c - left];
+      if (cell && cell.children.length > 0) {
+        cell.children = [{ type: "link", url, children: cell.children as Text[] }];
+      }
+    }
     tree.children.push(anchorBlock(heading, id), anchorBlock(table, id));
     if (scan.hiddenCells) {
       warnings.push({

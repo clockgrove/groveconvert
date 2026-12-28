@@ -2,12 +2,6 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { unescapeXml } from "../xml.ts";
 import { type Doc, load, plain } from "./anydoc.ts";
 
-/** A cell as its number format shows it, with the web or mail address it links to. */
-export interface FormattedCell {
-  text: string;
-  url?: string;
-}
-
 const attribute = (tag: string, name: string): string | undefined => {
   const m = new RegExp(`\\s(?:\\w+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag);
   const value = m?.[1] ?? m?.[2];
@@ -65,6 +59,8 @@ function extend(box: Box, { row, col }: { row: number; col: number }): void {
 
 export interface Scan {
   hiddenCells: boolean;
+  /** Error cells occupy space even though the stored-value reader returns null for them. */
+  lastError: number;
   /** The cells with a value. */
   valued: Box;
   /** The formulas that have no saved result, and their number. */
@@ -74,7 +70,8 @@ export interface Scan {
   unsure: boolean;
 }
 
-function scan(xml: string): Scan {
+function scan(xml: string, hiddenCells: boolean): Scan {
+  let lastError = -1;
   const valued = emptyBox();
   const missing = emptyBox();
   let uncached = 0;
@@ -88,10 +85,12 @@ function scan(xml: string): Scan {
     if (!value && !noResult) continue;
     if (noResult) uncached++;
     const at = position(attribute(` ${attributes}`, "r") ?? "");
-    if (at) extend(value ? valued : missing, at);
-    else if (value) unsure = true;
+    if (at) {
+      extend(value ? valued : missing, at);
+      if (value && /\bt\s*=\s*["']e["']/.test(attributes)) lastError = Math.max(at.row, lastError);
+    } else if (value) unsure = true;
   }
-  return { valued, missing, uncached, unsure, hiddenCells: false };
+  return { valued, missing, uncached, unsure, hiddenCells, lastError };
 }
 
 /** Addresses of linked cells by `row,col`; only web and mail links are kept. */
@@ -252,26 +251,18 @@ export async function readWorkbook(bytes: Uint8Array, listed: { path: string }[]
     show(path, /(<(?:\w+:)?(?:row|col)\b[^>]*?)\shidden\s*=\s*(?:"(?:1|true)"|'(?:1|true)')/g);
   }
   const sheets = listed.map((s) => read(s.path));
-  const scans = sheets.map((xml, i) => ({
-    ...scan(xml),
-    hiddenCells: partlyHidden.has((listed[i] as { path: string }).path),
-  }));
+  const scans = listed.map(({ path }, i) => scan(sheets[i] as string, partlyHidden.has(path)));
   const grids = await formattedGrids();
   const formatted = grids?.map((grid, i) => {
     const { path } = listed[i] as { path: string };
     const slash = path.lastIndexOf("/");
     const rels = files[`${path.slice(0, slash)}/_rels${path.slice(slash)}.rels`];
     const urls = links(sheets[i] as string, rels && strFromU8(rels));
-    const { top, left } = (scans[i] as Scan).valued;
+    const { valued } = scans[i] as Scan;
     return {
-      bounds: grid.length
-        ? { ...(scans[i] as Scan).valued, bottom: top + grid.length - 1 }
-        : emptyBox(),
-      cell(row: number, col: number): FormattedCell {
-        const text = shownIn(grid[row - top]?.[col - left]);
-        const url = urls.get(`${row},${col}`);
-        return url ? { text, url } : { text };
-      },
+      bounds: grid.length ? { ...valued, bottom: valued.top + grid.length - 1 } : emptyBox(),
+      text: (row: number, col: number) => shownIn(grid[row - valued.top]?.[col - valued.left]),
+      urls,
     };
   });
   return { scans, formatted };
@@ -316,6 +307,10 @@ export function storedBounds(scan: Scan, data: unknown[][]): Box {
       });
     });
   }
+  const last = data.findLastIndex((row) =>
+    row.some((value) => value != null && String(value).trim() !== ""),
+  );
+  box.bottom = Math.max(last, scan.lastError);
   return box;
 }
 
