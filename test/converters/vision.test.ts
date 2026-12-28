@@ -172,8 +172,8 @@ for (const route of ["vercel-ai-gateway", "openrouter"] as const) {
     assert.equal(part(r.calls[0]!, 1).type, "image_url");
     assert.match(part(r.calls[0]!, 1).image_url.url, /^data:image\/png;base64,AQID$/);
     assert.match(part(r.calls[1]!, 1).image_url.url, /^data:image\/png;base64,BAUG$/);
-    assert.equal(lp.state.configs[0]!.dpi, 100);
-    assert.equal(lp.state.configs[0]!.extractScreenshots, true);
+    assert.equal(lp.state.configs.at(-1)!.dpi, 100);
+    assert.equal(lp.state.configs.at(-1)!.extractScreenshots, true);
     assert.equal(document.producer.converter, "vision@4");
     assert.equal(document.metadata.pageCount, 2);
     assert.deepEqual(validate(canonicalDocumentSchema, document), []);

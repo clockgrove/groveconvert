@@ -19,6 +19,7 @@ import { svgExternalReference } from "../svg.ts";
 import { bundledTessdata } from "../tessdata.ts";
 import { tiffDirectories, tiffStartingAt } from "../tiff.ts";
 import { MIN_OCR_CONFIDENCE, mapLiteParse, ocrQuality } from "./liteparse-map.ts";
+import { pdfPageCount } from "./pdf-count.ts";
 import { activeNames, pdfInfo } from "./pdf.ts";
 
 const accepts = [
@@ -298,32 +299,35 @@ export function liteparseConverterWith(
   }
 
   /** What `estimate` found, for the `convert` of the same call: on a long file it takes as long as reading it. */
-  const scanned = new WeakMap<ConverterInput, PageComplexity[]>();
+  type Scan = { pages: number; stats: PageComplexity[] };
+  const scanned = new WeakMap<ConverterInput, Scan>();
 
   /** Only a whole-file request can be refused after seeing just one page past the limit. */
   async function complexity(
     mod: LiteParseModule,
     config: LiteParseConfig,
     input: ConverterInput,
-  ): Promise<PageComplexity[]> {
-    if (isHeif(input.mediaType)) return [{ pageNumber: 1, needsOcr: true }];
-    // LiteParse takes an unsigned 32-bit page count.
-    const probePages = input.pages ? 0xffffffff : Math.min(input.limits.maxPages + 1, 0xffffffff);
+  ): Promise<Scan> {
+    const image = { pageNumber: 1, needsOcr: true };
+    if (isHeif(input.mediaType)) return { pages: 1, stats: [image] };
+    const limit = input.pages ? Number.POSITIVE_INFINITY : input.limits.maxPages + 1;
     if (input.mediaType === "image/tiff") {
-      const pages = tiffDirectories(input.bytes, probePages - 1);
+      const pages = tiffDirectories(input.bytes, limit - 1);
       if (pages && pages.length > 1) {
-        return pages.map((_, i) => ({ pageNumber: i + 1, needsOcr: true }));
+        return {
+          pages: pages.length,
+          stats: pages.map((_, i) => ({ pageNumber: i + 1, needsOcr: true })),
+        };
       }
     }
+    const total = input.mediaType === "application/pdf" ? await pdfPageCount(mod, input.bytes) : 1;
     const probe = new mod.LiteParse({
       ...config,
-      maxPages: probePages,
+      maxPages: Math.min(total, limit),
     });
     const stats = await probe.isComplex(input.bytes);
-    if (stats.length === 0 && input.mediaType !== "application/pdf") {
-      return [{ pageNumber: 1, needsOcr: true }];
-    }
-    return stats;
+    if (stats.length === 0 && input.mediaType !== "application/pdf") stats.push(image);
+    return { pages: total, stats };
   }
 
   return {
@@ -341,7 +345,7 @@ export function liteparseConverterWith(
       const mod = await module();
       guard(input);
       try {
-        const stats = await complexity(
+        const scan = await complexity(
           mod,
           {
             ...configFor(input, ocrLanguage(id, input), input.ocr?.tessdataPath),
@@ -349,13 +353,13 @@ export function liteparseConverterWith(
           },
           input,
         );
-        scanned.set(input, stats);
+        scanned.set(input, scan);
         return {
           mediaType: input.mediaType,
           bytes: input.bytes.byteLength,
-          pages: Math.max(stats.length, input.mediaType === "application/pdf" ? 0 : 1),
+          pages: scan.pages,
           pagesExact: true,
-          pagesNeedingOcr: stats.filter((s) => s.needsOcr).length,
+          pagesNeedingOcr: scan.stats.filter((s) => s.needsOcr).length,
         };
       } catch (cause) {
         throw fail(cause, "read");
@@ -376,8 +380,8 @@ export function liteparseConverterWith(
       let result: ConverterResult;
       try {
         const all = scanned.get(input) ?? (await complexity(mod, config, input));
-        if (input.pages) config.targetPages = targetPages(input.pages, all.length);
-        const stats = all.filter((s) => !input.pages || inPages(input.pages, s.pageNumber));
+        if (input.pages) config.targetPages = targetPages(input.pages, all.pages);
+        const stats = all.stats.filter((s) => !input.pages || inPages(input.pages, s.pageNumber));
         const wanted = config.ocrEnabled && stats.some((s) => s.needsOcr) ? OCR_DPI : DEFAULT_DPI;
         const area = stats.reduce(
           (most, s) => Math.max(most, s.pageArea ?? 0),

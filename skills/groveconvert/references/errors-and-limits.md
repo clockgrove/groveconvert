@@ -35,7 +35,7 @@ A path string or other wrong input type throws a `TypeError`, not a `ConvertErro
 | `no_text_found`                                                              | OCR ran and found no text. Normal for a photo without words; a scan of a document was not readable |
 | `needs_ocr`                                                                  | Text may be there, but OCR did not run on it                      |
 | `page_failed`, `part_failed`, `slide_failed`, `sheet_failed`                                | That part could not be converted                                  |
-| `pages_selected`                                                             | Only the pages asked for with `pages` are here                    |
+| `pages_selected`                                                             | Lists converted pages and the full count. Failed PDF pages count toward the limit but are omitted from the list.                    |
 | `repeated_text_dropped`                                                      | A very long PDF lost repeated lines; convert it with `liteparse`  |
 | `text_missing`                                                               | A PDF page or image holds words that are not in the text; for a PDF, try `converter: "pdf"` |
 | `ocr_low_confidence`                                                         | OCR text on that page is likely wrong; do not quote it            |

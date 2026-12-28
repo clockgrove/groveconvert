@@ -12,7 +12,6 @@ import { costOf, gatewayOf, stripFence, sumOfCosts, type VisionRoute } from "../
 import { inPages, targetPages } from "../pages.ts";
 import {
   checkKeyEnv,
-  countPages,
   type HostedOptions,
   deadlineOf,
   hostedFailure,
@@ -22,6 +21,8 @@ import {
 } from "../hosted.ts";
 import type { LiteParseModule } from "../liteparse-types.ts";
 import { loadNativePeer, loadPeer, native, peerProblem } from "../peers.ts";
+import { pdfPageCount } from "./pdf-count.ts";
+import { hasEncrypt } from "./pdf.ts";
 import { aiPeer, openaiCompatiblePeer } from "../services/vision.ts";
 
 export type { VisionRoute } from "../gateway.ts";
@@ -108,9 +109,7 @@ export function visionConverter(options: VisionOptions): Converter {
 
   const counts = new WeakMap<ConverterInput, number>();
 
-  async function renderPages(
-    input: ConverterInput,
-  ): Promise<{ total: number; shots: { page: number; bytes: Uint8Array }[] }> {
+  async function renderer() {
     const mod = await loadLiteParse();
     if (!mod) {
       const reason = peerProblem(native);
@@ -120,10 +119,40 @@ export function visionConverter(options: VisionOptions): Converter {
         { converter: id },
       );
     }
+    return mod;
+  }
+
+  async function sourcePages(input: ConverterInput): Promise<number> {
+    if (input.mediaType !== "application/pdf") return 1;
+    const cached = counts.get(input);
+    if (cached !== undefined) return cached;
+    if (hasEncrypt(input.bytes)) {
+      throw new ConvertError("input_refused", "the PDF is encrypted", { reason: "encrypted" });
+    }
+    const mod = await renderer();
     try {
-      const target = input.pages
-        ? targetPages(input.pages, counts.get(input) ?? (await countPages(input)).pages)
-        : undefined;
+      const pages = await pdfPageCount(mod, input.bytes);
+      counts.set(input, pages);
+      return pages;
+    } catch (cause) {
+      if (/encrypt|password/i.test(String(cause))) {
+        throw new ConvertError("input_refused", "the PDF is encrypted", { reason: "encrypted" });
+      }
+      throw new ConvertError(
+        "convert_failed",
+        "the PDF could not be read",
+        { converter: id },
+        { cause },
+      );
+    }
+  }
+
+  async function renderPages(
+    input: ConverterInput,
+  ): Promise<{ total: number; shots: { page: number; bytes: Uint8Array }[] }> {
+    const mod = await renderer();
+    try {
+      const target = input.pages ? targetPages(input.pages, await sourcePages(input)) : undefined;
       const parser = new mod.LiteParse({
         ocrEnabled: false,
         extractScreenshots: true,
@@ -174,14 +203,13 @@ export function visionConverter(options: VisionOptions): Converter {
       return unavailable();
     },
     async estimate(input): Promise<Estimate> {
-      const { pages, pagesExact } = await countPages(input);
-      counts.set(input, pages);
+      const pages = await sourcePages(input);
       const whole = input.mediaType !== "application/pdf";
       return {
         mediaType: input.mediaType,
         bytes: input.bytes.byteLength,
         pages,
-        pagesExact,
+        pagesExact: true,
         calls: whole ? 1 : pages,
         price: quote(`vision:${route}`, model, pages),
       };

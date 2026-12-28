@@ -89,10 +89,40 @@ export function selectPages(
   result.anchors = result.anchors.filter((a) => kept.has(a.id));
   result.assets = result.assets.filter((a) => a.anchor === undefined || kept.has(a.anchor));
   result.warnings = result.warnings.filter((w) => w.anchor === undefined || kept.has(w.anchor));
+  const failures = new Set(
+    result.warnings
+      .filter((w) => w.code === "page_failed" || w.code === "page_not_rendered")
+      .map((w) => w.anchor),
+  );
+  const failed = result.anchors
+    .filter((a) => failures.has(a.id))
+    .flatMap((a) => (a.page === undefined ? [] : [a.page]));
+  const converted = failed.length ? withoutFailedPages(ranges, failed, total) : ranges;
   result.warnings.push({
     code: "pages_selected",
-    message: `Converted only ${formatPages(ranges, total)} of ${total} pages, slides or sheets, as asked.`,
+    message: converted.length
+      ? `Converted only ${formatPages(converted, total)} of ${total} pages, slides or sheets, as asked.`
+      : `None of the selected pages of ${total} could be converted.`,
   });
+}
+
+function withoutFailedPages(ranges: PageRanges, failed: number[], total: number): PageRanges {
+  const kept: [number, number][] = [];
+  failed.sort((a, b) => a - b);
+  let index = 0;
+  let next = 1;
+  for (const [from, to] of ranges) {
+    next = Math.max(from, next);
+    const end = Math.min(to, total);
+    while (index < failed.length && failed[index]! <= end) {
+      const page = failed[index++]!;
+      if (page > next) kept.push([next, page - 1]);
+      next = Math.max(next, page + 1);
+    }
+    if (next <= end) kept.push([next, end]);
+    next = Math.max(next, end + 1);
+  }
+  return kept;
 }
 
 function none(total: number): ConvertError {
