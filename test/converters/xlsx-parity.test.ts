@@ -20,7 +20,8 @@ test("formatted and stored values share sheet names, visibility, warnings and ra
     sheet(
       '<row r="2"><c r="B2"><f>1+1</f></c></row>' +
         '<row r="3" hidden="1"><c r="C3"><v>7</v></c></row>' +
-        '<row r="4"><c r="D4"><f>2+2</f><v/></c></row>',
+        '<row r="4"><c r="D4"><f>2+2</f><v/></c></row>' +
+        '<row r="8"><c r="C8" t="inlineStr"><is><t xml:space="preserve"> </t></is></c></row>',
     ),
   );
   const read = (suffix: string) => {
