@@ -18,6 +18,8 @@
 
 `doc.markdown.slice(start, end)` is the segment's text.
 
+For an ODP with an empty second slide, use `convert(bytes, { pages: "3" })` to read the third slide. Its text carries `{ slide: 3 }` even if the second slide has no text to cite. In PPTX and PPTM, section boundaries leave slide numbers unchanged.
+
 ## Chunk a document with its sources
 
 Use `chunk` from the package, not a generic text splitter: a splitter throws the offsets away, and the citation with them.

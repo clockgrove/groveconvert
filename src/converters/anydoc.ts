@@ -338,7 +338,7 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
       tagTexts(app, mediaType === DOCX || mediaType === DOCM ? "Pages" : "Slides")[0],
     );
     // A deck's own list of slides; the count its properties declare is optional and can be stale.
-    const slides = parts["ppt/presentation.xml"]?.match(/<(?:\w+:)?sldId\b[^>]*\/>/g)?.length;
+    const slides = ooxmlSlides(parts["ppt/presentation.xml"] ?? "")?.items.length;
     if (slides) info.pages = slides;
     else if (Number.isInteger(count) && count >= 1) info.pages = count;
   } else if (isOdf(mediaType)) {
@@ -355,7 +355,7 @@ function readPackage(bytes: Uint8Array, mediaType: string): PackageInfo {
     if (modified) md.modified = modified;
     const count = Number(/meta:page-count="(\d+)"/.exec(meta)?.[1]);
     const content = parts["content.xml"] ?? "";
-    const slides = mediaType === ODP ? content.match(/<draw:page\b/g)?.length : undefined;
+    const slides = mediaType === ODP ? content.match(odpPage)?.length : undefined;
     if (slides) info.pages = slides;
     else if (Number.isInteger(count) && count >= 1) info.pages = count;
     info.external = (
@@ -766,16 +766,29 @@ interface SlideVariants {
   build(index: number): Uint8Array;
 }
 
+// Section extensions repeat slide IDs in lists of their own after the presentation list.
+function ooxmlSlides(xml: string) {
+  const list = /<(?:\w+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sldIdLst>/.exec(xml);
+  if (!list) return undefined;
+  const inner = list[1] ?? "";
+  const items = inner.match(/<(?:\w+:)?sldId\b[^>]*\/>/g);
+  if (!items) return undefined;
+  return {
+    items,
+    only(index: number) {
+      return xml.replace(inner, () => items[index] ?? "");
+    },
+  };
+}
+
 function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   const files = unzipSync(bytes);
   const presentation = files["ppt/presentation.xml"];
   if (!presentation) return undefined;
   const xml = strFromU8(presentation);
-  const list = /<(?:\w+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sldIdLst>/.exec(xml);
-  if (!list) return undefined;
-  const inner = list[1] ?? "";
-  const items = [...inner.matchAll(/<(?:\w+:)?sldId\b[^>]*\/>/g)].map((m) => m[0]);
-  if (items.length === 0) return undefined;
+  const slides = ooxmlSlides(xml);
+  if (!slides) return undefined;
+  const { items } = slides;
   const targets = new Map(
     [
       ...strFromU8(files["ppt/_rels/presentation.xml.rels"] ?? new Uint8Array()).matchAll(
@@ -818,9 +831,7 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
     count: items.length,
     hidden,
     build(index) {
-      const keep = items[index];
-      const only = inner.replace(/<(?:\w+:)?sldId\b[^>]*\/>/g, (m) => (m === keep ? m : ""));
-      const kept = xml.replace(inner, only);
+      const kept = slides.only(index);
       const part = parts[index] ?? "";
       const named = namedIn(relsOf(part));
       const notes = named.filter((name) => name.startsWith("ppt/notesSlides/"));
@@ -839,20 +850,22 @@ function ooxmlSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   };
 }
 
+// End a self-closing page at its own tag, even when the next page has a body.
+const odpPage =
+  /<draw:page(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*?(?:\/>|>[\s\S]*?<\/draw:page\s*>)/g;
+
 function odpSlideVariants(bytes: Uint8Array): SlideVariants | undefined {
   const files = unzipSync(bytes);
   const content = files["content.xml"];
   if (!content) return undefined;
   const xml = strFromU8(content);
-  const count = [...xml.matchAll(/<draw:page\b[\s\S]*?<\/draw:page>/g)].length;
-  if (count === 0) return undefined;
+  const count = xml.match(odpPage)?.length;
+  if (!count) return undefined;
   return {
     count,
     build(keep) {
       let i = -1;
-      const only = xml.replace(/<draw:page\b[\s\S]*?<\/draw:page>/g, (m) =>
-        ++i === keep ? m : "",
-      );
+      const only = xml.replace(odpPage, (m) => (++i === keep ? m : ""));
       return zipSync({ ...files, "content.xml": new TextEncoder().encode(only) }, { level: 0 });
     },
   };
@@ -926,7 +939,7 @@ function failure(error: unknown, id: string): ConvertError {
 
 export const anydocConverter: Converter = {
   id: "anydoc",
-  revision: "6",
+  revision: "7",
   accepts: Object.keys(formats),
   leavesMachine: false,
   paid: false,
