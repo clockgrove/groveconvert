@@ -101,7 +101,8 @@ test("equivalent speech hints reach Whisper as codes without detection", async (
       {},
     );
     assert.deepEqual(model._retrieve_init_tokens(config), [123], language);
-    assert.deepEqual([w.languages, w.detections(), out.language], [[code], 0, code], language);
+    const said = code === "jw" ? "jv" : code;
+    assert.deepEqual([w.languages, w.detections(), out.language], [[code], 0, said], language);
   }
 });
 
@@ -225,6 +226,9 @@ test("silence is never given to the model, and a gap keeps its length", async ()
   assert.deepEqual(silent, { segments: [], audioS: 5, warnings: [] });
   assert.equal(await w.transcriber.detectLanguage?.(sound(5, 0, 0)), undefined);
   assert.equal(await w.transcriber.detectLanguage?.(sound(5)), "de");
+  const javanese = whisper([], "jw").transcriber;
+  assert.equal(await javanese.detectLanguage?.(sound(5)), "jv");
+  assert.equal((await javanese.transcribe(sound(1))).language, "jv");
 });
 
 test("pieces out of order and things that are not audio are refused", async () => {

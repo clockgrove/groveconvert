@@ -160,7 +160,13 @@ export function whisperTranscriber(
             "This processor lacks the VNNI instructions, without which Whisper can leave out speech, above all speech that repeats",
         });
       }
-      return { segments, ...(language === undefined ? {} : { language }), audioS, warnings };
+      const heardIn = languageCode(language);
+      return {
+        segments,
+        ...(heardIn === undefined ? {} : { language: heardIn }),
+        audioS,
+        warnings,
+      };
     },
     async detectLanguage(audio: AudioInput, { signal } = {}) {
       const lead = new Float32Array(WINDOW);
@@ -173,7 +179,7 @@ export function whisperTranscriber(
         at += part.length;
         if (at === WINDOW) break;
       }
-      return at === 0 ? undefined : engine.detectLanguage(lead.subarray(0, at));
+      return at === 0 ? undefined : languageCode(await engine.detectLanguage(lead.subarray(0, at)));
     },
   };
 }
