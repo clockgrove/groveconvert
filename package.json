@@ -70,7 +70,7 @@
     "build": "tsc -p tsconfig.build.json",
     "prepack": "tsc -p tsconfig.build.json",
     "format": "biome format --write .",
-    "test": "node --test --test-concurrency=4 \"test/**/*.test.ts\"",
+    "test": "node scripts/test.ts",
     "corpus": "node corpus/run.ts",
     "benchmark": "node benchmark/run.ts",
     "fidelity": "node fidelity/run.ts"
