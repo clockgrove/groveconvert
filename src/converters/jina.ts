@@ -68,7 +68,9 @@ export function jinaReaderConverter(options: JinaReaderOptions): Converter {
           body = new FormData();
           body.set(
             "file",
-            new File([input.bytes], `document.${extension}`, { type: input.mediaType }),
+            new File([input.bytes as Uint8Array<ArrayBuffer>], `document.${extension}`, {
+              type: input.mediaType,
+            }),
           );
         }
         const response = await fetcher("https://r.jina.ai/", {
