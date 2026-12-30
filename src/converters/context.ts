@@ -72,7 +72,7 @@ export function contextDevConverter(options: ContextDevOptions): Converter {
           timeout: input.limits.timeoutMs,
           logLevel: "off",
         });
-        const file = new File([input.bytes], `document.${extension}`);
+        const file = new File([input.bytes as Uint8Array<ArrayBuffer>], `document.${extension}`);
         const reply = await client.parse.handle(file, { extension, ocr: extension === "pdf" });
         // Context.dev ParseHandleResponse specifies GitHub Flavored Markdown.
         if (
