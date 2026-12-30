@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { globSync } from "node:fs";
-import { sep } from "node:path";
+import { globSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
 
 const allTests = "test/**/*.test.ts";
 
@@ -30,9 +31,16 @@ export function testArgs(args: string[]): string[] {
 }
 
 if (import.meta.main) {
-  const run = spawnSync(process.execPath, ["--test", ...testArgs(process.argv.slice(2))], {
-    stdio: "inherit",
-  });
-  if (run.error) throw run.error;
-  process.exitCode = run.status ?? 1;
+  // The tests start many Node processes and workers that load the same modules, so they share the compiled code.
+  const cache = mkdtempSync(join(tmpdir(), "groveconvert-test-"));
+  try {
+    const run = spawnSync(process.execPath, ["--test", ...testArgs(process.argv.slice(2))], {
+      stdio: "inherit",
+      env: { ...process.env, NODE_COMPILE_CACHE: cache },
+    });
+    if (run.error) throw run.error;
+    process.exitCode = run.status ?? 1;
+  } finally {
+    rmSync(cache, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
