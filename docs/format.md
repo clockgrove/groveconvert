@@ -57,7 +57,7 @@ into this document, saved as `guide.json`:
   ],
   "producer": {
     "name": "@clockgrove/groveconvert",
-    "version": "1.11.1",
+    "version": "1.11.2",
     "converter": "html@7",
     "leavesMachine": false
   }
