@@ -34,8 +34,12 @@ function formatAddresses(list: Mailbox[] | Mailbox | undefined): string[] {
   const out: string[] = [];
   for (const entry of list === undefined ? [] : Array.isArray(list) ? list : [list]) {
     if (entry.group) out.push(...formatAddresses(entry.group));
-    else if (entry.address)
-      out.push(entry.name ? `${entry.name} <${entry.address}>` : entry.address);
+    else {
+      // An entry that is not a valid address has only a name: the text of the header.
+      const { name, address } = entry;
+      const text = name && address ? `${name} <${address}>` : address || name;
+      if (text) out.push(text);
+    }
   }
   return out;
 }
@@ -261,7 +265,7 @@ async function convertEmail(input: ConverterInput): Promise<ConverterResult> {
 
 export const emailConverter: Converter = {
   id: "email",
-  revision: "7",
+  revision: "8",
   accepts: [EML, MSG],
   leavesMachine: false,
   paid: false,
