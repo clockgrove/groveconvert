@@ -2,6 +2,12 @@
 
 # GroveConvert
 
+[![npm](https://img.shields.io/npm/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
+[![Downloads](https://img.shields.io/npm/dm/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
+[![CI](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml)
+[![Node](https://img.shields.io/node/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Turn documents, images, audio and video into Markdown that search and agents can cite back to the exact page, slide, cell range or timestamp. Every input becomes one document format, with one way to cite it.
 
 - **On your machine, with no API key and no network:** PDFs, Office files, spreadsheets, email, web pages, captions and archives, and the text in scans, screenshots and photos, read by built-in OCR.
@@ -347,10 +353,5 @@ The npm package carries the same folder, so the skills in `node_modules/@clockgr
 GroveConvert picks an engine for each format and turns its output into one document with anchors. These projects do the reading: [LiteParse](https://github.com/run-llama/liteparse) by LlamaIndex with [Tesseract](https://github.com/tesseract-ocr/tesseract) (PDF layout, images and OCR); [anydoc](https://github.com/firecrawl/anydoc) and [pdf-inspector](https://github.com/firecrawl/pdf-inspector) by Firecrawl (Office files, and the `pdf` converter); [read-excel-file](https://www.npmjs.com/package/read-excel-file) and [Papa Parse](https://www.papaparse.com) (XLSX and CSV); [unified](https://unifiedjs.com)'s mdast and hast tools (Markdown and HTML); Mozilla's [Readability](https://github.com/mozilla/readability) (the article of a web page); [postal-mime](https://github.com/postalsys/postal-mime) and [msgreader](https://github.com/HiraokaHyperTools/msgreader) (email); [media-captions](https://github.com/vidstack/media-captions) (captions); and [exifr](https://www.npmjs.com/package/exifr) (photo metadata). The speech models you can add run on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [Transformers.js](https://github.com/huggingface/transformers.js), and [FFmpeg](https://ffmpeg.org) decodes media. [docs/formats.md](docs/formats.md#licences-and-install-sizes) lists the licence of each.
 
 ## Version and license
-
-[![npm](https://img.shields.io/npm/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
-[![CI](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/groveconvert/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/node/v/@clockgrove/groveconvert)](https://www.npmjs.com/package/@clockgrove/groveconvert)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Stable: the public API and the document format change only in a major version. Node 26 or later, ESM. [MIT](LICENSE).
