@@ -39,7 +39,7 @@ env:
   PENDULUM_NOTIFY: kirkmarple-clockgrove#318831919 # login#id: the id pins the account (setup writes it)
   PENDULUM_SETUP: corepack enable
   PENDULUM_INSTALL: auto # auto (from the lockfile), none, or your own command
-  PENDULUM_VALIDATION: pnpm check, pnpm test
+  PENDULUM_VALIDATION: "pnpm check, named: pnpm test"
   PENDULUM_BUDGET_COMMAND: ""
   PENDULUM_ALLOWED_DOMAINS: raw.githubusercontent.com docs.mistral.ai mistral.ai openrouter.ai platform.openai.com ai.google.dev ai-sdk.dev vercel.com # the real-world corpus's source files; the hosted converters' API references and pricing pages
   PENDULUM_LOCAL_DOMAINS: raw.githubusercontent.com docs.mistral.ai mistral.ai openrouter.ai platform.openai.com ai.google.dev ai-sdk.dev vercel.com # the same hosts for local serve
