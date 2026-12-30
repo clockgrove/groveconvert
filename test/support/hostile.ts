@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
+import { constants, crc32, deflateRawSync } from "node:zlib";
+import { Zip, type ZipInputFile, ZipPassThrough, strToU8 } from "fflate";
 import { ConvertError } from "../../src/index.ts";
 
 export async function refusal(promise: Promise<unknown>): Promise<ConvertError> {
@@ -29,18 +30,25 @@ function zipBomb(megabytes: number): Uint8Array {
     zip.add(entry);
     entry.push(data, true);
   }
-  const bomb = new ZipDeflate("word/media/bomb.bin", { level: 9 });
-  zip.add(bomb);
+  // A full flush ends on a byte boundary and resets the compression dictionary.
+  // Reuse that independent MiB instead of compressing the same zeros 600 times.
   const zeros = new Uint8Array(1024 * 1024);
-  for (let i = 0; i < megabytes; i++) bomb.push(zeros, i === megabytes - 1);
-  zip.end();
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.length;
+  const block = deflateRawSync(zeros, { finishFlush: constants.Z_FULL_FLUSH });
+  const bomb: ZipInputFile = {
+    filename: "word/media/bomb.bin",
+    compression: 8,
+    size: megabytes * zeros.length,
+    crc: 0,
+  };
+  zip.add(bomb);
+  assert.ok(bomb.ondata);
+  for (let i = 0; i < megabytes; i++) {
+    bomb.crc = crc32(zeros, bomb.crc);
+    const last = i === megabytes - 1;
+    bomb.ondata(null, last ? deflateRawSync(zeros) : block, last);
   }
-  return out;
+  zip.end();
+  return Buffer.concat(chunks);
 }
 
 let bomb600: Uint8Array | undefined;

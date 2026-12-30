@@ -113,10 +113,9 @@ test("a conversion that outlasts timeoutMs is refused", async () => {
 });
 
 test("estimate pre-scans a zip bomb in the worker and is refused", async () => {
-  const bomb = sharedBomb();
   const started = Date.now();
   const e = await refusal(
-    estimate(bomb, { name: "bomb.docx", limits: { maxInflatedBytes: 1048576 } }),
+    estimate(sharedBomb(), { name: "bomb.docx", limits: { maxInflatedBytes: 1048576 } }),
   );
   assert.equal(e.code, "input_refused");
   assert.equal(e.details.limit, "maxInflatedBytes");
@@ -124,7 +123,6 @@ test("estimate pre-scans a zip bomb in the worker and is refused", async () => {
 });
 
 test("a built-in converter runs in the killable worker even when the caller adds converters", async () => {
-  const bomb = sharedBomb();
   const own = {
     id: "own-hosted",
     revision: "1",
@@ -139,7 +137,7 @@ test("a built-in converter runs in the killable worker even when the caller adds
   // Pre-scanning 512 MiB of zeros takes seconds of synchronous work: only a worker is cut off on time.
   const started = Date.now();
   const e = await refusal(
-    convert(bomb, { name: "bomb.docx", converters: [own], limits: { timeoutMs: 100 } }),
+    convert(sharedBomb(), { name: "bomb.docx", converters: [own], limits: { timeoutMs: 100 } }),
   );
   assert.equal(e.code, "input_refused");
   assert.equal(e.details.limit, "timeoutMs");
