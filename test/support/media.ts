@@ -58,3 +58,9 @@ export function ownTemporaryFolder(dir: string): () => string[] {
 export function soundStartsAt(samples: Float32Array, sampleRate: number): number {
   return samples.findIndex((s) => Math.abs(s) > 0.02) / sampleRate;
 }
+
+export async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
+  const out: T[] = [];
+  for await (const item of items) out.push(item);
+  return out;
+}

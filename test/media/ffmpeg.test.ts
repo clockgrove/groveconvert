@@ -17,6 +17,7 @@ import {
 } from "../../src/media.ts";
 import { parseFrames, parseProbe, videoPart } from "../../src/media/decode.ts";
 import {
+  all,
   ffmpeg,
   mediaFolder,
   ownTemporaryFolder,
@@ -38,12 +39,6 @@ const fails =
   };
 const decodeFailed = fails("convert_failed", { reason: "decode_failed" });
 const picture = ["-f", "lavfi", "-i", "testsrc=s=640x360:d=11:r=10"];
-
-async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
-  const out: T[] = [];
-  for await (const item of items) out.push(item);
-  return out;
-}
 
 test("sound and pictures keep their place in the file, in every container", { skip }, async () => {
   const late = make(

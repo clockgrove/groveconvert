@@ -10,18 +10,12 @@ import {
   type VideoFrame,
   videoFrames,
 } from "../../src/media.ts";
-import { ffmpeg, mediaFolder, ownTemporaryFolder, skip, speech } from "../support/media.ts";
+import { all, ffmpeg, mediaFolder, ownTemporaryFolder, skip, speech } from "../support/media.ts";
 
 const { dir, make } = mediaFolder();
 ownTemporaryFolder(dir);
 const options = { ffmpeg, sampleRate: 16000 };
 const picture = ["-f", "lavfi", "-i", "testsrc=s=640x360:d=11:r=10"];
-
-async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
-  const out: T[] = [];
-  for await (const item of items) out.push(item);
-  return out;
-}
 
 /** A hash stands for the bytes: when large arrays differ, `assert` takes many gigabytes to say where. */
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
