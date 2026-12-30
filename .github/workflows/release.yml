@@ -1,7 +1,7 @@
 name: Release
 
 # Builds the package, packs one tarball, attests it, and verifies on Linux, macOS and Windows that it installs and
-# runs (`pnpm check` and `pnpm test`, whose test/package.test.ts installs that very tarball into a temporary project).
+# runs (`pnpm check` and `pnpm test:all`, whose test/long/package.test.ts installs that very tarball into a temporary project).
 # A pushed `v*` tag matching package.json's version then publishes it to npm with provenance through npm trusted
 # publishing (OIDC, no npm token), only after the owner approves in the `npm-release` environment. A run by hand
 # packs, attests and verifies, and publishes nothing.
@@ -115,7 +115,7 @@ jobs:
       - name: Test, installing the downloaded tarball
         env:
           GROVECONVERT_TARBALL: ${{ runner.temp }}/tarball/${{ needs.pack.outputs.tarball }}
-        run: corepack pnpm test
+        run: corepack pnpm test:all
 
   publish:
     name: publish to npm

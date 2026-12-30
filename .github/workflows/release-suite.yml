@@ -57,7 +57,7 @@ jobs:
       - name: Test
         env:
           GROVECONVERT_REQUIRE_FFMPEG: "1"
-        run: corepack pnpm test
+        run: corepack pnpm test:all
 
   speech:
     name: speech models (${{ matrix.model }}, ${{ matrix.os }})
@@ -104,7 +104,7 @@ jobs:
 
       - name: Run the samples that use it
         if: matrix.model == 'parakeet-tdt-0.6b-v3'
-        run: node --test test/readme.test.ts test/skills.test.ts
+        run: node --test test/readme.test.ts test/skills.test.ts test/long/readme.test.ts test/long/skills.test.ts
 
   corpus:
     name: real-world corpus (Node ${{ matrix.node }})
