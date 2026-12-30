@@ -214,6 +214,18 @@ test("a paragraph with too many marks keeps them all, and its place", () => {
   assert.equal(plain(10, 26), "**bo_ld** [x](y)");
 });
 
+test("thousands of escaped marks lose their backslashes, and each keeps its place", () => {
+  for (const mark of "*_~`$[]!") {
+    const markdown = `\\${mark}`.repeat(5000);
+    const plain = plainTextOf(parseMarkdown(markdown), markdown);
+    assert.ok(plain() === mark.repeat(5000), mark);
+    assert.equal(plain(2000, 2020), mark.repeat(10));
+    // Among more marks than are read as marks, too.
+    const crowded = markdownToText(`${markdown} ${"**a** ".repeat(1500)}`);
+    assert.ok(crowded === `${mark.repeat(5000)} ${"**a** ".repeat(1500).trim()}`, mark);
+  }
+});
+
 /** Pieces of Markdown with the text a reader sees in each, so that nothing under test says what to expect. */
 function randomPieces(seed: number) {
   const { upTo, pick, several } = randomFrom(seed);
