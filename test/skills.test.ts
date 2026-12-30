@@ -2,67 +2,23 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { after, before, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { convert, defaultLimits, errorCodes } from "../src/index.ts";
-
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const skillsDir = path.join(repoRoot, "skills");
-const fixtures = path.join(repoRoot, "test", "fixtures");
-const trap = pathToFileURL(path.join(repoRoot, "test", "support", "no-network.ts")).href;
-const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")) as {
-  devDependencies: Record<string, string>;
-  peerDependencies: Record<string, string>;
-};
-
-const names = fs.readdirSync(skillsDir).sort();
-const files = names.flatMap((name) =>
-  fs
-    .readdirSync(path.join(skillsDir, name), { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".md"))
-    .map((file) => path.join(skillsDir, name, file)),
-);
-const read = (file: string): string => fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
-const everything = files.map(read).join("\n");
-
-/** Each js example, by the file name in its first line. */
-const examples = new Map<string, string>();
-for (const file of files) {
-  for (const [, body] of read(file).matchAll(/^```js\n([\s\S]*?)^```$/gm)) {
-    const name = /^\/\/ ([\w-]+\.mjs)\n/.exec(body as string)?.[1];
-    assert.ok(name, `a js example in ${path.relative(repoRoot, file)} starts with its file name`);
-    assert.ok(!examples.has(name), `${name} is used once`);
-    examples.set(name, body as string);
-  }
-}
-
-let dir: string;
-before(() => {
-  dir = fs.mkdtempSync(path.join(repoRoot, "test", ".skills-"));
-  for (const [name, body] of examples) fs.writeFileSync(path.join(dir, name), body);
-  fs.copyFileSync(path.join(fixtures, "pdf", "report.pdf"), path.join(dir, "report.pdf"));
-  fs.copyFileSync(path.join(fixtures, "pdf", "scanned.pdf"), path.join(dir, "scan.pdf"));
-  fs.mkdirSync(path.join(dir, "docs", "sub"), { recursive: true });
-  fs.copyFileSync(path.join(fixtures, "email", "note.eml"), path.join(dir, "docs/sub/note.eml"));
-  fs.writeFileSync(path.join(dir, "docs", "old.doc"), "not a document");
-});
-after(() => fs.rmSync(dir, { recursive: true, force: true }));
-
-function run(name: string, args: string[] = []): { stdout: string; stderr: string } {
-  assert.ok(examples.has(name), `${name} is an example in a skill`);
-  const env = { ...process.env };
-  delete env.MISTRAL_API_KEY;
-  delete env.CONTEXT_API_KEY;
-  const r = spawnSync(process.execPath, ["--import", trap, name, ...args], {
-    cwd: dir,
-    env,
-    encoding: "utf8",
-  });
-  assert.equal(r.status, 0, `${name}: ${r.stderr}`);
-  assert.doesNotMatch(r.stderr, /NETWORK_ATTEMPT/);
-  return r;
-}
+import {
+  dir,
+  everything,
+  files,
+  fixtures,
+  names,
+  pkg,
+  read,
+  repoRoot,
+  run,
+  skillsDir,
+  trap,
+} from "./support/skills.ts";
 
 test("each skill has valid frontmatter and a body short enough to load whole", () => {
   for (const name of names) {
@@ -129,25 +85,6 @@ test("the skills cover every error code, warning code, limit and optional peer",
   }
 });
 
-test("the local examples run and use no network", () => {
-  assert.match(run("convert.mjs").stdout, /\w/);
-  assert.match(run("index-file.mjs").stdout, /^page 1/m);
-  assert.match(run("token-chunks.mjs").stdout, /^\d+ "/);
-  run("save-assets.mjs");
-  assert.ok(fs.readdirSync(path.join(dir, "assets")).length > 0);
-  assert.match(run("csv-verbatim.mjs").stdout, /apple,1\.20[\s\S]*csv-verbatim@1/);
-
-  assert.equal(
-    run("csv-no-table.mjs").stdout,
-    "item: apple; price: 1.20\n\nitem: pear; price: 0.95\n\n",
-  );
-
-  assert.match(run("convert-folder.mjs").stderr, /old\.doc: unsupported_media[\s\S]*1 failed/);
-  const out = path.join("out", "sub", "note.eml.json");
-  assert.ok(fs.existsSync(path.join(dir, out)));
-  run("validate.mjs", [out]);
-});
-
 test("the transcription example says which model files are missing, and runs with them", () => {
   const models = process.env.GROVECONVERT_TEST_MODELS;
   if (!models) {
@@ -162,30 +99,6 @@ test("the transcription example says which model files are missing, and runs wit
   fs.symlinkSync(path.resolve(models), path.join(dir, "models"), "junction");
   fs.copyFileSync(path.join(fixtures, "speech", "phoebe.wav"), path.join(dir, "talk.wav"));
   assert.match(run("transcribe.mjs").stdout, /^00:00:00–00:00:07 Well, I don't wish/);
-});
-
-test("the hosted examples construct their converters and send nothing without a key", async () => {
-  const { stderr } = run("hosted.mjs");
-  assert.match(stderr, /1 pages, 1 requests, cost \$/);
-  assert.match(stderr, /credential_missing/);
-  assert.match(run("capture.mjs").stderr, /credential_missing/);
-  const services = [
-    "elevenlabs",
-    "assemblyai",
-    "deepgram",
-    "openrouter-media",
-    "vercel-media",
-    "cloudflare-media",
-    "vision",
-    "mistral",
-    "reducto",
-    "azure-layout",
-    "azure-media",
-    "google",
-    "textract",
-    "whole-document",
-  ];
-  for (const name of services) run(`${name}.mjs`);
 });
 
 test("the examples that wrap a service turn its reply into a document", () => {

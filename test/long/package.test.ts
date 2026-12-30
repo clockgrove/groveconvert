@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type CanonicalDocument, canonicalDocumentSchema } from "../src/index.ts";
-import { validate } from "./support/json-schema.ts";
+import { type CanonicalDocument, canonicalDocumentSchema } from "../../src/index.ts";
+import { validate } from "../support/json-schema.ts";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 function pnpm(args: string[], cwd: string): void {
   const execPath = process.env.npm_execpath;

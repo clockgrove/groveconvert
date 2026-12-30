@@ -6,7 +6,8 @@ Converts files to canonical markdown and metadata for search and agents. Publish
 
 - `corepack pnpm install --frozen-lockfile`
 - `corepack pnpm check`: Biome lint and format check, then `tsc --noEmit`.
-- `corepack pnpm test`: the Node test runner over `test/**/*.test.ts`. Name files to run only those: `corepack pnpm test test/plain.test.ts --test-name-pattern "read text"`.
+- `corepack pnpm test`: runs unit tests, as in the merge queue. Pull request CI also runs changed long test files. Name files to run only those, for example `corepack pnpm test test/long/plain.test.ts --test-name-pattern "read text"`.
+- `corepack pnpm test:all` runs every `test/**/*.test.ts`, including long integration tests under `test/long/`, as in daily and manual CI and releases.
 - `corepack pnpm benchmark`: score the converters against known-correct text; see `CONTRIBUTING.md`.
 - `corepack pnpm fidelity`: score them on independently written documents, which it downloads; see `fidelity/README.md`.
 - `corepack pnpm build`: compile `src/` to `dist/`, the files npm ships.

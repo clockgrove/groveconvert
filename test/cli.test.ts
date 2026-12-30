@@ -1,35 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { convert } from "../src/index.ts";
 import { serve } from "../src/mcp.ts";
-
-const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
-const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
-const run = (args: string[], input = "") => {
-  const r = spawnSync(process.execPath, [cli, ...args], { cwd: fixtures, encoding: "utf8", input });
-  return { status: r.status, out: r.stdout, err: r.stderr };
-};
-
-test("the command prints Markdown, JSON, an outline or chunks", async () => {
-  const doc = await convert(readFileSync(join(fixtures, "xlsx/budget.xlsx")), {
-    name: "budget.xlsx",
-  });
-  assert.deepEqual(run(["xlsx/budget.xlsx"]), { status: 0, out: doc.markdown, err: "" });
-  assert.deepEqual(JSON.parse(run(["--json", "xlsx/budget.xlsx"]).out), doc);
-  assert.equal(
-    run(["--outline", "xlsx/budget.xlsx"]).out,
-    "0\t## Budget\tBudget!B2:E4\n135\t## Notes\tNotes!A1:A2\n",
-  );
-  const chunks = run(["--chunks", "--max-chars", "80", "xlsx/budget.xlsx"]).out.trim().split("\n");
-  assert.ok(chunks.length > 2);
-  assert.match(JSON.parse(chunks[0] as string).cite, /^Budget!/);
-});
+import { fixtures, run } from "./support/cli.ts";
 
 test("the command reads standard input and part of a file, and puts warnings on standard error", () => {
   assert.equal(

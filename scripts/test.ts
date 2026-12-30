@@ -1,10 +1,16 @@
 import { spawnSync } from "node:child_process";
+import { globSync } from "node:fs";
+import { sep } from "node:path";
+
+const allTests = "test/**/*.test.ts";
 
 /** Options of `node --test` that stand alone; any other `--test-…` without `=` takes the next word. */
 const alone = new Set(["--test-force-exit", "--test-only", "--test-update-snapshots"]);
 
-/** What `node --test` gets: options before files, as Node ignores them after, and every test unless some are named. */
+/** What `node --test` gets: options before files, as Node ignores them after, and unit tests by default. */
 export function testArgs(args: string[]): string[] {
+  const all = args[0] === "--all";
+  if (all) args = args.slice(1);
   const options: string[] = [];
   const files: string[] = [];
   let value = false;
@@ -17,7 +23,10 @@ export function testArgs(args: string[]): string[] {
   }
   if (!options.some((o) => /^--test-concurrency(=|$)/.test(o)))
     options.unshift("--test-concurrency=4");
-  return [...options, ...(files.length > 0 ? files : ["test/**/*.test.ts"])];
+  if (files.length) return [...options, ...files];
+  if (all) return [...options, allTests];
+  const units = globSync(allTests).filter((file) => !file.startsWith(`test${sep}long${sep}`));
+  return [...options, ...units.sort()];
 }
 
 if (import.meta.main) {
