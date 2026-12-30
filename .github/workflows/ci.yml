@@ -31,6 +31,8 @@ jobs:
         with:
           persist-credentials: false
           lfs: true
+          # The pull request merge commit's first parent is the base being tested.
+          fetch-depth: 2
 
       - name: Check every LFS object is present and intact
         run: git lfs fsck --pointers --objects
@@ -56,4 +58,21 @@ jobs:
       - name: Test
         env:
           GROVECONVERT_REQUIRE_FFMPEG: "1"
-        run: corepack pnpm test
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            corepack pnpm test:all
+          else
+            corepack pnpm test
+          fi
+
+      - name: Run long tests changed by the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GROVECONVERT_REQUIRE_FFMPEG: "1"
+        shell: bash
+        run: |
+          git diff --no-renames --name-only --diff-filter=AMT -z HEAD^1 HEAD -- ':(glob)test/long/**/*.test.ts' > "$RUNNER_TEMP/long-tests"
+          mapfile -d '' -t files < "$RUNNER_TEMP/long-tests"
+          if (( ${#files[@]} )); then
+            corepack pnpm test "${files[@]}"
+          fi
