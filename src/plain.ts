@@ -28,6 +28,8 @@ const MOST_NESTED = 100;
 const standIn = (mark: string): string => String.fromCharCode(0xfdd0 + marks.indexOf(mark));
 const standsIn = /[\uFDD0-\uFDDA]/g;
 const opensBlock = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+/** An escape, which is a character already, or a mark. */
+const escapeOrMark = /\\[!-/:-@[-`{-~]|[*_~`$[\]!]/g;
 /** What opens or closes a block of code or mathematics, after the quotes and lists it is in. */
 const fence = /^(?:[\s>]|(?:[-*+]|\d{1,9}[.)])\s)*(?:`{3,}[^`]*|~{3,}.*|\${2,}[^$]*)$/;
 const heading = /^ {0,3}#{1,6}(?:\s|$)/;
@@ -39,6 +41,7 @@ const nesting = new RegExp(`^(?:[ \\t]*[>*+-]){${MOST_NESTED},}`);
  * The parser's time grows with the square of the marks in one paragraph or cell, and of the quotes and lists
  * around it. No text that means its marks has thousands of them there, so such a run is read as plain
  * characters: each mark becomes a character that means nothing, in the same place, and `shown` puts it back.
+ * An escaped mark stays: without it, its backslash would be text.
  */
 function calm(markdown: string): string {
   if ((markdown.match(/[*_~`$[\]!>+-]/g)?.length ?? 0) <= MOST_NESTED) return markdown;
@@ -48,7 +51,11 @@ function calm(markdown: string): string {
   const flush = () => {
     if (count > MOST_MARKS) {
       for (const line of run) {
-        out.push(fence.test(line) ? line : line.replace(/[*_~`$[\]!]/g, standIn));
+        out.push(
+          fence.test(line)
+            ? line
+            : line.replace(escapeOrMark, (c) => (c.length > 1 ? c : standIn(c))),
+        );
       }
     } else for (const line of run) out.push(line);
     run = [];
@@ -67,7 +74,7 @@ function calm(markdown: string): string {
     const opens = opensBlock.test(line) && (list || !/^\s*\d/.test(line));
     if (line.trim() === "" || table || opens || titled) flush();
     list ||= opensBlock.test(line);
-    count += line.match(/[*_~`$[\]!]/g)?.length ?? 0;
+    count += line.match(escapeOrMark)?.filter((c) => c.length === 1).length ?? 0;
     run.push(line);
     if (titled) flush();
     before = line;
