@@ -48,12 +48,14 @@ function decoder(label: string): InstanceType<typeof TextDecoder> | undefined {
 }
 
 /**
- * Bytes that are not UTF-8: decoded in the legacy encoding a statistical detector (ICU's, as
- * Apache Tika uses) ranks first among those the Encoding Standard can decode, else windows-1252.
+ * Bytes that are neither UTF-8 nor UTF-16, which are checked before: decoded in the legacy encoding a
+ * statistical detector (ICU's, as Apache Tika uses) ranks first among those the Encoding Standard can
+ * decode, else windows-1252.
  */
 function decodeLegacy(bytes: Uint8Array): string {
   for (const match of analyse(bytes)) {
-    if (match.name === "UTF-8" || match.name === "ASCII") continue;
+    // The detector also guesses UTF-16 for random bytes.
+    if (match.name.startsWith("UTF-") || match.name === "ASCII") continue;
     const found = decoder(match.name);
     if (found) return found.decode(bytes);
   }
