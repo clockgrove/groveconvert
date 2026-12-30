@@ -4,67 +4,12 @@ import fs, { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { Zip, ZipDeflate, ZipPassThrough, strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { ConvertError, convert, estimate } from "../src/index.ts";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { convert, estimate } from "../src/index.ts";
 import { buildCfb } from "./support/cfb.ts";
+import { refusal, sharedBomb } from "./support/hostile.ts";
 
 const fixture = (file: string) => readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
-
-async function refusal(promise: Promise<unknown>): Promise<ConvertError> {
-  try {
-    await promise;
-  } catch (e) {
-    assert.ok(e instanceof ConvertError, `a ConvertError, got ${String(e)}`);
-    return e;
-  }
-  assert.fail("expected the conversion to be refused");
-}
-
-const docxShape = {
-  "[Content_Types].xml": strToU8("<Types/>"),
-  "word/document.xml": strToU8("<w:document/>"),
-};
-
-/** A docx-shaped zip with one entry of `megabytes` MiB of zeros, built without holding it in memory. */
-function zipBomb(megabytes: number): Uint8Array {
-  const chunks: Uint8Array[] = [];
-  const zip = new Zip((err, chunk) => {
-    if (err) throw err;
-    chunks.push(chunk);
-  });
-  for (const [name, data] of Object.entries(docxShape)) {
-    const entry = new ZipPassThrough(name);
-    zip.add(entry);
-    entry.push(data, true);
-  }
-  const bomb = new ZipDeflate("word/media/bomb.bin", { level: 9 });
-  zip.add(bomb);
-  const zeros = new Uint8Array(1024 * 1024);
-  for (let i = 0; i < megabytes; i++) bomb.push(zeros, i === megabytes - 1);
-  zip.end();
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.length;
-  }
-  return out;
-}
-
-let bomb600: Uint8Array | undefined;
-/** One 600 MiB bomb shared by the tests that need it. */
-const sharedBomb = (): Uint8Array => {
-  bomb600 ??= zipBomb(600);
-  return bomb600;
-};
-
-test("a zip bomb is refused for its inflated size under the default limits", async () => {
-  const bomb = sharedBomb();
-  assert.ok(bomb.length < 1024 * 1024, `bomb is ${bomb.length} bytes`);
-  const e = await refusal(convert(bomb, { name: "bomb.docx" }));
-  assert.equal(e.code, "input_refused");
-  assert.equal(e.details.limit, "maxInflatedBytes");
-});
 
 test("a zip with more entries than the limit is refused", async () => {
   const e = await refusal(convert(fixture("office/report.docx"), { limits: { maxZipEntries: 3 } }));

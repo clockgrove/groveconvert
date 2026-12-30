@@ -20,6 +20,12 @@ Search the existing issues first. Each issue has a native type (`Feature`, `Task
 - Run `corepack pnpm check` and `corepack pnpm test`, and report the commands you ran and their results.
 - Never include credentials, secrets, personal data or private source in an issue, a pull request or a commit.
 
+## Tests
+
+`corepack pnpm test` runs the unit tests. Put long integration tests in `test/long/` and keep quick cases in separate files elsewhere under `test/`. Name files to run just those tests, for example `corepack pnpm test test/plain.test.ts test/long/plain.test.ts`.
+
+The merge queue runs unit tests. On a pull request, the required `ci` check also runs each long test file the change adds or edits. Daily and manual CI, the release suite on every operating system and the release workflow run all tests with `corepack pnpm test:all`.
+
 ## Real-world corpus
 
 `corpus/manifest.json` lists real files from open projects, each pinned to a commit with its open licence, sha256 and size, plus what converting it must produce. `corepack pnpm corpus` downloads the files on demand into a cache outside the repository (`GROVECONVERT_CORPUS_CACHE`, else `$XDG_CACHE_HOME/groveconvert/corpus`, else `~/.cache/groveconvert/corpus`), verifies each sha256, converts each locally and checks it against its expectation: no crash or hang, valid against the JSON Schema, expected text and phrases, anchors inside the document, or the expected typed error. Scanned PDFs and images of printed text expect the words OCR reads from them. It lists every file that misses with the reason. `--timeout <ms>` sets the default time limit (a file's own `timeoutMs` wins) and `--only <id>` (repeatable) runs chosen files. Exit code 0 means every file met its expectation, 1 that some missed, 2 a bad manifest, argument or cache directory. The release suite runs it; per-change CI does not.
@@ -28,7 +34,7 @@ Search the existing issues first. Each issue has a native type (`Feature`, `Task
 
 `corepack pnpm benchmark` measures how well the converters read. `benchmark/files/` holds invoices, a policy, a two-column paper, financial tables, scans, workbooks, slides and an email, written from `benchmark/cases.ts`, so their correct text, tables and positions are known. Each file gets six scores: words kept (`text`), words not invented (`clean`), reading order (`order`), numbers exact to the digit, with an exponent kept apart from its base so that 10⁶ is not 106 (`numbers`), neighbouring table cells (`tables`) and citations to the right page, sheet, slide or section (`cites`).
 
-- With no argument it runs the default converter for each type and exits with 1 when a score is more than 0.02 below `benchmark/baseline.json`. `corepack pnpm test` makes the same check. After a change that raises scores, run it with `--update` and commit the baseline.
+- With no argument it runs the default converter for each type and exits with 1 when a score is more than 0.02 below `benchmark/baseline.json`. `corepack pnpm test:all` makes the same check. After a change that raises scores, run it with `--update` and commit the baseline.
 - `--converter <id>` (repeatable) runs one converter on the files it accepts, to compare it with others: `liteparse`, `pdf` or a hosted id. `--json` prints the results as JSON.
 - A hosted converter only prints what it would upload and the estimated price, unless you add `--upload`. The files hold no real data. Keys come from the environment variables that `benchmark/converters.ts` names.
 - To add a document, add a case and run `node benchmark/generate.ts`, which needs LibreOffice, Chromium and ImageMagick.

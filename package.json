@@ -71,6 +71,7 @@
     "prepack": "tsc -p tsconfig.build.json",
     "format": "biome format --write .",
     "test": "node scripts/test.ts",
+    "test:all": "node scripts/test.ts --all",
     "corpus": "node corpus/run.ts",
     "benchmark": "node benchmark/run.ts",
     "fidelity": "node fidelity/run.ts"
