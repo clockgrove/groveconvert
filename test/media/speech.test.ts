@@ -20,6 +20,7 @@ const modelsDir = process.env.GROVECONVERT_TEST_MODELS;
 const skip = modelsDir ? false : "set GROVECONVERT_TEST_MODELS to a folder with the speech models";
 const only = process.env.GROVECONVERT_TEST_MODEL;
 const models = (Object.keys(speechModels) as SpeechModelId[]).filter((m) => !only || m === only);
+if (only) assert.deepEqual(models, [only]);
 
 const words = (text: string) => text.toLowerCase().match(/[a-z']+/g) ?? [];
 const said = words(
@@ -31,10 +32,12 @@ for (const model of models) {
     skip,
     timeout: 900_000,
   }, async (t) => {
-    const where = { model, modelsDir: modelsDir as string };
+    const nano = model === "cohere-transcribe-2.0-nano";
+    const where = { ...(nano ? {} : { model }), modelsDir: modelsDir as string };
     assert.ok(await speechModelInstalled(where));
     const devices: DeviceReport[] = [];
     const transcriber = await loadTranscriber({ ...where, onDevice: (d) => devices.push(d) });
+    assert.equal(transcriber.id, model);
     const once = await transcribe({ path: speech }, { transcriber });
     if (process.platform === "win32" && process.arch === "x64") {
       const require = createRequire(import.meta.url);
@@ -56,6 +59,20 @@ for (const model of models) {
     // A model for several languages that cannot tell which it heard leaves the language out.
     assert.equal(once.language, languages === "many" || languages.length === 1 ? "en" : undefined);
     assert.ok(devices.length > 0);
+    if (nano) {
+      assert.deepEqual(devices, [
+        { component: "cohere", provider: "cpu", verified: true, fallback: false },
+      ]);
+      assert.equal(once.segments.length, 2);
+      assert.deepEqual(once.warnings, []);
+      const unsupported = await transcribe({ path: speech }, { transcriber, language: "ru" });
+      assert.equal(unsupported.language, "ru");
+      assert.deepEqual(
+        unsupported.warnings.map((w) => w.code),
+        ["language_unsupported"],
+      );
+      assert.match(unsupported.warnings[0]?.message ?? "", /Parakeet.*Whisper/);
+    }
 
     // The same words nine times over, so that they cross every window edge the model has.
     const { samples } = await decodeAudio({ path: speech }, { sampleRate: 16000 });
@@ -70,6 +87,15 @@ for (const model of models) {
     const long = await transcriber.transcribe(recording());
     const heard = words(long.segments.map((s) => s.text).join(" "));
     const count = heard.filter((w) => w === "portrait").length;
+    if (nano) {
+      assert.equal(count, 9);
+      // The same recording gives both “any more” and “anymore” in different windows.
+      assert.deepEqual(
+        heard.flatMap((word) => (word === "anymore" ? ["any", "more"] : [word])),
+        Array(9).fill(said).flat(),
+      );
+      assert.deepEqual(long.warnings, []);
+    }
     if (long.warnings.some((w) => w.code === "speech_may_be_missing")) {
       // What the warning says does happen here, so the count is reported and not checked.
       t.diagnostic(

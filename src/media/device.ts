@@ -3,7 +3,7 @@ export const devices = ["auto", "cpu", "coreml"] as const;
 export type Device = (typeof devices)[number];
 
 export interface DeviceReport {
-  component: "whisper" | "parakeet" | "silero";
+  component: "cohere" | "whisper" | "parakeet" | "silero";
   provider: Provider;
   /** False when the engine cannot confirm it used the provider. */
   verified: boolean;

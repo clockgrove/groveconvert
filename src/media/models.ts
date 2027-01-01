@@ -5,13 +5,15 @@ import { dirname, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ConvertError } from "../errors.ts";
+import { checkCoherePlatform, COHERE_JOIN, loadCohere } from "./cohere.ts";
 import { type Device, type DeviceReport, devices } from "./device.ts";
 import files from "./model-files.json" with { type: "json" };
 import { loadParakeet, PARAKEET_JOIN } from "./parakeet.ts";
 import type { Transcriber } from "./transcript.ts";
 import { loadWhisper, WHISPER_JOIN } from "./whisper.ts";
 
-export type SpeechModelId = "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
+export type SpeechModelId =
+  "cohere-transcribe-2.0-nano" | "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
 
 export interface SpeechModelFile {
   folder: string;
@@ -36,9 +38,8 @@ export interface SpeechModel {
 
 export interface ModelLocation {
   /**
-   * Default: `defaultSpeechModel`, Parakeet v3, for English and 24 other European languages. For any other
-   * language, such as Japanese or Arabic, name "whisper-large-v3-turbo": Parakeet writes wrong text for those,
-   * and may not warn. `speechModels[model].languages` lists what a model transcribes.
+   * Defaults to Cohere Transcribe 2.0 Nano. See `speechModels[model].languages`.
+   * Choose Parakeet for the other European languages it supports, Whisper for the rest.
    */
   model?: SpeechModelId;
   /** Folder that holds a folder for each model. */
@@ -58,7 +59,7 @@ function model(
       ...f,
       urls: [
         `https://huggingface.co/${files[folder].repo}/resolve/${files[folder].revision}/${f.path}`,
-        ...(copies === undefined ? [] : [`${copies}/${f.path}`]),
+        ...(copies === undefined ? [] : [`${copies}/${f.path.replaceAll("/", "_")}`]),
       ],
     })),
   );
@@ -77,6 +78,17 @@ const europe = "bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro sk sl e
 );
 
 export const speechModels: Readonly<Record<SpeechModelId, SpeechModel>> = {
+  "cohere-transcribe-2.0-nano": model(
+    "cohere-transcribe-2.0-nano",
+    COHERE_JOIN,
+    {
+      title: "Cohere Transcribe 2.0 Nano",
+      licence: "Apache-2.0",
+      languages: "ar de el en es fr it ja ko nl pl pt vi zh".split(" "),
+    },
+    ["cohere-transcribe-2.0-nano"],
+    "https://github.com/clockgrove/groveconvert/releases/download/models-cohere-transcribe-nano",
+  ),
   "parakeet-tdt-0.6b-v3": model(
     "parakeet-tdt-0.6b-v3",
     PARAKEET_JOIN,
@@ -93,7 +105,7 @@ export const speechModels: Readonly<Record<SpeechModelId, SpeechModel>> = {
   ),
 };
 
-export const defaultSpeechModel: SpeechModelId = "parakeet-tdt-0.6b-v3";
+export const defaultSpeechModel: SpeechModelId = "cohere-transcribe-2.0-nano";
 
 function find({ model = defaultSpeechModel, modelsDir }: ModelLocation): SpeechModel {
   if (typeof modelsDir !== "string" || modelsDir === "") {
@@ -208,7 +220,7 @@ async function download(
 /** Checks that the model's files are there. The model and its native packages load at the first transcription. */
 export async function loadTranscriber(
   options: ModelLocation & {
-    /** "auto" tries CUDA or DirectML first, and is the CPU on a Mac. "coreml" is for a Mac with Apple silicon. Default "auto". */
+    /** Nano always uses the CPU. For other models "auto" tries CUDA or DirectML first, and is the CPU on a Mac. "coreml" is for a Mac with Apple silicon. Default "auto". */
     device?: Device;
     /** Called when a model first runs, and again if it falls back. */
     onDevice?: (report: DeviceReport) => void;
@@ -221,6 +233,7 @@ export async function loadTranscriber(
     });
   }
   const chosen = find(options);
+  if (chosen.id === "cohere-transcribe-2.0-nano") checkCoherePlatform();
   const missing: string[] = [];
   for (const f of chosen.files) {
     const size = await stat(placeOf(modelsDir, f)).then(
@@ -243,6 +256,8 @@ export async function loadTranscriber(
     id: chosen.id,
     revision: chosen.revision,
   };
+  if (chosen.id === "cohere-transcribe-2.0-nano" && chosen.languages !== "many")
+    return loadCohere({ ...where, languages: chosen.languages });
   return chosen.languages === "many"
     ? loadWhisper(where)
     : loadParakeet({ ...where, languages: chosen.languages });
