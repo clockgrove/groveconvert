@@ -46,7 +46,7 @@ export interface WhisperEngine {
   transcribe(samples: Float32Array, language: string | undefined): Promise<Heard[]>;
   supportsLanguage?(code: string): Promise<boolean>;
   detectLanguage(samples: Float32Array, forTranscription?: boolean): Promise<string | undefined>;
-  /** False once the model runs on a processor that gets its arithmetic wrong. */
+  /** False once the model is loaded on a machine whose processor gets its arithmetic wrong. */
   exact?(): boolean;
 }
 
@@ -258,7 +258,8 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
     async (provider) => {
       const { env, pipeline } = await load();
       if (provider === "cuda") needCuda();
-      if (provider === "cpu") exact = await addsUp();
+      // With an accelerator too, the quantized decoder leaves these sums to the processor.
+      exact = await addsUp();
       env.allowRemoteModels = false;
       env.allowLocalModels = true;
       env.useBrowserCache = false;
