@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ConvertError } from "../errors.ts";
-import { loadCohere, COHERE_JOIN } from "./cohere.ts";
+import { checkCoherePlatform, COHERE_JOIN, loadCohere } from "./cohere.ts";
 import { type Device, type DeviceReport, devices } from "./device.ts";
 import files from "./model-files.json" with { type: "json" };
 import { loadParakeet, PARAKEET_JOIN } from "./parakeet.ts";
@@ -233,6 +233,7 @@ export async function loadTranscriber(
     });
   }
   const chosen = find(options);
+  if (chosen.id === "cohere-transcribe-2.0-nano") checkCoherePlatform();
   const missing: string[] = [];
   for (const f of chosen.files) {
     const size = await stat(placeOf(modelsDir, f)).then(

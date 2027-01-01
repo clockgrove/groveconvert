@@ -20,6 +20,7 @@ const modelsDir = process.env.GROVECONVERT_TEST_MODELS;
 const skip = modelsDir ? false : "set GROVECONVERT_TEST_MODELS to a folder with the speech models";
 const only = process.env.GROVECONVERT_TEST_MODEL;
 const models = (Object.keys(speechModels) as SpeechModelId[]).filter((m) => !only || m === only);
+if (only) assert.deepEqual(models, [only]);
 
 const words = (text: string) => text.toLowerCase().match(/[a-z']+/g) ?? [];
 const said = words(
@@ -64,6 +65,13 @@ for (const model of models) {
       ]);
       assert.equal(once.segments.length, 2);
       assert.deepEqual(once.warnings, []);
+      const unsupported = await transcribe({ path: speech }, { transcriber, language: "ru" });
+      assert.equal(unsupported.language, "ru");
+      assert.deepEqual(
+        unsupported.warnings.map((w) => w.code),
+        ["language_unsupported"],
+      );
+      assert.match(unsupported.warnings[0]?.message ?? "", /Parakeet.*Whisper/);
     }
 
     // The same words nine times over, so that they cross every window edge the model has.
@@ -81,7 +89,11 @@ for (const model of models) {
     const count = heard.filter((w) => w === "portrait").length;
     if (nano) {
       assert.equal(count, 9);
-      assert.deepEqual(heard, Array(9).fill(said).flat());
+      // The same recording gives both “any more” and “anymore” in different windows.
+      assert.deepEqual(
+        heard.flatMap((word) => (word === "anymore" ? ["any", "more"] : [word])),
+        Array(9).fill(said).flat(),
+      );
       assert.deepEqual(long.warnings, []);
     }
     if (long.warnings.some((w) => w.code === "speech_may_be_missing")) {

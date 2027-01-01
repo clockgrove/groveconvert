@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cohereTranscriber, sentences, tokenLogProbability } from "../../src/media/cohere.ts";
+import {
+  checkCoherePlatform,
+  cohereTranscriber,
+  sentences,
+  tokenLogProbability,
+} from "../../src/media/cohere.ts";
 import { defaultSpeechModel, speechModels } from "../../src/media.ts";
 
 const model = speechModels[defaultSpeechModel];
@@ -96,4 +101,13 @@ test("Nano warns for an unsupported hint or a majority of uncertain speech", asy
     );
     assert.match(result.warnings[0]?.message ?? "", /Parakeet.*Whisper/);
   }
+});
+
+test("Nano recommends Parakeet where ONNX Runtime has no build", () => {
+  assert.throws(() => checkCoherePlatform({ platform: "darwin", arch: "x64" }), {
+    code: "unavailable",
+    details: { reason: "platform_unsupported" },
+    message: /Parakeet/,
+  });
+  assert.doesNotThrow(() => checkCoherePlatform({ platform: "darwin", arch: "arm64" }));
 });

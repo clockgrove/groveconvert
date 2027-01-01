@@ -100,12 +100,14 @@ export function cohereTranscriber(
   };
 }
 
-export function loadCohere(options: LoadOptions & { languages: readonly string[] }): Transcriber {
-  const { modelsDir, id, onDevice } = options;
+export function checkCoherePlatform({
+  platform,
+  arch,
+}: Pick<NodeJS.Process, "platform" | "arch"> = process) {
   if (
     !(
-      (process.platform === "darwin" && process.arch === "arm64") ||
-      (["linux", "win32"].includes(process.platform) && ["x64", "arm64"].includes(process.arch))
+      (platform === "darwin" && arch === "arm64") ||
+      (["linux", "win32"].includes(platform) && ["x64", "arm64"].includes(arch))
     )
   ) {
     throw new ConvertError(
@@ -114,6 +116,10 @@ export function loadCohere(options: LoadOptions & { languages: readonly string[]
       { reason: "platform_unsupported" },
     );
   }
+}
+
+export function loadCohere(options: LoadOptions & { languages: readonly string[] }): Transcriber {
+  const { modelsDir, id, onDevice } = options;
   const run = modelSession(
     "cohere",
     "cpu",
