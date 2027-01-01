@@ -58,7 +58,7 @@ test("Nano streams nine repetitions and hears the cut sentence again from its st
       segments.push({ startS, endS: Math.min(length, startS + 8), text: whole ? "Once." : "On" });
     }
     consumed++;
-    return { segments, mean: -0.19 };
+    return { segments, count: 30, mean: -0.19 };
   });
   function* recording() {
     for (let i = 0; i < 9; i++) {
@@ -81,6 +81,7 @@ test("Nano warns for an unsupported hint or a majority of uncertain speech", asy
     const scores = [first, last, last];
     return cohereTranscriber(about, async () => ({
       segments: [{ text: "Speech.", startS: 0, endS: 5 }],
+      count: 12,
       mean: scores.shift() ?? 0,
     })).transcribe([audio(10), { ...audio(10), startS: 20 }, { ...audio(10), startS: 40 }], {
       language,
@@ -118,10 +119,84 @@ test("Nano replays the only sentence after a long silence when it crosses a wind
       samples.length === 30 * 16000
         ? [{ startS: 28, endS: 30, text: "Part" }]
         : [{ startS: 0, endS: 5, text: "Part two." }],
+    count: 12,
     mean: -0.01,
   }));
   const recording = audio(33);
   recording.samples.fill(0, 0, 28 * 16000);
   const result = await transcriber.transcribe(recording);
   assert.deepEqual(result.segments, [{ startS: 28, endS: 33, text: "Part two." }]);
+});
+
+test("Nano forwards supported hints on every window", async () => {
+  const hints: (string | undefined)[] = [];
+  const transcriber = cohereTranscriber(about, async (_, hint) => {
+    hints.push(hint);
+    return { segments: [], mean: 0, count: 0 };
+  });
+  await transcriber.transcribe(audio(35), { language: "de_DE" });
+  await transcriber.transcribe(audio(1), { language: "ru" });
+  await transcriber.transcribe(audio(1));
+  assert.deepEqual(hints, ["de", "de", undefined, undefined]);
+});
+
+test("Nano keeps embedded periods inside token timed sentences", () => {
+  for (const tokens of [
+    ["気温", "は", "3", ".", "5", "度", "です"],
+    ["気温", "は", "3", "5", "度", "です"],
+    ["见", "example", ".", "com"],
+  ]) {
+    const text = tokens[0] === "见" ? "见example.com。" : "気温は3.5度です。";
+    assert.deepEqual(
+      sentences({ text, chunks: tokens.map((text, i) => ({ text, timestamp: [i, i + 1] })) }),
+      [{ text, startS: 0, endS: tokens.length }],
+    );
+  }
+});
+
+test("Nano needs enough scores to warn on short speech", async () => {
+  const transcriber = cohereTranscriber(about, async () => ({
+    segments: [{ text: "Okay.", startS: 0, endS: 0.5 }],
+    mean: -0.25,
+    count: 3,
+  }));
+  assert.deepEqual((await transcriber.transcribe(audio(1))).warnings, []);
+  assert.equal(
+    (await transcriber.transcribe(audio(1), { language: "ru" })).warnings[0]?.code,
+    "language_unsupported",
+  );
+});
+
+test("Nano retries a sentence paused before the edge", async () => {
+  const transcriber = cohereTranscriber(about, async (samples) => ({
+    segments:
+      samples.length === 30 * 16000
+        ? [{ text: "When we got there,", startS: 21, endS: 29.2 }]
+        : [{ text: "When we got there, it was already dark.", startS: 0, endS: 12.2 }],
+    mean: 0,
+    count: 12,
+  }));
+  assert.deepEqual((await transcriber.transcribe(audio(35))).segments, [
+    { text: "When we got there, it was already dark.", startS: 21, endS: 33.2 },
+  ]);
+});
+
+test("Nano retries cut words across multiple full windows", async () => {
+  const windows: number[] = [];
+  const transcriber = cohereTranscriber(about, async (samples) => {
+    windows.push(samples.length / 16000);
+    const segments =
+      windows.length === 3
+        ? [{ text: "finally done.", startS: 0, endS: 12 }]
+        : [
+            { text: windows.length === 1 ? "We kept " : "talking until ", startS: 0, endS: 29 },
+            { text: windows.length === 1 ? "tal" : "fin", startS: 29, endS: 30 },
+          ];
+    return { segments, mean: 0, count: 30 };
+  });
+  const result = await transcriber.transcribe(audio(70));
+  assert.deepEqual(windows, [30, 30, 12]);
+  assert.deepEqual(result.segments, [
+    { text: "We kept talking until finally done.", startS: 0, endS: 70 },
+  ]);
 });

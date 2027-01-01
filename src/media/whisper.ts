@@ -68,18 +68,19 @@ export async function loadWhisper(options: LoadOptions): Promise<Transcriber> {
  * Both models hear 30 seconds at a time. A full window ends in the middle of speech, so what it heard last
  * is dropped and the next window starts there: every sentence is heard whole, at its place in the recording.
  */
-export async function transcribeWindows(
+export async function transcribeWindows<T extends Heard>(
   audio: AudioInput,
   {
     signal,
     onProgress,
-    retrySingle = false,
+    replay,
   }: {
     signal: AbortSignal | undefined;
     onProgress: TranscribeOptions["onProgress"];
-    retrySingle?: boolean;
+    /** Index of the first timed word to hear again, when word times are available. */
+    replay?: (words: T[], lengthS: number) => number | undefined;
   },
-  hear: (window: Float32Array) => Promise<Heard[]>,
+  hear: (window: Float32Array) => Promise<T[]>,
   kept?: (duration: number) => void,
 ) {
   const segments: TranscriptSegment[] = [];
@@ -103,10 +104,16 @@ export async function transcribeWindows(
         const last = heard.at(-1);
         if (more && last) {
           const cut = last.endS === undefined || last.endS > lengthS - 0.5;
-          // Speech that fills a window alone cannot be heard any better, so it stays.
-          if (cut && (retrySingle || heard.length > 1) && last.startS >= 1) {
-            heard.pop();
-            nextS = last.startS;
+          // Whisper can only replay a whole phrase. Nano can also retry individual words.
+          const retry = replay
+            ? replay(heard, lengthS)
+            : cut && heard.length > 1
+              ? heard.length - 1
+              : undefined;
+          const restart = retry === undefined ? undefined : heard[retry]?.startS;
+          if (retry !== undefined && restart !== undefined && restart >= 1) {
+            nextS = restart;
+            heard.splice(retry);
           } else if (!cut && (last.endS as number) > lengthS / 2) {
             // Speech may start again before the window ends, too close to its end to be heard.
             nextS = last.endS as number;
@@ -133,6 +140,8 @@ export async function transcribeWindows(
       runAt = 0;
     }
     for (let at = 0; at < piece.samples.length; ) {
+      // Wait for the next sample before treating an exactly full window as cut.
+      if (held.length === WINDOW) await work(false);
       const part = piece.samples.subarray(at, at + WINDOW - held.length);
       const joined = new Float32Array(held.length + part.length);
       joined.set(held);
@@ -140,7 +149,6 @@ export async function transcribeWindows(
       held = joined;
       audioS += part.length / SPEECH_RATE;
       at += part.length;
-      await work(false);
     }
   }
   await work(true);
