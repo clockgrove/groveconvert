@@ -73,7 +73,12 @@ export async function transcribeWindows(
   {
     signal,
     onProgress,
-  }: { signal: AbortSignal | undefined; onProgress: TranscribeOptions["onProgress"] },
+    retrySingle = false,
+  }: {
+    signal: AbortSignal | undefined;
+    onProgress: TranscribeOptions["onProgress"];
+    retrySingle?: boolean;
+  },
   hear: (window: Float32Array) => Promise<Heard[]>,
   kept?: (duration: number) => void,
 ) {
@@ -99,7 +104,7 @@ export async function transcribeWindows(
         if (more && last) {
           const cut = last.endS === undefined || last.endS > lengthS - 0.5;
           // Speech that fills a window alone cannot be heard any better, so it stays.
-          if (cut && heard.length > 1 && last.startS >= 1) {
+          if (cut && (retrySingle || heard.length > 1) && last.startS >= 1) {
             heard.pop();
             nextS = last.startS;
           } else if (!cut && (last.endS as number) > lengthS / 2) {

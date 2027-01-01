@@ -66,7 +66,7 @@ export function cohereTranscriber(
       let speechS = 0;
       const result = await transcribeWindows(
         audio,
-        { signal, onProgress },
+        { signal, onProgress, retrySingle: true },
         async (window) => {
           const { segments, mean } = await decode(window);
           // Even noisy English meetings scored at least -0.19 in the calibration clips.
@@ -134,7 +134,7 @@ export function loadCohere(options: LoadOptions & { languages: readonly string[]
           `Cohere Transcribe cannot run: ${peerProblem(transformersPeer) ?? "its package did not load"}`,
           { reason: "package_missing", install: transformersPeer.install },
         );
-      const { env, pipeline, LogitsProcessor } = library;
+      const { env, pipeline, LogitsProcessor, LogitsProcessorList } = library;
       env.allowRemoteModels = false;
       env.allowLocalModels = true;
       env.useBrowserCache = false;
@@ -153,9 +153,11 @@ export function loadCohere(options: LoadOptions & { languages: readonly string[]
             return logits;
           }
         }
+        const processors = new LogitsProcessorList();
+        processors.push(new Confidence());
         const output = await pipe(samples, {
           return_timestamps: "word",
-          logits_processor: [new Confidence()],
+          logits_processor: processors,
         });
         return { segments: sentences(output as Aligned), mean: count ? sum / count : 0 };
       };

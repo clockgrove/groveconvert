@@ -111,3 +111,17 @@ test("Nano recommends Parakeet where ONNX Runtime has no build", () => {
   });
   assert.doesNotThrow(() => checkCoherePlatform({ platform: "darwin", arch: "arm64" }));
 });
+
+test("Nano replays the only sentence after a long silence when it crosses a window", async () => {
+  const transcriber = cohereTranscriber(about, async (samples) => ({
+    segments:
+      samples.length === 30 * 16000
+        ? [{ startS: 28, endS: 30, text: "Part" }]
+        : [{ startS: 0, endS: 5, text: "Part two." }],
+    mean: -0.01,
+  }));
+  const recording = audio(33);
+  recording.samples.fill(0, 0, 28 * 16000);
+  const result = await transcriber.transcribe(recording);
+  assert.deepEqual(result.segments, [{ startS: 28, endS: 33, text: "Part two." }]);
+});

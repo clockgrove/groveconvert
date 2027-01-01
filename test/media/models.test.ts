@@ -30,9 +30,9 @@ test("every model file is pinned to a commit, a hash and a size", () => {
         first ?? "",
         /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\//,
       );
-      const tag =
+      const tag: string =
         id === defaultSpeechModel ? "models-cohere-transcribe-nano" : "models-parakeet-v3";
-      const copy = `https://github.com/clockgrove/groveconvert/releases/download/${tag}/${f.path.replaceAll("/", "_")}`;
+      const copy: string = `https://github.com/clockgrove/groveconvert/releases/download/${tag}/${f.path.replaceAll("/", "_")}`;
       assert.deepEqual(others, id === "whisper-large-v3-turbo" ? [] : [copy]);
     }
   }
