@@ -81,6 +81,7 @@ for (const model of models) {
     const count = heard.filter((w) => w === "portrait").length;
     if (nano) {
       assert.equal(count, 9);
+      assert.deepEqual(heard, Array(9).fill(said).flat());
       assert.deepEqual(long.warnings, []);
     }
     if (long.warnings.some((w) => w.code === "speech_may_be_missing")) {

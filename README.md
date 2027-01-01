@@ -137,8 +137,8 @@ for (const s of doc.segments) {
 
 ```console
 $ node transcribe.mjs phoebe.wav
-00:00:00–00:00:04 Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.
-00:00:05–00:00:07 It is certainly very like the old portrait.
+00:00:00–00:00:04 Well, I don't wish to see it any more," observed Phoebe, turning away her eyes.
+00:00:05–00:00:07 "It is certainly very like the old portrait."
 ```
 
 When you want only the words and their times, `transcribe` skips the document. Save this as `subtitles.mjs`, which writes an SRT file for a video or a recording:
@@ -161,12 +161,12 @@ for (const [i, s] of segments.entries()) {
 ```console
 $ node subtitles.mjs phoebe.wav
 1
-00:00:00,518 --> 00:00:04,278
-Well, I don't wish to see it any more, observed Phoebe, turning away her eyes.
+00:00:00,530 --> 00:00:04,440
+Well, I don't wish to see it any more," observed Phoebe, turning away her eyes.
 
 2
-00:00:05,062 --> 00:00:07,222
-It is certainly very like the old portrait.
+00:00:05,060 --> 00:00:07,080
+"It is certainly very like the old portrait."
 ```
 
 **What a video shows.** A transcript misses the slide that nobody reads aloud. `videoConverter` sends the video to a model that watches it, and returns each scene, its on-screen text and the speech, with times. [docs/hosted/video.md](docs/hosted/video.md) has the code.
