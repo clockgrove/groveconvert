@@ -100,6 +100,8 @@ Choose by language:
 
 Whisper sometimes leaves out capitals and punctuation, and it does not run on Intel Macs.
 
+On Windows x64, if `System32` contains `onnxruntime.dll`, use Node.js 26.1 or later with experimental FFI enabled (the default). This lets Parakeet and Whisper load the packaged ONNX Runtime before Windows can select its own copy.
+
 **Whisper can leave out speech on some x64 processors.** Without the VNNI instructions, as on AMD's EPYC 7763, a common server chip, its arithmetic overflows. In our tests there it kept 4 of 9 repeats of one sentence, and got 2.5% of the words wrong in 7 minutes of read English instead of 2.0%. The transcript then has the warning `speech_may_be_missing`. Where you see it, use Parakeet for the languages it knows.
 
 - `installSpeechModel({ model, modelsDir, onProgress, signal })` downloads what is missing from Hugging Face. When that cannot be reached, Parakeet's files come from [a release of this repository](https://github.com/clockgrove/groveconvert/releases/tag/models-parakeet-v3), which also has their licences. Each file is pinned to a commit and a SHA-256 hash, and one that does not match is deleted.

@@ -5,6 +5,7 @@ import { ConvertError } from "../errors.ts";
 import { loadPeer, peerProblem, transformersPeer } from "../peers.ts";
 import { type Device, modelSession, type OnDevice, pickProvider } from "./device.ts";
 import { languageCode } from "./language.ts";
+import { speechLoader } from "./onnx.ts";
 import {
   type AudioInput,
   SPEECH_RATE,
@@ -241,7 +242,7 @@ function transformersEngine({ modelsDir, id, device, onDevice }: LoadOptions): W
   const load = async () => {
     const library = await loadPeer(
       transformersPeer,
-      async () => import("@huggingface/transformers"),
+      speechLoader(async () => import("@huggingface/transformers")),
     );
     if (library) return library;
     throw new ConvertError(

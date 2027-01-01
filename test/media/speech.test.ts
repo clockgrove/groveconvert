@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { basename, dirname, join } from "node:path";
 import { cpus } from "node:os";
 import { test } from "node:test";
 import {
@@ -34,6 +36,20 @@ for (const model of models) {
     const devices: DeviceReport[] = [];
     const transcriber = await loadTranscriber({ ...where, onDevice: (d) => devices.push(d) });
     const once = await transcribe({ path: speech }, { transcriber });
+    if (process.platform === "win32" && process.arch === "x64") {
+      const require = createRequire(import.meta.url);
+      const runtime = createRequire(require.resolve("@huggingface/transformers")).resolve(
+        "onnxruntime-node",
+      );
+      const expected = join(dirname(runtime), "../bin/napi-v6/win32/x64/onnxruntime.dll");
+      const { sharedObjects } = process.report.getReport() as { sharedObjects: string[] };
+      assert.deepEqual(
+        sharedObjects
+          .filter((path) => basename(path).toLowerCase() === "onnxruntime.dll")
+          .map((path) => path.toLowerCase()),
+        [expected.toLowerCase()],
+      );
+    }
     console.log(JSON.stringify({ model, devices, segments: once.segments }));
     assert.deepEqual(words(once.segments.map((s) => s.text).join(" ")), said);
     const { languages } = speechModels[model];
