@@ -65,7 +65,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-26.04, macos-26, windows-2025]
-        model: [parakeet-tdt-0.6b-v3, whisper-large-v3-turbo]
+        model: [cohere-transcribe-2.0-nano, parakeet-tdt-0.6b-v3, whisper-large-v3-turbo]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60 # fetching Whisper alone can take half an hour
     env:
@@ -103,7 +103,7 @@ jobs:
         run: node --test test/media/speech.test.ts
 
       - name: Run the samples that use it
-        if: matrix.model == 'parakeet-tdt-0.6b-v3'
+        if: matrix.model == 'cohere-transcribe-2.0-nano'
         run: node --test test/readme.test.ts test/skills.test.ts test/long/readme.test.ts test/long/skills.test.ts
 
   corpus:
