@@ -22,12 +22,12 @@
 
 The default install has none of these, so add only what your job uses:
 
-| For                                              | Add                                                                                                                 |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Any file other than WAV                          | [FFmpeg](https://ffmpeg.org), from your system's packages. Pass its full path as `ffmpeg`; it is never searched for |
-| Speech in [Nano’s 14 languages](#speech-models) | Cohere Transcribe 2.0 Nano uses `@huggingface/transformers` and downloads 547 MB |
-| Other European languages covered by Parakeet | The Parakeet model: the package `sherpa-onnx-node`, and a 673 MB download by `installSpeechModel`                   |
-| Speech in any other language                     | The Whisper model: the package `@huggingface/transformers`, and a 2.99 GB download by `installSpeechModel`          |
+| For                                             | Add                                                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Any file other than WAV                         | [FFmpeg](https://ffmpeg.org), from your system's packages. Pass its full path as `ffmpeg`; it is never searched for |
+| Speech in [Nano’s 14 languages](#speech-models) | Cohere Transcribe 2.0 Nano uses `@huggingface/transformers` and downloads 547 MB                                    |
+| Other European languages covered by Parakeet    | The Parakeet model: the package `sherpa-onnx-node`, and a 673 MB download by `installSpeechModel`                   |
+| Speech in any other language                    | The Whisper model: the package `@huggingface/transformers`, and a 2.99 GB download by `installSpeechModel`          |
 
 | Speech in any language, with speaker names | A key for a [hosted service](#transcribe-with-a-hosted-service). The recording leaves your machine |
 
@@ -78,11 +78,11 @@ Times count from the start of the file. When a video's sound starts late, the se
 
 ## Speech models
 
-| `model`                             | Languages                     | Download | Package                     | Licence of the model |
-| ----------------------------------- | ----------------------------- | -------- | --------------------------- | -------------------- |
-| `cohere-transcribe-2.0-nano`, the default | 14 | 547 MB | `@huggingface/transformers` | Apache-2.0 |
-| `parakeet-tdt-0.6b-v3` | 25 European, English included | 673 MB   | `sherpa-onnx-node`          | CC-BY-4.0            |
-| `whisper-large-v3-turbo`            | Most                          | 2.99 GB  | `@huggingface/transformers` | MIT                  |
+| `model`                                   | Languages                     | Download | Package                     | Licence of the model |
+| ----------------------------------------- | ----------------------------- | -------- | --------------------------- | -------------------- |
+| `cohere-transcribe-2.0-nano`, the default | 14                            | 547 MB   | `@huggingface/transformers` | Apache-2.0           |
+| `parakeet-tdt-0.6b-v3`                    | 25 European, English included | 673 MB   | `sherpa-onnx-node`          | CC-BY-4.0            |
+| `whisper-large-v3-turbo`                  | Most                          | 2.99 GB  | `@huggingface/transformers` | MIT                  |
 
 Measured on 4 CPU cores with no accelerator:
 
@@ -656,7 +656,8 @@ export interface SpeechModelFile {
   urls: readonly string[];
 }
 
-export type SpeechModelId = "cohere-transcribe-2.0-nano" | "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
+export type SpeechModelId =
+  "cohere-transcribe-2.0-nano" | "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
 
 export declare const defaultSpeechModel: SpeechModelId;
 
