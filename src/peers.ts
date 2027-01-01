@@ -44,9 +44,9 @@ export const heifPeer: Peer = {
 /** Peers of the local speech models. */
 export const transformersPeer: Peer = {
   name: "@huggingface/transformers",
-  version: "^4.3.2",
+  version: "^4.4.0",
   converter: "transcription",
-  install: "npm install @huggingface/transformers@4.3.2",
+  install: "npm install @huggingface/transformers@4.4.0",
   manifest: "../package.json",
 };
 export const sherpaPeer: Peer = {

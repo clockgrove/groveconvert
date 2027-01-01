@@ -211,7 +211,7 @@ test("the default install of the packed tarball is measured, permissive and scri
     assert.ok(converters.includes("liteparse"));
     assert.deepEqual(missing, []);
     assert.deepEqual(segments, [{ startS: 1, endS: 2, text: "It's" }]);
-    assert.equal(model, "parakeet-tdt-0.6b-v3");
+    assert.equal(model, "cohere-transcribe-2.0-nano");
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

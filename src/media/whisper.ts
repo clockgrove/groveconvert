@@ -11,6 +11,7 @@ import {
   SPEECH_RATE,
   speechPieces,
   type Transcriber,
+  type TranscribeOptions,
   type TranscriptSegment,
   type TranscriptWarning,
 } from "./transcript.ts";
@@ -64,9 +65,83 @@ export async function loadWhisper(options: LoadOptions): Promise<Transcriber> {
 }
 
 /**
- * Whisper hears 30 seconds at a time. A full window ends in the middle of speech, so what it heard last
+ * Both models hear 30 seconds at a time. A full window ends in the middle of speech, so what it heard last
  * is dropped and the next window starts there: every sentence is heard whole, at its place in the recording.
  */
+export async function transcribeWindows(
+  audio: AudioInput,
+  {
+    signal,
+    onProgress,
+  }: { signal: AbortSignal | undefined; onProgress: TranscribeOptions["onProgress"] },
+  hear: (window: Float32Array) => Promise<Heard[]>,
+  kept?: (duration: number) => void,
+) {
+  const segments: TranscriptSegment[] = [];
+  let audioS = 0;
+  /** The audio not yet transcribed, and where it starts. */
+  let held: Float32Array = new Float32Array(0);
+  let runS = 0;
+  let runAt = 0;
+
+  /** Transcribes the held audio as far as whole windows go, or to its end. */
+  const work = async (toEnd: boolean) => {
+    while (held.length >= WINDOW || (toEnd && held.length > 0)) {
+      signal?.throwIfAborted();
+      const window = held.subarray(0, WINDOW);
+      const more = held.length > WINDOW || !toEnd;
+      const windowS = runS + runAt / SPEECH_RATE;
+      const lengthS = window.length / SPEECH_RATE;
+      let nextS = lengthS;
+      if (!quiet(window)) {
+        const heard = (await hear(window)).filter((h) => h.text !== "");
+        const last = heard.at(-1);
+        if (more && last) {
+          const cut = last.endS === undefined || last.endS > lengthS - 0.5;
+          // Speech that fills a window alone cannot be heard any better, so it stays.
+          if (cut && heard.length > 1 && last.startS >= 1) {
+            heard.pop();
+            nextS = last.startS;
+          } else if (!cut && (last.endS as number) > lengthS / 2) {
+            // Speech may start again before the window ends, too close to its end to be heard.
+            nextS = last.endS as number;
+          }
+        }
+        for (const h of heard) {
+          const startS = Math.min(Math.max(h.startS, 0), nextS);
+          const endS = Math.min(Math.max(h.endS ?? nextS, startS), nextS);
+          segments.push({ startS: windowS + startS, endS: windowS + endS, text: h.text });
+          kept?.(endS - startS);
+        }
+      }
+      const next = Math.min(window.length, Math.round(nextS * SPEECH_RATE));
+      held = held.slice(next);
+      runAt += next;
+      onProgress?.({ audioS: audioS - held.length / SPEECH_RATE });
+    }
+  };
+
+  for await (const piece of speechPieces(audio, signal)) {
+    if (piece.starts !== undefined) {
+      await work(true);
+      runS = piece.starts;
+      runAt = 0;
+    }
+    for (let at = 0; at < piece.samples.length; ) {
+      const part = piece.samples.subarray(at, at + WINDOW - held.length);
+      const joined = new Float32Array(held.length + part.length);
+      joined.set(held);
+      joined.set(part, held.length);
+      held = joined;
+      audioS += part.length / SPEECH_RATE;
+      at += part.length;
+      await work(false);
+    }
+  }
+  await work(true);
+  return { segments, audioS };
+}
+
 export function whisperTranscriber(
   { id, revision }: Pick<LoadOptions, "id" | "revision">,
   engine: WhisperEngine,
@@ -77,83 +152,33 @@ export function whisperTranscriber(
     paid: false,
     leavesMachine: false,
     async transcribe(audio, { language: given, signal, onProgress } = {}) {
-      const segments: TranscriptSegment[] = [];
       const warnings: TranscriptWarning[] = [];
       const asked = languageCode(given);
       // Transformers.js uses the old Javanese code.
       let language = asked === "jv" ? "jw" : asked;
       let checked = false;
-      let audioS = 0;
-      /** The audio not yet transcribed, and where it starts. */
-      let held: Float32Array = new Float32Array(0);
-      let runS = 0;
-      let runAt = 0;
-
-      /** Transcribes the held audio as far as whole windows go, or to its end. */
-      const work = async (toEnd: boolean) => {
-        while (held.length >= WINDOW || (toEnd && held.length > 0)) {
-          signal?.throwIfAborted();
-          const window = held.subarray(0, WINDOW);
-          const more = held.length > WINDOW || !toEnd;
-          const windowS = runS + runAt / SPEECH_RATE;
-          const lengthS = window.length / SPEECH_RATE;
-          let nextS = lengthS;
-          if (!quiet(window)) {
-            if (!checked) {
-              checked = true;
-              if (
-                language &&
-                (!decoderAccepts(language) || (await engine.supportsLanguage?.(language)) === false)
-              ) {
-                warnings.push({
-                  code: "language_unsupported",
-                  message: `${id} cannot transcribe with language "${asked}", so it detects the language instead.`,
-                });
-                language = undefined;
-              }
-            }
-            language ??= await engine.detectLanguage(window, true);
-            signal?.throwIfAborted();
-            const heard = (await engine.transcribe(window, language)).filter((h) => h.text !== "");
-            const last = heard.at(-1);
-            if (more && last) {
-              const cut = last.endS === undefined || last.endS > lengthS - 0.5;
-              // Speech that fills a window alone cannot be heard any better, so it stays.
-              if (cut && heard.length > 1 && last.startS >= 1) {
-                heard.pop();
-                nextS = last.startS;
-              } else if (!cut && (last.endS as number) > lengthS / 2) {
-                // Speech may start again before the window ends, too close to its end to be heard.
-                nextS = last.endS as number;
-              }
-            }
-            for (const h of heard) {
-              const startS = Math.min(Math.max(h.startS, 0), nextS);
-              const endS = Math.min(Math.max(h.endS ?? nextS, startS), nextS);
-              segments.push({ startS: windowS + startS, endS: windowS + endS, text: h.text });
+      const { segments, audioS } = await transcribeWindows(
+        audio,
+        { signal, onProgress },
+        async (window) => {
+          if (!checked) {
+            checked = true;
+            if (
+              language &&
+              (!decoderAccepts(language) || (await engine.supportsLanguage?.(language)) === false)
+            ) {
+              warnings.push({
+                code: "language_unsupported",
+                message: `${id} cannot transcribe with language "${asked}", so it detects the language instead.`,
+              });
+              language = undefined;
             }
           }
-          const next = Math.min(window.length, Math.round(nextS * SPEECH_RATE));
-          held = held.slice(next);
-          runAt += next;
-          onProgress?.({ audioS: audioS - held.length / SPEECH_RATE });
-        }
-      };
-
-      for await (const piece of speechPieces(audio, signal)) {
-        if (piece.starts !== undefined) {
-          await work(true);
-          runS = piece.starts;
-          runAt = 0;
-        }
-        const joined = new Float32Array(held.length + piece.samples.length);
-        joined.set(held);
-        joined.set(piece.samples, held.length);
-        held = joined;
-        audioS += piece.samples.length / SPEECH_RATE;
-        await work(false);
-      }
-      await work(true);
+          language ??= await engine.detectLanguage(window, true);
+          signal?.throwIfAborted();
+          return engine.transcribe(window, language);
+        },
+      );
       if (segments.length > 0 && engine.exact?.() === false) {
         warnings.push({
           code: "speech_may_be_missing",

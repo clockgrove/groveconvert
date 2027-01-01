@@ -1,4 +1,70 @@
 {
+  "cohere-transcribe-2.0-nano": {
+    "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+    "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+    "files": [
+      {
+        "path": "config.json",
+        "sha256": "4d9f603b73edac55973388bf1bbca680b5d1b9f10a600c894cfb928afef840d6",
+        "bytes": 2312
+      },
+      {
+        "path": "generation_config.json",
+        "sha256": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4",
+        "bytes": 250
+      },
+      {
+        "path": "preprocessor_config.json",
+        "sha256": "e4ba22a863a955dedbb99f1aa6ef3e662b38ba9392c331f3827eb9921ab0a2f1",
+        "bytes": 393
+      },
+      {
+        "path": "processor_config.json",
+        "sha256": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773",
+        "bytes": 1187
+      },
+      {
+        "path": "tokenizer.json",
+        "sha256": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5",
+        "bytes": 1816684
+      },
+      {
+        "path": "tokenizer_config.json",
+        "sha256": "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3",
+        "bytes": 4238
+      },
+      {
+        "path": "alignment_tokenizer/tokenizer.json",
+        "sha256": "408e25243b93fe1e1bf62eb77bc2dece0e969f2a9175d95b0b0ba98aaea40801",
+        "bytes": 1640211
+      },
+      {
+        "path": "alignment_tokenizer/tokenizer_config.json",
+        "sha256": "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68",
+        "bytes": 269
+      },
+      {
+        "path": "onnx/decoder_model_merged_q4.onnx",
+        "sha256": "4cfefda868de8c21a6dc61f1b02866fa9a6a2a6adc665f3fa2ed7d7d4aae2a87",
+        "bytes": 231730
+      },
+      {
+        "path": "onnx/decoder_model_merged_q4.onnx_data",
+        "sha256": "f16753ba8f7be5743b85430768d2f956aee6cf88bd16ca858e2234488a385a67",
+        "bytes": 119590912
+      },
+      {
+        "path": "onnx/encoder_model_q4.onnx",
+        "sha256": "785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030",
+        "bytes": 963817
+      },
+      {
+        "path": "onnx/encoder_model_q4.onnx_data",
+        "sha256": "455bd3e0856f847048a851f46bdbd1ae1b4e270ba2b1f0e9268bfc94a5e4cfaa",
+        "bytes": 423022036
+      }
+    ]
+  },
   "whisper-large-v3-turbo": {
     "repo": "onnx-community/whisper-large-v3-turbo",
     "revision": "360ebcde2559d60bb474678be3c1de9ef347d01a",

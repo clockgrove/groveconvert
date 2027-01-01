@@ -14,7 +14,8 @@ import { mediaFolder } from "../support/media.ts";
 const { dir } = mediaFolder();
 
 test("every model file is pinned to a commit, a hash and a size", () => {
-  assert.ok(speechModels[defaultSpeechModel]);
+  assert.equal(defaultSpeechModel, "cohere-transcribe-2.0-nano");
+  assert.equal(speechModels[defaultSpeechModel].bytes, 547274039);
   for (const [id, model] of Object.entries(speechModels)) {
     assert.equal(model.id, id);
     assert.equal(
@@ -29,8 +30,10 @@ test("every model file is pinned to a commit, a hash and a size", () => {
         first ?? "",
         /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\//,
       );
-      const copy = `https://github.com/clockgrove/groveconvert/releases/download/models-parakeet-v3/${f.path}`;
-      assert.deepEqual(others, id === defaultSpeechModel ? [copy] : []);
+      const tag =
+        id === defaultSpeechModel ? "models-cohere-transcribe-nano" : "models-parakeet-v3";
+      const copy = `https://github.com/clockgrove/groveconvert/releases/download/${tag}/${f.path.replaceAll("/", "_")}`;
+      assert.deepEqual(others, id === "whisper-large-v3-turbo" ? [] : [copy]);
     }
   }
 });
