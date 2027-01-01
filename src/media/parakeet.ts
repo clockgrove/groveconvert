@@ -6,6 +6,7 @@ import { ConvertError } from "../errors.ts";
 import { loadPeer, peerProblem, sherpaPeer } from "../peers.ts";
 import { type Device, modelSession, type Provider, pickProvider } from "./device.ts";
 import { languageCode } from "./language.ts";
+import { speechLoader } from "./onnx.ts";
 import {
   SPEECH_RATE,
   speechPieces,
@@ -200,7 +201,10 @@ function sherpaProvider(provider: Provider): string {
 }
 
 async function loadSherpa(): Promise<Sherpa> {
-  const library = await loadPeer(sherpaPeer, async () => require(sherpaPeer.name) as Sherpa);
+  const library = await loadPeer(
+    sherpaPeer,
+    speechLoader(async () => require(sherpaPeer.name) as Sherpa),
+  );
   if (library) return library;
   throw new ConvertError(
     "unavailable",
