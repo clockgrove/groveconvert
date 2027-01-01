@@ -25,7 +25,8 @@ The default install has none of these, so add only what your job uses:
 | For                                              | Add                                                                                                                 |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | Any file other than WAV                          | [FFmpeg](https://ffmpeg.org), from your system's packages. Pass its full path as `ffmpeg`; it is never searched for |
-| Speech in English or 24 other European languages | The Parakeet model: the package `sherpa-onnx-node`, and a 673 MB download by `installSpeechModel`                   |
+| Speech in [Nano’s 14 languages](#speech-models) | Cohere Transcribe 2.0 Nano uses `@huggingface/transformers` and downloads 547 MB |
+| Other European languages covered by Parakeet | The Parakeet model: the package `sherpa-onnx-node`, and a 673 MB download by `installSpeechModel`                   |
 | Speech in any other language                     | The Whisper model: the package `@huggingface/transformers`, and a 2.99 GB download by `installSpeechModel`          |
 
 | Speech in any language, with speaker names | A key for a [hosted service](#transcribe-with-a-hosted-service). The recording leaves your machine |
@@ -34,7 +35,7 @@ For speech on your machine, install one of the two packages. The examples take F
 
 ```sh
 npm install sherpa-onnx-node@2.0.4            # Parakeet
-npm install @huggingface/transformers@4.3.2   # Whisper
+npm install @huggingface/transformers@4.4.0   # Nano and Whisper
 export FFMPEG=$(command -v ffmpeg)
 ```
 
@@ -71,7 +72,7 @@ When [a hosted service](#transcribe-with-a-hosted-service) transcribes, only the
 
 `transcribe(source, { transcriber, ffmpeg, language, onProgress, signal, timeoutMs, maxBytes })` returns `{ segments, language, audioS, warnings }`. Segment text is plain text, not Markdown. `timeoutMs` here covers FFmpeg, or the reply of a hosted service; stop a local model with `signal`.
 
-For built-in speech transcribers, `language` accepts a code, a tag with hyphens or underscores, or an English name with a two-letter code. For example, `eng`, `english` and `en` all mean English. With `language: "pt_BR"`, Deepgram gets `pt-BR` and ElevenLabs gets `pt` directly or through a gateway. AssemblyAI has regional codes for US, Australian and British English. Parakeet and Whisper use the language code. For example, `Romanian` gives both models `ro`. Whisper also accepts its own `jw` for Javanese, and the result says `jv`, as with every other service. If Whisper cannot use a hint such as `Cantonese` (`yue`), it warns and detects a language it can use. Unsupported-language warnings quote the code when known. Parakeet also warns for an unrecognized name.
+For built-in speech transcribers, `language` accepts a code, a tag with hyphens or underscores, or an English name with a two-letter code. For example, `eng`, `english` and `en` all mean English. With `language: "pt_BR"`, Deepgram gets `pt-BR` and ElevenLabs gets `pt` directly or through a gateway. AssemblyAI has regional codes for US, Australian and British English. Local models use the language code. For example, `Romanian` gives them `ro`. Whisper also accepts its own `jw` for Javanese, and the result says `jv`, as with every other service. If Whisper cannot use a hint such as `Cantonese` (`yue`), it warns and detects a language it can use. Unsupported-language warnings quote the code when known. Nano and Parakeet also warn for an unrecognized name.
 
 Times count from the start of the file. When a video's sound starts late, the segments do too, so they match what a player shows.
 
@@ -79,7 +80,8 @@ Times count from the start of the file. When a video's sound starts late, the se
 
 | `model`                             | Languages                     | Download | Package                     | Licence of the model |
 | ----------------------------------- | ----------------------------- | -------- | --------------------------- | -------------------- |
-| `parakeet-tdt-0.6b-v3`, the default | 25 European, English included | 673 MB   | `sherpa-onnx-node`          | CC-BY-4.0            |
+| `cohere-transcribe-2.0-nano`, the default | 14 | 547 MB | `@huggingface/transformers` | Apache-2.0 |
+| `parakeet-tdt-0.6b-v3` | 25 European, English included | 673 MB   | `sherpa-onnx-node`          | CC-BY-4.0            |
 | `whisper-large-v3-turbo`            | Most                          | 2.99 GB  | `@huggingface/transformers` | MIT                  |
 
 Measured on 4 CPU cores with no accelerator:
@@ -93,22 +95,24 @@ The meetings are 5 minutes of [AMI](https://groups.inf.ed.ac.uk/ami/corpus/), an
 
 Choose by language:
 
-- **English:** the default, `parakeet-tdt-0.6b-v3`.
-- **Another European language:** the same model. It transcribes Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. It does not say which one it heard, so the result has a `language` only when you pass one.
-- **Any other language, such as Japanese or Arabic:** name `whisper-large-v3-turbo`, which detects the language. Parakeet writes wrong text for these. It warns with `language_unsupported` when it was unsure of most words, but it can miss one.
+- Use the default, **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, 547 MB), for Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. Prefer Nano even when Parakeet also knows the language.
+- Choose `parakeet-tdt-0.6b-v3` for Bulgarian, Croatian, Czech, Danish, Estonian, Finnish, Hungarian, Latvian, Lithuanian, Maltese, Romanian, Russian, Slovak, Slovenian, Swedish and Ukrainian.
+- For other languages use `whisper-large-v3-turbo`, which detects the language.
 - **The best accuracy, or speaker names:** a [hosted service](#transcribe-with-a-hosted-service).
 
-Whisper sometimes leaves out capitals and punctuation, and it does not run on Intel Macs.
+Nano and Parakeet do not identify the language. Pass `language` to include it in the transcript. Nano warns with `language_unsupported` for an unsupported hint or low confidence over most of the speech. Check the language before relying on the text, since the warning can miss a mismatch.
 
-On Windows x64, if `System32` contains `onnxruntime.dll`, use Node.js 26.1 or later with experimental FFI enabled (the default). This lets Parakeet and Whisper load the packaged ONNX Runtime before Windows can select its own copy.
+Whisper sometimes leaves out capitals and punctuation. On Intel Macs, use Parakeet for the languages it supports because Nano and Whisper lack a runtime build.
 
-**Whisper can leave out speech on some x64 processors.** Without the VNNI instructions, as on AMD's EPYC 7763, a common server chip, its arithmetic overflows. In our tests there it kept 4 of 9 repeats of one sentence, and got 2.5% of the words wrong in 7 minutes of read English instead of 2.0%. The transcript then has the warning `speech_may_be_missing`. Where you see it, use Parakeet for the languages it knows.
+On Windows x64, if `System32` contains `onnxruntime.dll`, use Node.js 26.1 or later with experimental FFI enabled (the default). This lets all three models load the packaged ONNX Runtime before Windows can select its own copy.
 
-- `installSpeechModel({ model, modelsDir, onProgress, signal })` downloads what is missing from Hugging Face. When that cannot be reached, Parakeet's files come from [a release of this repository](https://github.com/clockgrove/groveconvert/releases/tag/models-parakeet-v3), which also has their licences. Each file is pinned to a commit and a SHA-256 hash, and one that does not match is deleted.
-- `loadTranscriber({ model, modelsDir, device, onDevice })` checks that the files are there and returns a transcriber. The model loads at its first use and stays in memory, so load one transcriber and use it for every file. With `device: "auto"`, the default, it tries CUDA on Linux and DirectML on Windows, and falls back to the CPU; `onDevice` says which one ran. On a Mac it uses the CPU, because Core ML was slower for both models on the Apple silicon virtual machines we timed. A Mac of your own may differ: try `device: "coreml"`.
+**Whisper can leave out speech on some x64 processors.** Without the VNNI instructions, as on AMD's EPYC 7763, a common server chip, its arithmetic overflows. In our tests there it kept 4 of 9 repeats of one sentence, and got 2.5% of the words wrong in 7 minutes of read English instead of 2.0%. The transcript then has the warning `speech_may_be_missing`. Where you see it, prefer Nano, then Parakeet for other languages it knows.
+
+- `installSpeechModel({ model, modelsDir, onProgress, signal })` downloads what is missing from Hugging Face. When that cannot be reached, [Nano](https://github.com/clockgrove/groveconvert/releases/tag/models-cohere-transcribe-nano) and [Parakeet](https://github.com/clockgrove/groveconvert/releases/tag/models-parakeet-v3) come from releases of this repository. Each file is pinned to a commit and a SHA-256 hash, and one that does not match is deleted.
+- `loadTranscriber({ model, modelsDir, device, onDevice })` checks that the files are there and returns a transcriber. The model loads at its first use and stays in memory, so load one transcriber and use it for every file. Nano always runs on the CPU and reports it through `onDevice`. With `device: "auto"`, the default, each other model tries CUDA on Linux and DirectML on Windows, and falls back to the CPU; `onDevice` says which one ran. On a Mac it uses the CPU, because Core ML was slower for both models on the Apple silicon virtual machines we timed. A Mac of your own may differ: try `device: "coreml"`.
 - `speechModelInstalled({ model, modelsDir })` checks every hash. `speechModels` lists each model's files, size, licence and `revision`.
 
-Long recordings are not cut at fixed times. Whisper hears 30 seconds at once, and a sentence that a window cuts off is heard again, whole, in the next one. Parakeet hears one stretch of speech at a time, found by the Silero voice detector.
+Long recordings are not cut at fixed times. Nano and Whisper hear 30 seconds at once, and a sentence that a window cuts off is heard again, whole, in the next one. Parakeet hears one stretch of speech at a time, found by the Silero voice detector.
 
 ## Read captions
 
@@ -430,7 +434,7 @@ These functions throw the same [`ConvertError`](api.md#errors) as `convert`. `de
 
 A hosted service adds `credential_missing`, `service_failed` and `request_refused`; [recipes.md](recipes.md#what-goes-wrong) lists them. ElevenLabs gives `credential_rejected` for a key without the Speech to Text permission too, and the message says so. AssemblyAI, Deepgram, OpenRouter, the Vercel AI Gateway and the Cloudflare AI Gateway give `over_quota` for a spent account or a rate limit, with `retryAfterS` when the service says how long to wait, and `too_large` for a file over the service's limit. ElevenLabs gives `unavailable` with `no_zero_retention` when `retention: "zero"` is not open to the account; nothing is sent again under other terms. A video with no sound gives the warning `no_audio` when `ffmpeg` is passed, and `request_refused` without it, because the service calls it damaged.
 
-`transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed or the Vercel AI Gateway has no way to send it to the model's provider, or when Parakeet was unsure of most words and so probably does not know the language it heard.
+`transcribe` gives warnings rather than errors for three cases: `no_audio`, when a file has no sound and the transcript is empty; `speech_may_be_missing`, when Whisper ran on a [processor where it can leave out speech](#speech-models); and `language_unsupported`, when the model does not know the language you passed or the Vercel AI Gateway has no way to send it to the model's provider, when Nano was unsure of most speech, or when Parakeet was unsure of most words and so probably does not know the language it heard.
 
 ## Public declarations
 
@@ -617,7 +621,7 @@ export declare function transcribe(
 ): Promise<Transcript>;
 
 export interface DeviceReport {
-  component: "whisper" | "parakeet" | "silero";
+  component: "cohere" | "whisper" | "parakeet" | "silero";
   provider: Provider;
   verified: boolean;
   fallback: boolean;
@@ -652,7 +656,7 @@ export interface SpeechModelFile {
   urls: readonly string[];
 }
 
-export type SpeechModelId = "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
+export type SpeechModelId = "cohere-transcribe-2.0-nano" | "parakeet-tdt-0.6b-v3" | "whisper-large-v3-turbo";
 
 export declare const defaultSpeechModel: SpeechModelId;
 

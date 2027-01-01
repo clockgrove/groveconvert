@@ -95,17 +95,17 @@ The type comes from the file's bytes. The file name only tells text formats apar
 
 ## Audio and video
 
-Speech is transcribed on your machine by a model that you add. This one is for English:
+Speech is transcribed on your machine by a model that you add. For the default model, install Transformers.js and download a sample recording.
 
 ```sh
-npm install @clockgrove/groveconvert sherpa-onnx-node@2.0.4
+npm install @clockgrove/groveconvert @huggingface/transformers@4.4.0
 export FFMPEG=$(command -v ffmpeg)   # reads every type but WAV; install it from your system's packages
 curl -fLO https://raw.githubusercontent.com/clockgrove/groveconvert/main/test/fixtures/speech/phoebe.wav
 ```
 
-**Speech is taken to be English unless you choose another model.** The default, Parakeet v3, is meant for English and also transcribes 24 other European languages: Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. For any other language, such as Japanese or Arabic, install `@huggingface/transformers@4.3.2` and name Whisper, a 2.99 GB download: `const speech = { model: "whisper-large-v3-turbo", modelsDir: "models" };`.
+Use the default, **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, 547 MB), for Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. Prefer Nano even when Parakeet also knows the language.
 
-Without that, Parakeet writes wrong text for those languages. It usually adds the warning `language_unsupported`, but it can miss one, so check `warnings` and do not rely on it.
+For Bulgarian, Croatian, Czech, Danish, Estonian, Finnish, Hungarian, Latvian, Lithuanian, Maltese, Romanian, Russian, Slovak, Slovenian, Swedish and Ukrainian, run `npm install sherpa-onnx-node@2.0.4` and set `model: "parakeet-tdt-0.6b-v3"` (673 MB). For the rest, set `model: "whisper-large-v3-turbo"` (2.99 GB). Whisper uses the same package as Nano, `npm install @huggingface/transformers@4.4.0`. Pass the same model to installation and loading. Check for `language_unsupported` since unsupported speech can produce plausible but incorrect text.
 
 Save this as `transcribe.mjs`. It turns a recording into the same document as any other file, so `chunk`, `cite` and your search code need no change:
 
@@ -118,8 +118,8 @@ import {
   transcriptionConverter,
 } from "@clockgrove/groveconvert/media";
 
-const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
-await installSpeechModel(speech); // downloads 673 MB the first time, then does nothing
+const speech = { modelsDir: "models" };
+await installSpeechModel(speech); // downloads 547 MB the first time, then does nothing
 const transcriber = await loadTranscriber(speech);
 const recordings = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
 
@@ -146,7 +146,7 @@ When you want only the words and their times, `transcribe` skips the document. S
 ```js
 import { installSpeechModel, loadTranscriber, transcribe } from "@clockgrove/groveconvert/media";
 
-const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
+const speech = { modelsDir: "models" };
 await installSpeechModel(speech);
 const transcriber = await loadTranscriber(speech);
 const source = { path: process.argv[2] };
@@ -171,7 +171,7 @@ It is certainly very like the old portrait.
 
 **What a video shows.** A transcript misses the slide that nobody reads aloud. `videoConverter` sends the video to a model that watches it, and returns each scene, its on-screen text and the speech, with times. [docs/hosted/video.md](docs/hosted/video.md) has the code.
 
-[docs/media.md](docs/media.md) compares the two, and shows how to trim silence, take frames from a video and plug in your own model.
+[docs/media.md](docs/media.md) compares the speech models, and shows how to trim silence, take frames from a video and plug in your own model.
 
 **In the cloud instead.** `elevenLabsTranscriber` needs a key and no model, takes the same files, tells the speakers apart and costs $0.20 an hour. `assemblyAiTranscriber` and `deepgramTranscriber` need only a key too, and `openRouterTranscriber`, `vercelAiGatewayTranscriber` and `cloudflareAiGatewayTranscriber` need a key and a model you choose (the last also an account id). In `transcribe.mjs`, replace the two lines that load the model with `const transcriber = elevenLabsTranscriber({ keyEnv: "ELEVENLABS_API_KEY" });` and add `converter: "transcription"` to the options. [docs/media.md](docs/media.md#transcribe-with-a-hosted-service) has the whole script, and [a wrapper for any other speech API](docs/media.md#use-your-own-transcriber) in about 40 lines.
 

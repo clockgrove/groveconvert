@@ -16,16 +16,17 @@ Three things are not in the default install. Tell the user the download size bef
 
 | Model                               | Languages                     | Package                                       | Download | Choose it for                            |
 | ----------------------------------- | ----------------------------- | --------------------------------------------- | -------- | ---------------------------------------- |
-| `parakeet-tdt-0.6b-v3`, the default | 25 European, English included | `npm install sherpa-onnx-node@2.0.4`          | 673 MB   | English and other European languages     |
-| `whisper-large-v3-turbo`            | Most                          | `npm install @huggingface/transformers@4.3.2` | 2.99 GB  | Any other language; needs 5 GB of memory |
+| `cohere-transcribe-2.0-nano`, the default | 14 | `npm install @huggingface/transformers@4.4.0` | 547 MB | All 14, including English |
+| `parakeet-tdt-0.6b-v3` | 25 European, English included | `npm install sherpa-onnx-node@2.0.4`          | 673 MB   | Other supported European languages     |
+| `whisper-large-v3-turbo`            | Most                          | `npm install @huggingface/transformers@4.4.0` | 2.99 GB  | Any other language; needs 5 GB of memory |
 
 3. **The model's files**, which `installSpeechModel` downloads once into the folder you choose. Keep that folder out of Git.
 
-On Windows x64, if `System32` contains `onnxruntime.dll`, use Node.js 26.1 or later with experimental FFI enabled (the default). This lets Parakeet and Whisper load the packaged ONNX Runtime before Windows can select its own copy.
+On Windows x64, if `System32` contains `onnxruntime.dll`, use Node.js 26.1 or later with experimental FFI enabled (the default). This lets all three models load the packaged ONNX Runtime before Windows can select its own copy.
 
-**Know the language before you choose.** The default is meant for English and also covers Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. For any other language, such as Japanese or Arabic, name Whisper: `{ model: "whisper-large-v3-turbo", modelsDir: "models" }`. Parakeet writes wrong text for those languages and may not warn, so ask the user when you are not sure. It does not report the language it heard: pass `language` when you know it.
+Use the default, **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, 547 MB), for Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. Prefer Nano even when Parakeet also knows the language. Choose Parakeet for Bulgarian, Croatian, Czech, Danish, Estonian, Finnish, Hungarian, Latvian, Lithuanian, Maltese, Romanian, Russian, Slovak, Slovenian, Swedish and Ukrainian. Choose Whisper for the rest. Nano runs on the CPU. Neither Nano nor Parakeet identifies the language, so pass `language` when known.
 
-For English, `transcriptionConverter({ transcriber, language: "eng" })` gives Parakeet and Whisper the same code as `"english"` or `"en"`. Parakeet accepts `"Romanian"` as `"ro"` and warns for unsupported or unrecognized languages. Javanese is `"jv"` in every result, from Whisper too. If it cannot use a hint such as `"yue"`, it warns and detects a supported language.
+For English, `transcriptionConverter({ transcriber, language: "eng" })` gives all three models the same code as `"english"` or `"en"`. Parakeet accepts `"Romanian"` as `"ro"` and warns for unsupported or unrecognized languages. Javanese is `"jv"` in every result, from Whisper too. If it cannot use a hint such as `"yue"`, it warns and detects a supported language.
 
 ## Transcribe to a document
 
@@ -39,7 +40,7 @@ import {
   transcriptionConverter,
 } from "@clockgrove/groveconvert/media";
 
-const speech = { model: "parakeet-tdt-0.6b-v3", modelsDir: "models" };
+const speech = { modelsDir: "models" };
 await installSpeechModel(speech); // does nothing when the files are there
 const transcriber = await loadTranscriber(speech); // load once, use for every file
 const recordings = transcriptionConverter({ transcriber, ffmpeg: process.env.FFMPEG });
@@ -79,9 +80,9 @@ A frame is a picture; nothing here says what it shows. For that, use the `grovec
 | `unavailable`: `ffmpeg_missing`, `ffmpeg_not_started` | Pass FFmpeg's full path                                         |
 | `unavailable`: `model_missing`                        | Call `installSpeechModel` with the same `model` and `modelsDir` |
 | `unavailable`: `package_missing`                      | Install the model's package, above                              |
-| `unavailable`: `platform_unsupported`                 | Use the other model                                             |
-| `unavailable`: `download_failed`                      | Try again; check that huggingface.co, or for Parakeet github.com, can be reached             |
+| `unavailable`: `platform_unsupported`                 | On Intel Macs use Parakeet                                             |
+| `unavailable`: `download_failed`                      | Try again; check that huggingface.co, or for Nano and Parakeet github.com, can be reached             |
 | `convert_failed`: `decode_failed`                     | The file is damaged. Report it                                  |
 | `input_refused` with `limit: "timeoutMs"`             | Raise `limits.timeoutMs`                                        |
 
-An empty transcript with the warning `no_audio` means the file has no sound. The warning `language_unsupported` means the model does not know the language you passed, or was unsure of most words: discard the text and use Whisper.
+An empty transcript with the warning `no_audio` means the file has no sound. The warning `language_unsupported` means the model does not know the language you passed, or was unsure of most words: check the language and choose a model from the table above.
