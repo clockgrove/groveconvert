@@ -12,6 +12,7 @@ function windows(events: string[], peers = ["whisper", "parakeet"]) {
     platform: "win32",
     arch: "x64",
     root: "E:\\Windows",
+    transformersInstalled: peers.includes("whisper"),
     resolve(peer: string, dependency: string) {
       if (peer === "@huggingface/transformers") {
         assert.equal(dependency, "onnxruntime-node");
@@ -49,6 +50,14 @@ test("packaged runtime loads before either binding alone or in either order (inj
       peers.flatMap((name) => [peers.includes("whisper") ? newer : older, name]),
     );
   }
+});
+
+test("packaged runtime skips unsupported Transformers.js (injected Windows loader)", async () => {
+  const events: string[] = [];
+  // Both dependencies resolve, but Whisper rejects the installed Transformers.js version.
+  const host = { ...windows(events), transformersInstalled: false };
+  await speechLoader(async () => events.push("parakeet"), host)();
+  assert.deepEqual(events, [older, "parakeet"]);
 });
 
 for (const conflict of [true, false]) {
